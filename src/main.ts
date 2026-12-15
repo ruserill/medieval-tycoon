@@ -115,7 +115,7 @@ $("#app").innerHTML = `
     <section class="world" aria-label="Карта Тихой долины">
       <div class="world-caption"><span class="status-dot"></span> ТИХАЯ ДОЛИНА <span class="season">${icon("sun")} Начало весны</span></div>
       <div id="game" tabindex="0" role="application" aria-label="Карта. Перетаскивайте для перемещения. Стрелки выбирают клетку, Enter выполняет действие."></div>
-      <div class="map-instructions">Перетаскивайте карту <span>·</span> Выберите клетку, чтобы начать</div>
+      <div class="map-instructions">Перетаскивайте карту <span>·</span> Нажмите на клетку с ценой, чтобы её открыть</div>
       <div class="map-controls"><button id="zoom-out" class="icon-button" aria-label="Отдалить карту">${icon("minus")}</button><span id="zoom">115%</span><button id="zoom-in" class="icon-button" aria-label="Приблизить карту">${icon("plus")}</button><i></i><button id="center" class="icon-button" aria-label="Вернуться к поместью">${icon("focus")}</button></div>
     </section>
     <aside class="inspector" aria-label="Выбранная клетка">
@@ -152,8 +152,12 @@ $("#app").innerHTML = `
 
 const scene = new ValleyScene(
   () => state,
-  (t) => {
+  (t, tapped) => {
     selected = t;
+    if (tapped && canReveal(state, t)) {
+      explore(t);
+      return;
+    }
     $(".inspector").classList.remove("collapsed");
     renderInspector();
     if (game?.isBooted) renderArt();
@@ -208,6 +212,7 @@ function changed(message: string) {
   save();
   scene.redraw();
   scene.burst(selected);
+  renderQuest();
   render();
   renderArt();
   toast(message);
@@ -218,7 +223,17 @@ function perform(operation: () => string | null, message: string) {
   if (error) {
     toast(error);
     render();
+    renderArt();
   } else changed(message);
+}
+
+function explore(t: Tile) {
+  perform(
+    () => reveal(state, t),
+    t.building === "village"
+      ? "Найдена деревня! Соедините её дорогой с поместьем."
+      : "Ещё один уголок долины стал вашим.",
+  );
 }
 
 function renderQuest() {
@@ -256,10 +271,10 @@ function render() {
   $("#level-dots").innerHTML = [1, 2, 3, 4]
     .map((n) => `<i class="${n <= state.level ? "filled" : ""}"></i>`)
     .join("");
-  renderQuest();
   renderInspector();
 }
 
+let lastActionMarkup = "";
 function renderInspector() {
   const t = selected;
   $("#coordinates").textContent = `${t.x} : ${t.y}`;
@@ -285,13 +300,7 @@ function renderInspector() {
       : !canAfford(state, cost)
         ? "Подождите, пока накопятся монеты."
         : null;
-    action = () =>
-      perform(
-        () => reveal(state, t),
-        t.building === "village"
-          ? "Найдена деревня! Соедините её дорогой с поместьем."
-          : "Ещё один уголок долины стал вашим.",
-      );
+    action = () => explore(t);
   } else if (t.building) {
     title =
       t.building === "manor"
@@ -360,7 +369,8 @@ function renderInspector() {
     ? `<div class="build-cost"><span>ПОТРЕБУЕТСЯ</span><div>${amount(cost!)}</div></div><button id="do-action" class="primary" ${error ? "disabled" : ""}>${label}${icon("arrow")}</button>${error ? `<p class="action-hint">${error}</p>` : ""}`
     : "";
   // Keep the focused action button alive while the one-second resource display updates.
-  if (existingAction.innerHTML !== markup) {
+  if (lastActionMarkup !== markup) {
+    lastActionMarkup = markup;
     const focused = document.activeElement?.id === "do-action";
     existingAction.innerHTML = markup;
     $("#do-action")?.addEventListener("click", () => action?.());
@@ -405,7 +415,7 @@ $("#modal").addEventListener("click", (e) => {
 });
 $("#help").addEventListener("click", () =>
   modal(
-    `<span class="dialog-emblem">${icon("leaf")}</span><div class="eyebrow">ДОБРО ПОЖАЛОВАТЬ</div><h2>У больших историй<br>маленькое начало.</h2><p>Восстановите уютное королевство в своём темпе. Здесь нет войн и спешки.</p><ol><li><strong>Открывайте землю.</strong> Выберите клетку в тумане у границы ваших владений и нажмите «Исследовать».</li><li><strong>Соединяйте дорогами.</strong> Выберите «Дорога», затем свободную клетку и подтвердите постройку. Путь должен идти от поместья к соседней с деревней клетке.</li><li><strong>Создавайте достаток.</strong> Фермы строятся на лугах, лесопилки — в лесу. Для работы им нужна соседняя подключённая дорога.</li><li><strong>Развивайтесь.</strong> Получайте награды летописи и улучшайте поместье. Дома и деревни увеличивают население.</li></ol><p class="hint">Перетаскивание — движение карты, колесо или два пальца — масштаб. С клавиатуры: стрелки выбирают клетку, Enter выполняет действие. Доход сохраняется на 100% до 8 часов отсутствия, в пределах склада. Сохранение — в этом браузере.</p>`,
+    `<span class="dialog-emblem">${icon("leaf")}</span><div class="eyebrow">ДОБРО ПОЖАЛОВАТЬ</div><h2>У больших историй<br>маленькое начало.</h2><p>Восстановите уютное королевство в своём темпе. Здесь нет войн и спешки.</p><ol><li><strong>Открывайте землю.</strong> Нажмите на золотистую клетку у границы владений. Она сразу откроется за указанное количество монет.</li><li><strong>Соединяйте дорогами.</strong> Выберите «Дорога», затем свободную клетку и подтвердите постройку. Путь должен идти от поместья к соседней с деревней клетке.</li><li><strong>Создавайте достаток.</strong> Фермы строятся на лугах, лесопилки — в лесу. Для работы им нужна соседняя подключённая дорога.</li><li><strong>Развивайтесь.</strong> Получайте награды летописи и улучшайте поместье. Дома и деревни увеличивают население.</li></ol><p class="hint">Перетаскивание — движение карты, колесо или два пальца — масштаб. С клавиатуры: стрелки выбирают клетку, Enter выполняет действие. Доход сохраняется на 100% до 8 часов отсутствия, в пределах склада. Сохранение — в этом браузере.</p>`,
   ),
 );
 $("#settings").addEventListener("click", () => {
@@ -513,6 +523,7 @@ $("#game").addEventListener("keydown", (e) => {
   }
 });
 
+renderQuest();
 render();
 save();
 if (restored.invalid)

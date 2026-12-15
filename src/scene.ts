@@ -3,10 +3,12 @@ import { makeTextures } from "./art";
 import {
   type State,
   type Tile,
+  canReveal,
   getTile,
   isConnected,
   key,
   network,
+  revealCost,
 } from "./game";
 
 const W = 48,
@@ -15,6 +17,15 @@ const position = (t: Pick<Tile, "x" | "y">) => ({
   x: (t.x - t.y) * W,
   y: (t.x + t.y) * H,
 });
+function diamond(t: Tile) {
+  const { x, y } = position(t);
+  return [
+    { x, y: y - H },
+    { x: x + W, y },
+    { x, y: y + H },
+    { x: x - W, y },
+  ];
+}
 
 export class ValleyScene extends Phaser.Scene {
   private world?: Phaser.GameObjects.Container;
@@ -30,7 +41,7 @@ export class ValleyScene extends Phaser.Scene {
 
   constructor(
     private state: () => State,
-    private onSelect: (tile: Tile) => void,
+    private onSelect: (tile: Tile, tapped: boolean) => void,
   ) {
     super("valley");
   }
@@ -45,6 +56,15 @@ export class ValleyScene extends Phaser.Scene {
     this.cameras.main.centerOn(0, -15);
     this.input.addPointer(1);
     this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
+      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+        this.pinching = true;
+        const a = this.input.pointer1,
+          b = this.input.pointer2;
+        this.pinchDistance = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
+        this.down = undefined;
+        return;
+      }
+      if (!p.primaryDown) return;
       this.down = {
         x: p.x,
         y: p.y,
@@ -82,7 +102,14 @@ export class ValleyScene extends Phaser.Scene {
     this.input.on(
       "pointerup",
       (p: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
-        if (!this.moved && !this.pinching && this.down) {
+        if (
+          this.down &&
+          !this.moved &&
+          !this.pinching &&
+          !p.wasCanceled &&
+          (p.wasTouch || p.leftButtonReleased()) &&
+          Math.hypot(p.x - this.down.x, p.y - this.down.y) <= 7
+        ) {
           const pos = this.cameras.main.getWorldPoint(p.x, p.y);
           const x = Math.round((pos.x / W + pos.y / H) / 2);
           const y = Math.round((pos.y / H - pos.x / W) / 2);
@@ -90,7 +117,7 @@ export class ValleyScene extends Phaser.Scene {
           const tile =
             (hit?.getData("tile") as Tile | undefined) ??
             getTile(this.state(), x, y);
-          if (tile) this.select(tile);
+          if (tile) this.select(tile, true);
         }
         this.down = undefined;
         if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) {
@@ -110,10 +137,10 @@ export class ValleyScene extends Phaser.Scene {
     this.select(getTile(this.state(), 0, 0)!);
   }
 
-  public select(t: Tile) {
+  public select(t: Tile, tapped = false) {
     this.selected = t;
     this.drawSelection();
-    this.onSelect(t);
+    this.onSelect(t, tapped);
   }
   public center() {
     if (this.ready) this.cameras.main.centerOn(0, -15);
@@ -141,7 +168,7 @@ export class ValleyScene extends Phaser.Scene {
   }
   public redraw() {
     if (!this.ready || !this.world) return;
-    this.people.forEach(person => this.tweens.killTweensOf(person));
+    this.people.forEach((person) => this.tweens.killTweensOf(person));
     this.world.removeAll(true);
     this.people = [];
     const s = this.state();
@@ -169,6 +196,23 @@ export class ValleyScene extends Phaser.Scene {
           0.48 + Math.max(0, 6 - Math.abs(t.x) - Math.abs(t.y)) * 0.065,
         );
       this.world.add(img);
+    }
+    // Draw the grid after all terrain so the next row cannot cover its edges.
+    const frontier = sorted.filter((t) => canReveal(s, t));
+    const grid = this.add.graphics();
+    this.world.add(grid);
+    grid.lineStyle(1.25, 0x889b7e, 0.42);
+    for (const t of sorted) {
+      if (!t.revealed) grid.strokePoints(diamond(t), true);
+    }
+    grid.fillStyle(0xfff0c4, 0.75).lineStyle(2, 0xb59958, 1);
+    for (const t of frontier) {
+      const points = diamond(t);
+      grid.fillPoints(points, true).strokePoints(points, true);
+    }
+    grid.lineStyle(2, 0x637c50, 1);
+    for (const t of sorted) {
+      if (t.revealed) grid.strokePoints(diamond(t), true);
     }
     const paths = this.add.graphics();
     this.world.add(paths);
@@ -235,19 +279,6 @@ export class ValleyScene extends Phaser.Scene {
           .setOrigin(0.5);
         this.world.add(badge);
       }
-      if (isManor) {
-        const label = this.add
-          .text(p.x, p.y - (s.level >= 3 ? 125 : 105), "ВАШЕ ПОМЕСТЬЕ", {
-            fontFamily: "sans-serif",
-            fontSize: "9px",
-            fontStyle: "bold",
-            color: "#596c50",
-            backgroundColor: "#f6f5e9",
-            padding: { x: 9, y: 5 },
-          })
-          .setOrigin(0.5);
-        this.world.add(label);
-      }
     }
     const route = s.tiles.filter(
       (t) => t.building === "road" && roads.has(key(t.x, t.y)),
@@ -276,23 +307,40 @@ export class ValleyScene extends Phaser.Scene {
         repeat: -1,
       });
     });
+    // Keep prices clickable even where a tree or a roof overlaps the next tile.
+    const badges = this.add.graphics();
+    this.world.add(badges);
+    for (const t of frontier) {
+      const { x, y } = position(t);
+      badges.fillStyle(0xfff6d8).fillRoundedRect(x - 20, y - 10, 40, 20, 10);
+      badges.fillStyle(0xb37c26).fillCircle(x - 10, y, 5.5);
+      badges.fillStyle(0xf5c858).fillCircle(x - 10, y - 0.5, 4.3);
+      badges.fillStyle(0xffed9b).fillCircle(x - 11, y - 2, 1.8);
+      const price = this.add
+        .text(x, y, String(revealCost(t).gold), {
+          fontFamily: "sans-serif",
+          fontSize: "13px",
+          fontStyle: "bold",
+          color: "#6f5021",
+          resolution: 2,
+          fixedWidth: 40,
+          fixedHeight: 20,
+          padding: { left: 18, top: 3 },
+        })
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true })
+        .setData("tile", t);
+      this.world.add(price);
+    }
     this.drawSelection();
   }
 
   private drawSelection() {
     if (!this.highlight || !this.selected) return;
-    const p = position(this.selected);
-    this.highlight
-      .clear()
-      .lineStyle(2.5, 0xfbf0bf, 1)
-      .fillStyle(0xffefb5, 0.12);
-    const points = [
-      { x: p.x, y: p.y - H },
-      { x: p.x + W, y: p.y },
-      { x: p.x, y: p.y + H },
-      { x: p.x - W, y: p.y },
-    ];
+    this.highlight.clear().lineStyle(5, 0x445d3a, 1).fillStyle(0xffefb5, 0.12);
+    const points = diamond(this.selected);
     this.highlight.fillPoints(points, true).strokePoints(points, true);
+    this.highlight.lineStyle(3, 0xfff4bd, 1).strokePoints(points, true);
   }
   public burst(t: Tile) {
     if (!this.ready) return;

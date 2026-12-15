@@ -398,24 +398,6 @@ export function makeTextures(scene: Phaser.Scene) {
       ],
       "#bec9ac",
     );
-    line(
-      c,
-      [
-        [44, 25],
-        [56, 25],
-      ],
-      "#b9c3aa",
-      1.5,
-    );
-    line(
-      c,
-      [
-        [50, 22],
-        [50, 28],
-      ],
-      "#b9c3aa",
-      1.5,
-    );
   });
   texture("forest", 160, 170, (c) => {
     tree(c, 62, 139, 0.85, 1);

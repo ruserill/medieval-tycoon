@@ -25,6 +25,75 @@ async function load(page: Page) {
   );
 }
 
+test("one map click explores a frontier tile without buying it twice", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.setFixedTime(new Date("2026-01-01T12:00:00Z"));
+  await load(page);
+  const box = (await page.locator("canvas").boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2 + (15 + 4 * 24) * 1.15;
+  const progress = page.locator(".progress-label strong");
+  await page.mouse.click(x, y + 48 * 1.15);
+  await expect(page.locator("#do-action")).toBeDisabled();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 35, y, { steps: 4 });
+  await page.mouse.up();
+  await expect(progress).toHaveText("0 / 3");
+  await page.locator("#center").click();
+  const gold = Number(await page.locator("#gold").innerText());
+  await page.mouse.click(x, y);
+  await expect(progress).toHaveText("1 / 3");
+  await expect(page.locator("#coordinates")).toHaveText("2 : 2");
+  await page.mouse.click(x, y);
+  await expect(progress).toHaveText("1 / 3");
+  const spent = gold - Number(await page.locator("#gold").innerText());
+  expect(spent).toBe(38);
+  await page.reload();
+  await expect(progress).toHaveText("1 / 3");
+});
+
+test.describe("touch exploration", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("pinching is free and a tap on a price opens the tile", async ({
+    page,
+  }) => {
+    await load(page);
+    await page.locator("#collapse-inspector").tap();
+    const box = (await page.locator("canvas").boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2 + (15 + 4 * 24) * 0.92;
+    const session = await page.context().newCDPSession(page);
+    for (const [type, spread] of [
+      ["touchStart", 18],
+      ["touchMove", 22],
+      ["touchEnd", 0],
+    ] as const) {
+      await session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: spread
+          ? [
+              { x: x - spread, y },
+              { x: x + spread, y },
+            ]
+          : [],
+      });
+    }
+    await expect(page.locator(".progress-label strong")).toHaveText("0 / 3");
+    await expect(page.locator("#zoom")).not.toHaveText("92%");
+    const zoom = parseFloat(await page.locator("#zoom").innerText()) / 100;
+    await page.touchscreen.tap(
+      x,
+      box.y + box.height / 2 + (15 + 4 * 24) * zoom,
+    );
+    await expect(page.locator(".progress-label strong")).toHaveText("1 / 3");
+    await expect(page.locator("#coordinates")).toHaveText("2 : 2");
+    await expect(page.locator(".inspector")).toHaveClass(/collapsed/);
+  });
+});
+
 test("a player completes the first chapter, sees production, and reloads the same kingdom", async ({
   page,
 }) => {
