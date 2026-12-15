@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" stroke-linejoin="round" stroke-linecap="round">
+ <defs>
+  <linearGradient id="water" x2=".7" y2="1"><stop stop-color="#a1e9d7"/><stop offset="1" stop-color="#3d90ba"/></linearGradient>
+  <linearGradient id="wood" x2=".8" y2="1"><stop stop-color="#fff1ae"/><stop offset=".54" stop-color="#e1a553"/><stop offset="1" stop-color="#bd6a35"/></linearGradient>
+ </defs>
+ <path d="m3 46 37-20 37 20v8L40 74 3 54Z" fill="#457887" stroke="#385748" stroke-width="2"/>
+ <path d="m3 46 37-20 37 20-37 20Z" fill="url(#water)" stroke="#417670" stroke-width="2"/>
+ <path d="m3 46 7-5 35 21-5 4ZM33 30l7-4 37 20-9 5Z" fill="#89ad55"/>
+ <path d="m46 53 5-3m3 5 5-3M20 42l5-3" stroke="#d3fff2" stroke-width="2"/>
+ <path d="m8 39 36-20 28 16v9L36 64 8 48Z" fill="#6c3e24" stroke="#553322" stroke-width="2"/>
+ <path d="m8 39 36-20 28 16-36 20Z" fill="url(#wood)" stroke="#8a512b" stroke-width="2"/>
+ <path d="m16 35 27 16m-20-20 27 16M30 27l27 16M37 23l27 16" stroke="#9b592d" stroke-width="2"/>
+ <path d="M10 40V24m16 7V14m17 9V6M37 59V42m17 6V31m16 8V22M9 29 44 10M36 47l35-20" fill="none" stroke="#67381e" stroke-width="6"/>
+ <path d="M9 36V23m16 4V13m17 6V5M36 55V41m17 3V30m16 5V21M9 28 44 9M36 46l35-20" stroke="#d79a58" stroke-width="3" fill="none"/>
+ <path d="M10 24h1m15-10h1m16-8h1m-7 36h1m16-11h1m15-9h1" stroke="#fff0b0" stroke-width="4"/>
+</svg>

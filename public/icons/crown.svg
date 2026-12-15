@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" stroke-linejoin="round">
+ <defs>
+  <linearGradient id="foil" x2=".4" y2="1"><stop stop-color="#fff1ac"/><stop offset=".5" stop-color="#ffca42"/><stop offset="1" stop-color="#c4781c"/></linearGradient>
+ </defs>
+ <path d="M10 31 26 15l14 20 15-20 16 17-11 24H23Z" fill="#bd582d" stroke="#7e3c1b" stroke-width="3"/>
+ <path d="M7 25 26 38 40 12l14 26 19-13-9 35H16Z" fill="url(#foil)" stroke="#99541e" stroke-width="3"/>
+ <path d="m40 15 1 36-14-11Z" fill="#ffe687"/>
+ <path d="m7 25 12 30 9-14Zm66 0L60 55l-7-15Z" fill="#ffad2e"/>
+ <path d="M15 56q25-7 50 0l-2 10q-23-6-46 0Z" fill="url(#foil)" stroke="#905020" stroke-width="3"/>
+ <path d="M19 58q21-5 42 0" fill="none" stroke="#fff597" stroke-width="3"/>
+ <path d="m40 30 8 10-8 9-8-9Z" fill="#438976" stroke="#9c5c22" stroke-width="2"/>
+ <path d="m40 32-6 8h6Z" fill="#9df7c9"/>
+ <g fill="#ffda5b" stroke="#a46321" stroke-width="2"><circle cx="7" cy="24" r="5"/><circle cx="73" cy="24" r="5"/><circle cx="40" cy="10" r="6"/></g>
+ <path d="M12 9q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8Z" fill="#fffed1"/>
+</svg>

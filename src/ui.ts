@@ -19,8 +19,12 @@ import {
   upgradeCost,
   canAfford,
   UNLOCK,
+  TEST_BALANCE,
   tapGold,
+  productionPreview,
   canReplaceWithRoad,
+  routeLink,
+  key,
   strength,
   distance,
   scoutedTiles,
@@ -32,6 +36,7 @@ import {
   villageCost,
   villageError,
 } from "./game";
+import { endpointError, planRoad } from "./roads";
 
 const paths: Record<string, string> = {
   crown: '<path d="m3 8 4 3 5-7 5 7 4-3-2 12H5L3 8Z"/><path d="M6 17h12"/>',
@@ -112,7 +117,7 @@ export function journal(s: State, info: Info) {
   if (guide) {
     title = guide.road ? "Дорога к соседям" : "За туманом";
     description = guide.road
-      ? "Выберите дорогу и нажмите на три луга между деревней и поместьем."
+      ? "Выберите «Дорога», нажмите на поместье и затем на деревню. Весь путь появится сразу."
       : "Открывайте клетки влево и вниз от поместья. Найдите деревню и соедините её дорогой.";
   }
   const alt = goal.alternate;
@@ -142,13 +147,65 @@ export const terrainNames = {
 const terrainHints = {
   grass: "Здесь можно посадить лес, проложить дорогу или поставить дом.",
   forest:
-    "Сосны и дубы хранят прохладу. Здесь можно построить лесопилку или проложить дорогу.",
-  water: "Вода неспешно течёт через долину. На реке нельзя строить.",
+    "Поставьте лесопилку на соседнем лугу, чтобы добывать древесину без вырубки леса.",
+  water:
+    "Чтобы проложить мост, выберите «Дорога» и нажмите по очереди на оба берега.",
   hill: "С высоты видны окрестности. Здесь можно поставить дозорную башню.",
   vein: "Золото блестит между камнями. Здесь можно построить шахту.",
 };
 
-export function tilePanel(s: State, t: Tile, tool: Tool, info: Info) {
+function productionPanel(s: State, t: Tile, b: "farm" | "lumber", info: Info) {
+  const p = productionPreview(s, t, b, info);
+  const cells: string[] = [];
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const n = getTile(s, t.x + dx, t.y + dy);
+      const center = dx === 0 && dy === 0;
+      const validRoad =
+        n?.building === "road" &&
+        routeLink(t, n) &&
+        info.roads.has(key(n.x, n.y));
+      const active = n && p.fresh.includes(n);
+      const shared = n && p.sources.includes(n) && !active;
+      const kind = center
+        ? "hub"
+        : validRoad
+          ? "access"
+          : active
+            ? "yield"
+            : shared
+              ? "shared"
+              : "empty";
+      const text = center
+        ? icon(b === "farm" ? "farm" : "axe")
+        : validRoad
+          ? icon("road")
+          : active
+            ? resourceImage(b === "farm" ? "food" : "wood")
+            : shared
+              ? "•"
+              : "";
+      cells.push(`<span class="${kind}">${text}</span>`);
+    }
+  const production = b === "farm" ? p.food : p.wood;
+  const output = p.connected
+    ? `${production >= 0 ? "+" : ""}${production} ${b === "farm" ? "еды" : "древесины"} / 9 с`
+    : "Нужна дорога";
+  const shared = p.sources.length - p.fresh.length;
+  return `<div class="production-panel"><div class="neighbours" aria-hidden="true">${cells.join("")}</div><div>
+    <strong>${output}</strong>
+    <span>${b === "farm" ? "Полей" : "Лесных клеток"} — ${p.fresh.length}${shared ? " · общих " + shared : ""}</span>
+    <small>${!p.connected ? "Нужна дорога по стороне" : !p.sources.length ? (b === "farm" ? "Нет свободных лугов" : "Рядом нет леса") : b === "lumber" && p.food < 0 ? "Урожай уменьшится на 1" : "Дорога подключена"}</small>
+    </div></div>`;
+}
+
+export function tilePanel(
+  s: State,
+  t: Tile,
+  tool: Tool,
+  info: Info,
+  start?: Tile,
+) {
   const connected = isConnected(s, t, info.roads);
   let title = "",
     description = "",
@@ -159,6 +216,34 @@ export function tilePanel(s: State, t: Tile, tool: Tool, info: Info) {
     error: string | null = null,
     cost: Resources | undefined;
   let action: "tap" | "build" | "reveal" | "replace" | undefined;
+  if (tool === "road" && (start || !canReplaceWithRoad(t))) {
+    const plan = start ? planRoad(s, start, t) : undefined;
+    const same = !!start && start === t;
+    const cancel = same && !!start.building;
+    const error = cancel ? null : plan ? plan.error : endpointError(s, t);
+    const heading = !start
+      ? "Дороги и мосты"
+      : same
+        ? "Начало дороги"
+        : "Конец дороги";
+    const button = cancel
+      ? "Сменить начало"
+      : !start
+        ? "Выбрать начало"
+        : same
+          ? "Один участок"
+          : "Построить дорогу";
+    const actions = `<button id="do-action" class="primary" data-action="route" ${error ? "disabled" : ""}>${button} ${plan?.price ? amount(coins(plan.price)) : icon("arrow")}</button>${error ? `<p class="action-hint">${error}</p>` : ""}`;
+    return {
+      title: heading,
+      description:
+        "Нажмите на две точки в одном ряду. На открытой реке появится мост. Готовые участки бесплатны.",
+      tag: "По прямой",
+      kicker: start ? `ТОЧКА А · ${start.x} / ${start.y}` : "СТРОИТЕЛЬСТВО",
+      detail: `<div class="build-cost"><span>ЗА УЧАСТОК</span>${amount(COSTS.road)}</div>`,
+      actions,
+    };
+  }
   if (!t.revealed) {
     const { total, done, left, cost: price, remaining } = exploration(s, t);
     const scouted = scoutedTiles(s, info.roads).has(t);
@@ -199,7 +284,10 @@ export function tilePanel(s: State, t: Tile, tool: Tool, info: Info) {
     kicker = "ПОСТРОЙКА";
     if (main || b === "village")
       kicker = `УРОВЕНЬ ${main ? s.level : (t.rank ?? 1)} · РАССТОЯНИЕ ${distance(t)}`;
-    if (!connected && !(b === "tower" && s.improvements.scouts)) {
+    if (b === "farm" || b === "lumber") {
+      tag = connected ? "Работает" : "Нужна дорога";
+      detail = productionPanel(s, t, b, info);
+    } else if (!connected && !(b === "tower" && s.improvements.scouts)) {
       tag = "Ждёт вашу дорогу";
       detail = `<div class="connection">${icon("road")}Нет дороги к поместью</div>`;
     } else if (main || b === "village") {
@@ -229,16 +317,29 @@ export function tilePanel(s: State, t: Tile, tool: Tool, info: Info) {
       ? BUILDINGS.forest.description
       : terrainHints[t.terrain];
     kicker = "РАССТОЯНИЕ " + distance(t);
-    tag = info.fields.has(t) ? "Урожай фермы" : "Земля долины";
+    tag = info.fields.has(t)
+      ? "Урожай фермы"
+      : info.timber.has(t)
+        ? "Угодья лесопилки"
+        : "Земля долины";
+    if (info.fields.has(t)) {
+      title = "Пшеничное поле";
+      description =
+        "Эта клетка даёт 1 еду за цикл. Если застроить её, урожай уменьшится.";
+    }
     if (tool !== "inspect") {
       action = "build";
       label = tool === "forest" ? "Посадить лес" : "Построить";
       cost = COSTS[tool];
       error = buildError(s, t, tool);
       detail = `<strong class="planned">${BUILDINGS[tool].name}</strong>`;
-      if (
+      if (tool === "farm" || tool === "lumber") {
+        title = BUILDINGS[tool].name;
+        description = BUILDINGS[tool].description;
+        kicker = "ПЛАН ПОСТРОЙКИ · 3×3";
+        detail = t.terrain === "grass" ? productionPanel(s, t, tool, info) : "";
+      } else if (
         !connected &&
-        tool !== "road" &&
         tool !== "forest" &&
         !(tool === "tower" && s.improvements.scouts)
       )
@@ -268,7 +369,7 @@ export function buildingsMenu(s: State, quick: boolean) {
     .map(
       (b) => `
     <button class="menu-row" data-build="${b}" ${s.level < UNLOCK[b] ? "disabled" : ""}>
-      <span><strong>${BUILDINGS[b].name}</strong><small>${BUILDINGS[b].description}</small></span>
+      <img class="building-thumb" data-art="${b}" alt=""/><span><strong>${BUILDINGS[b].name}</strong><small>${BUILDINGS[b].description}</small></span>
       <span>${s.level < UNLOCK[b] ? "Ур. " + UNLOCK[b] : amount(COSTS[b], s)}</span>
     </button>`,
     )
@@ -288,11 +389,11 @@ export function improvementsMenu(s: State) {
       .join("")}</div>`;
 }
 export function resourcePanel(s: State, id: keyof typeof resourceNames) {
-  const { income, population, villages, fields } = stats(s);
+  const { income, population, villages, fields, timber } = stats(s);
   const hints = {
     gold: `Нажмите на поместье или присоединённую деревню, чтобы получить ${tapGold(s)} золота. Доход дают поселения, шахты, дома и посаженные леса.`,
-    wood: "Древесина нужна для домов и строительства замка. Поселение и лесопилки пополняют запас.",
-    food: `Сейчас засеяно полей — ${fields.size}. Ферма собирает урожай в радиусе двух клеток. До сбора теряется 5% запасов с округлением вниз.`,
+    wood: `Поместье даёт ${TEST_BALANCE.baseWood} древесины за 9 секунд. Лесопилки добавляют по ${TEST_BALANCE.woodPerForest} за каждую соседнюю клетку с лесом. Сейчас таких клеток — ${timber.size}.`,
+    food: `Сейчас засеяно полей — ${fields.size}. Ферма засевает свободные луга вокруг себя в квадрате 3×3. До сбора теряется 5% запасов с округлением вниз.`,
     population: `Деревень у дороги — ${villages}. Каждая даёт 35 жителей, каждый подключённый дом — ещё 8.`,
   };
   return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2>${number(id === "population" ? population : s.resources[id])}</h2></div></div>

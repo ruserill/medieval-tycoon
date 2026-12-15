@@ -17,6 +17,7 @@ import {
   villageCost,
   COSTS,
 } from "../src/game.ts";
+import { buildRoad, planRoad } from "../src/roads.ts";
 
 function check(error: string | null) {
   if (error) throw Error(error);
@@ -86,6 +87,13 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
     earn(COSTS[b].gold);
     check(build(state, getTile(state, x, y)!, b));
   }
+  function route(x1: number, y1: number, x2: number, y2: number) {
+    const a = getTile(state, x1, y1)!,
+      b = getTile(state, x2, y2)!;
+    wait(2 * secondsPerTile);
+    earn(planRoad(state, a, b).price);
+    check(buildRoad(state, a, b).error);
+  }
   const rings = [...state.tiles].sort((a, b) => distance(a) - distance(b));
   function expandTo(count: number) {
     for (const t of rings) {
@@ -101,7 +109,7 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
   }
   grow();
   for (let i = 1; i <= 4; i++) open(0, i);
-  for (let i = 1; i <= 3; i++) place(0, i, "road");
+  route(0, 0, 0, 4);
   for (let i = 0; i < 3; i++) {
     check(buyImprovement(state, "purse"));
     wait(2);
@@ -121,18 +129,25 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
   ])
     open(x, y);
   grow();
-  for (const x of [-1, -2, 1, 2, 3]) place(x, 0, "road");
+  route(0, 0, -3, 0);
+  route(0, 0, 3, 0);
   grow();
   expandTo(61);
-  for (const x of [-1, -2, -3]) place(x, 3, "road");
+  open(-3, 3);
   open(-4, 3);
+  route(0, 3, -4, 3);
   place(-2, 1, "road");
   place(-2, 2, "tower");
   place(2, -1, "road");
+  // Leave the northern 3×3 meadow clear for the first crop.
   const plots = rings
     .filter(
       (t) =>
-        t.revealed && distance(t) >= 4 && !t.building && t.terrain === "grass",
+        t.revealed &&
+        t.x !== 0 &&
+        !t.building &&
+        t.terrain === "grass" &&
+        !(t.y <= -3 && Math.abs(t.x) <= 1),
     )
     .reverse();
   while (stats(state).forests < 25) {
@@ -145,8 +160,8 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
   expandTo(80);
   grow();
   if (stopAt === 6) return { state, report };
-  place(1, 1, "farm");
-  place(0, -1, "farm");
+  route(0, 0, 0, -3);
+  place(0, -4, "farm");
   for (const t of state.tiles.filter(
     (t) => t.revealed && t.building === "village",
   )) {
@@ -163,10 +178,14 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
   }
   grow();
   grow();
-  // 11 fields plateau at 220 food. Extend a road and cultivate the northern meadows.
-  expandTo(120);
-  for (const y of [-1, -2, -3]) place(-2, y, "road");
-  place(-2, -4, "farm");
+  // Cross the river, then sow the six grass plots around the second farm.
+  for (let x = 4; x <= 8; x++) open(x, 0);
+  route(3, 0, 6, 0);
+  for (let x = 6; x <= 8; x++) {
+    open(x, 1);
+    open(x, -1);
+  }
+  place(7, 0, "farm");
   grow();
   return { state, report };
 }

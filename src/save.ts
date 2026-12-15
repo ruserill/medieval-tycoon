@@ -10,6 +10,9 @@ import {
   FIRST_TASK_TAPS,
   getTile,
   IMPROVEMENTS,
+  isRoute,
+  isSettlement,
+  routeLink,
   landWork,
   LEVEL_NAMES,
   MAP_SIZE,
@@ -49,9 +52,17 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     (typeof t.building !== "string" ||
       (t.building as string) === "forest" ||
       !Object.hasOwn(BUILDINGS, t.building) ||
-      t.terrain === "water")
+      (t.terrain === "water" && t.building !== "bridge"))
   )
     return false;
+  if (t.building === "bridge") {
+    if (
+      legacy ||
+      t.terrain !== "water" ||
+      (t.bridgeAxis !== "x" && t.bridgeAxis !== "y")
+    )
+      return false;
+  } else if (t.bridgeAxis !== undefined) return false;
   if (original.building && original.building !== t.building) return false;
   if (
     (t.building === "manor" || t.building === "village") &&
@@ -61,7 +72,8 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
   if (t.building && !t.revealed && t.building !== "village") return false;
   if (t.building === "tower" && t.terrain !== "hill") return false;
   if (t.building === "mine" && t.terrain !== "vein") return false;
-  if (t.building === "lumber" && t.terrain !== "forest") return false;
+  if (t.building === "lumber" && !["grass", "forest"].includes(t.terrain))
+    return false;
   if (
     t.planted !== undefined &&
     (t.planted !== true || t.terrain !== "forest" || !t.revealed || t.building)
@@ -146,6 +158,9 @@ export function parseSave(raw: string): State | null {
     for (const t of data.tiles as Tile[]) {
       const original = getTile(s, t.x, t.y);
       if (!original || !validTile(t, original, legacy)) return null;
+      // Earlier mills occupied a forest. Keep the building and clear only its own plot.
+      if (t.building === "lumber" && t.terrain === "forest")
+        t.terrain = "grass";
       if (
         legacy &&
         (Math.max(Math.abs(t.x), Math.abs(t.y)) > OLD_RADIUS ||
@@ -159,6 +174,22 @@ export function parseSave(raw: string): State | null {
       if (t.revealed || t.work) s.tiles[i] = t;
     }
     if (!seen.has(tileIndex(0, 0))) return null;
+    for (const t of s.tiles) {
+      if (!t.bridgeAxis) continue;
+      for (const d of [-1, 1]) {
+        const n = getTile(
+          s,
+          t.x + (t.bridgeAxis === "x" ? d : 0),
+          t.y + (t.bridgeAxis === "y" ? d : 0),
+        );
+        if (
+          !n?.revealed ||
+          (!isRoute(n) && !isSettlement(n)) ||
+          !routeLink(t, n)
+        )
+          return null;
+      }
+    }
     if (
       s.tiles.some(
         (t) => (t.work && !canReveal(s, t)) || (t.rank ?? 1) > s.level,

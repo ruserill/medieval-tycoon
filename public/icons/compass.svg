@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" stroke-linejoin="round">
+ <defs>
+  <linearGradient id="rim" x2=".6" y2="1"><stop stop-color="#fff5a4"/><stop offset=".39" stop-color="#eaa947"/><stop offset=".6" stop-color="#ffdc72"/><stop offset="1" stop-color="#b67727"/></linearGradient>
+  <radialGradient id="face"><stop stop-color="#eff8df"/><stop offset="1" stop-color="#99c7b1"/></radialGradient>
+ </defs>
+ <g transform="rotate(12 40 42)">
+  <circle cx="40" cy="10" r="7" stroke="#99652a" stroke-width="5" fill="none"/>
+  <circle cx="40" cy="10" r="7" stroke="#fdd378" stroke-width="2.5" fill="none"/>
+  <circle cx="40" cy="45" r="30" fill="#b17229" stroke="#523520" stroke-width="2.5"/>
+  <circle cx="40" cy="41" r="30" fill="url(#rim)" stroke="#88562a" stroke-width="2"/>
+  <circle cx="40" cy="41" r="23" fill="url(#face)" stroke="#784723" stroke-width="3"/>
+  <path d="M40 19v7m0 30v7M18 41h7m30 0h7M25 26l4 4m22 22 4 4" stroke="#3a6659" stroke-width="2.6"/>
+  <path d="m52 22-4 23-20 15 5-23Z" fill="#326468" stroke="#224747" stroke-width="2"/>
+  <path d="m52 22-4 23-15-8Z" fill="#eb6944" stroke="#9e3b24" stroke-width="1.5"/>
+  <path d="M52 22 33 37l7 4Z" fill="#ffb479"/>
+  <path d="M40 41 28 60l5-23Z" fill="#fff3cd"/>
+  <circle cx="40" cy="41" r="4.3" fill="#ffd367" stroke="#653f27" stroke-width="2"/>
+  <path d="M15 35q4-16 20-20" stroke="#fff4b1" stroke-width="3" fill="none" stroke-linecap="round"/>
+ </g>
+</svg>

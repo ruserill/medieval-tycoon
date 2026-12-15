@@ -8,7 +8,8 @@ export const TUTORIAL_PRICE = 100;
 export const WATER_FACTOR = 2;
 export const FIRST_TASK_TAPS = 40;
 export const MINE_INCOME = 165;
-export const FARM_RADIUS = 2;
+// User's 3×3 layout replaces the PDF's wider farm radius in this prototype.
+export const FARM_RADIUS = 1;
 export const SCOUT_RADIUS = 4;
 export const FOOD_DECAY = 0.05;
 
@@ -17,6 +18,7 @@ export const TEST_BALANCE = {
   start: { gold: 5000, wood: 95, food: 0 },
   population: 25,
   baseGold: 112,
+  baseWood: 2,
   villageRankGold: 12,
   villageGold: 109,
   tapGold: 25,
@@ -27,6 +29,7 @@ export const TEST_BALANCE = {
   villageTapsPerLevel: 10,
   villageUpgrade: 300,
   storagePerLevel: 5000,
+  woodPerForest: 2,
 };
 
 export const IMPROVEMENTS = {

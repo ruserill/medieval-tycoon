@@ -6,6 +6,7 @@ import {
   type State,
   type Tile,
   area,
+  hasRoad,
   canReveal,
   distance,
   getTile,
@@ -82,6 +83,11 @@ export const BUILDINGS: Record<
     description:
       "Соединяет поселения и мастерские с поместьем по сторонам клеток.",
   },
+  bridge: {
+    name: "Деревянный мост",
+    description:
+      "Дорога над водой. Деревни и мастерские на другом берегу связаны с поместьем по настилу моста.",
+  },
   forest: {
     name: "Малый лес",
     description:
@@ -100,12 +106,11 @@ export const BUILDINGS: Record<
   farm: {
     name: "Пшеничная ферма",
     description:
-      "На лугу у дороги. Каждое свободное поле в радиусе двух клеток даёт 1 еду за 9 секунд.",
+      "На лугу у дороги. Каждый свободный луг из восьми соседних клеток даёт 1 еду за 9 секунд.",
   },
   lumber: {
     name: "Лесопилка",
-    description:
-      "На лесной клетке у дороги. Производит 6 древесины каждые 9 секунд.",
+    description: `На лугу у дороги. Каждый лес в восьми соседних клетках даёт ${tuning.woodPerForest} древесины за 9 секунд.`,
   },
   house: {
     name: "Дом поселенца",
@@ -115,7 +120,7 @@ export const BUILDINGS: Record<
 export const canReplaceWithRoad = (t: Tile) =>
   t.revealed &&
   !!t.building &&
-  !["manor", "village", "road"].includes(t.building);
+  !["manor", "village", "road", "bridge"].includes(t.building);
 export function buildError(
   s: State,
   t: Tile,
@@ -126,12 +131,17 @@ export function buildError(
   if (!t.revealed) return "Сначала исследуйте землю.";
   if (t.building && !(replace && b === "road" && canReplaceWithRoad(t)))
     return "На этой клетке уже есть постройка.";
-  if (t.terrain === "water") return "На реке строить нельзя.";
-  if (b === "lumber" && t.terrain !== "forest")
-    return "Для лесопилки нужен лес.";
+  if (t.terrain === "water")
+    return "Для моста выберите два берега в режиме дороги.";
+  if ((b === "lumber" || b === "farm") && t.terrain !== "grass")
+    return "Выберите свободный луг.";
+  if ((b === "lumber" || b === "farm") && !hasRoad(s, t))
+    return "Нужна дорога к поместью по стороне клетки. Диагональ не подходит.";
+  if (b === "lumber" && !productionTiles(s, t, b).length)
+    return "Выберите луг рядом с открытым лесом.";
   if (b === "tower" && t.terrain !== "hill") return "Поставьте башню на холме.";
   if (b === "mine" && t.terrain !== "vein") return "Найдите золотую жилу.";
-  if (["farm", "forest", "house"].includes(b) && t.terrain !== "grass")
+  if ((b === "forest" || b === "house") && t.terrain !== "grass")
     return "Выберите свободный луг.";
   if (!canAfford(s, COSTS[b])) return "Не хватает ресурсов для строительства.";
   return null;
@@ -156,11 +166,20 @@ export function build(
   return null;
 }
 
-// Rates are per completed nine-second tick. Overlapping farms share a field.
+export type Producer = "farm" | "lumber";
+export function productionTiles(s: State, center: Tile, building: Producer) {
+  const terrain = building === "farm" ? "grass" : "forest";
+  return area(s, center, FARM_RADIUS).filter(
+    (t) => t !== center && t.revealed && !t.building && t.terrain === terrain,
+  );
+}
+
+// Each plot is worked just once even when several producers are in reach.
 export function stats(s: State) {
   const roads = network(s);
   const fields = new Set<Tile>();
-  const income = { gold: 0, wood: 2, food: 0 };
+  const timber = new Set<Tile>();
+  const income = { gold: 0, wood: tuning.baseWood, food: 0 };
   let settlementGold = tuning.baseGold;
   let population = tuning.population;
   let villages = 0,
@@ -191,19 +210,19 @@ export function stats(s: State) {
         income.gold += MINE_INCOME;
         break;
       case "lumber":
-        income.wood += 6;
+      case "farm": {
+        const plots = t.building === "farm" ? fields : timber;
+        for (const source of productionTiles(s, t, t.building))
+          plots.add(source);
         break;
-      case "farm":
-        for (const f of area(s, t, FARM_RADIUS)) {
-          if (f.revealed && f.terrain === "grass" && !f.building) fields.add(f);
-        }
-        break;
+      }
     }
   }
   income.gold += Math.round(
     settlementGold * (1 + 0.03 * s.improvements.ledger),
   );
   income.food = fields.size;
+  income.wood += timber.size * tuning.woodPerForest;
   return {
     income,
     population,
@@ -212,7 +231,33 @@ export function stats(s: State) {
     villages5,
     forests,
     fields,
+    timber,
     roads,
+  };
+}
+
+// Preview the marginal harvest, accounting for fields already served and for
+// the meadow consumed when a new building replaces a wheat field.
+export function productionPreview(
+  s: State,
+  t: Tile,
+  b: Producer,
+  info = stats(s),
+) {
+  const sources = productionTiles(s, t, b);
+  const overlap = new Set<Tile>();
+  for (const n of area(s, t, 2 * FARM_RADIUS)) {
+    if (n === t || n.building !== b || !hasRoad(s, n, info.roads)) continue;
+    for (const source of productionTiles(s, n, b)) overlap.add(source);
+  }
+  const fresh = sources.filter((f) => !overlap.has(f));
+  const connected = hasRoad(s, t, info.roads);
+  return {
+    sources,
+    fresh,
+    connected,
+    food: (b === "farm" ? fresh.length : 0) - (info.fields.has(t) ? 1 : 0),
+    wood: b === "lumber" ? fresh.length * tuning.woodPerForest : 0,
   };
 }
 

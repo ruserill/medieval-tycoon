@@ -288,6 +288,9 @@ describe("GDD milestones and roads", () => {
     expect(report[4].cells).toBe(80);
     expect(report[4].seconds).toBeLessThan(600);
     expect(report[4].income).toBe(727);
+    expect(report[5].fields).toBe(7);
+    expect(report[7].fields).toBe(13);
+    expect(getTile(state, 5, 0)?.building).toBe("bridge");
     expect(levelGoal(state)).toBeUndefined();
     expect(upgrade(state)).toBeTruthy();
     expect(parseSave(serialize(state))).toEqual(state);
@@ -335,11 +338,13 @@ describe("income and saving", () => {
       [0, 1],
       [0, 2],
       [0, 3],
+      [1, 2],
     ])
       explore(s, x, y);
     s.resources.gold = 8000;
-    expect(build(s, getTile(s, 1, 0)!, "farm")).toBeNull();
-    expect(build(s, getTile(s, 0, 1)!, "farm")).toBeNull();
+    expect(build(s, getTile(s, 0, 1)!, "road")).toBeNull();
+    expect(build(s, getTile(s, 1, 1)!, "farm")).toBeNull();
+    expect(build(s, getTile(s, 0, 2)!, "farm")).toBeNull();
     expect(stats(s).income.food).toBe(3);
     expect([50, 120, 250].map(fieldsForStock)).toEqual([3, 6, 13]);
     s.resources.food = 100;

@@ -760,97 +760,483 @@ export function makeTextures(scene: Phaser.Scene) {
       }
     });
   }
-  texture("field", 160, 170, (c) => {
+  texture("road", 100, 58, (c) => {
+    const grass = scene.textures
+      .get("grass0")
+      .getSourceImage() as HTMLCanvasElement;
+    c.drawImage(grass, 0, 0, 100, 58);
     poly(
       c,
       [
-        [27, 137],
-        [78, 112],
-        [132, 139],
-        [82, 163],
+        [18, 18],
+        [34, 10],
+        [82, 34],
+        [66, 42],
       ],
-      "#b08447",
+      "#d8c79c",
     );
-    for (let i = 0; i < 10; i++)
-      for (let j = 0; j < 10; j++) {
-        const x = 32 + 5 * i + 5 * j,
-          y = 137 + i * 2.5 - j * 2.5;
-        line(
+    for (const [x, y] of [
+      [37, 21],
+      [59, 27],
+      [64, 34],
+    ])
+      ellipse(c, x, y, 1.9, 1, "#ad9c72");
+  });
+  for (const axis of ["x", "y"]) {
+    texture("bridge-" + axis, 100, 80, (c) => {
+      c.translate(50, 40);
+      if (axis === "y") c.scale(-1, 1);
+      // The centre line runs from one tile midpoint to the opposite one.
+      const point = (u: number, v: number, h = 0): Point => [
+        24 * u - 11 * v,
+        12 * u + 5.5 * v - h,
+      ];
+      poly(
+        c,
+        [
+          point(-1, -1, -5),
+          point(1, -1, -5),
+          point(1, 1, -5),
+          point(-1, 1, -5),
+        ],
+        "#28465864",
+      );
+      for (const side of [-1, 1]) {
+        line(c, [point(-1, side, -1), point(1, side, -1)], "#57361f", 5);
+        for (const u of [-0.9, 0, 0.9])
+          line(c, [point(u, side, -4), point(u, side, 5)], "#805033", 4);
+      }
+      for (let i = 0; i < 10; i++) {
+        const u = (i - 5) / 5;
+        poly(
           c,
           [
-            [x, y],
-            [x - 1, y - 6],
+            point(u, -1, 2),
+            point(u + 0.19, -1, 2),
+            point(u + 0.19, 1, 2),
+            point(u, 1, 2),
           ],
-          "#ffd763",
-          2,
+          ["#d3995a", "#ecc283", "#ddaa70"][i % 3],
+          "#875332",
         );
+      }
+      for (const side of [-1, 1]) {
+        for (const u of [-0.92, 0, 0.92]) {
+          line(c, [point(u, side, 1), point(u, side, 11)], "#825233", 4);
+          const [x, y] = point(u, side, 11);
+          ellipse(c, x, y, 2.4, 1.4, "#ffe2a1");
+        }
+        line(c, [point(-0.98, side, 8), point(0.98, side, 8)], "#724327", 3);
         line(
           c,
-          [
-            [x - 3, y - 5],
-            [x, y - 3],
-            [x + 2, y - 7],
-          ],
-          "#fff2a1",
+          [point(-0.98, side, 9.3), point(0.98, side, 9.3)],
+          "#edbf7f",
           1.3,
         );
       }
-  });
-  texture("farm", 160, 170, (c) => {
+    });
+  }
+  texture("field", 100, 58, (c) => {
+    // Match the exact ground origin of the 96×48 grid. Leave a grassy border
+    // and a narrow strip of soil between rows so all seven plots stay distinct.
+    const point = (row: number, col: number): Point => [
+      50 + (row - col) * 4.2,
+      5 + (row + col) * 2.1,
+    ];
     poly(
       c,
       [
-        [35, 145],
-        [79, 123],
-        [126, 146],
-        [81, 169],
+        [50, 4],
+        [94, 26],
+        [50, 48],
+        [6, 26],
       ],
-      "#b89c58",
+      "#986036",
+      "#875b34",
     );
-    for (let row = 0; row < 5; row++) {
-      for (let col = 0; col < 6; col++) {
-        const x = 44 + col * 7 + row * 7;
-        const y = 145 - col * 3.5 + row * 3.5;
+    for (let i = 0; i < 10; i++) {
+      poly(
+        c,
+        [point(i, 0), point(i + 0.9, 0), point(i + 0.9, 10), point(i, 10)],
+        i % 2 ? "#c88432" : "#dda446",
+      );
+    }
+    const colors = ["#ffde6e", "#ffe794", "#ffd35a", "#ffe079"];
+    for (let band = 0; band <= 18; band++) {
+      for (let i = 0; i < 10; i++) {
+        const j = band - i;
+        if (j < 0 || j > 9) continue;
+        const [x, y] = point(i + 0.58, j + 0.52);
+        const seed = (i * 17 + j * 7 + i * j * 5) % 11;
+        const tip = [x + 0.4 + seed * 0.1, y - 3.6 - seed * 0.15] as Point;
+        line(c, [[x, y], tip], "#edb444", 1.3);
         line(
           c,
           [
-            [x, y],
-            [x, y - 8],
+            [x - 1.6, y - 3],
+            [x, y - 1.4],
+            [x + 2.2, y - 3.3],
           ],
-          "#e8cb72",
-          1.5,
+          "#ffd966",
+          0.9,
         );
-        line(
-          c,
-          [
-            [x - 2, y - 7],
-            [x, y - 5],
-            [x + 2, y - 9],
-          ],
-          "#f2dc8c",
-          1.4,
-        );
+        ellipse(c, tip[0], tip[1], 1.1, 1.8, colors[seed % 4]);
       }
     }
-    house(c, 81, 132, 0.62, "#c18b58", true);
-    fence(c, 33, 147, 36);
   });
-  texture("lumber", 160, 170, (c) => {
-    pine(c, 108, 132, 0.9);
-    house(c, 69, 149, 0.8, "#6d7f68");
-    for (let i = 0; i < 4; i++) {
+  texture("farm", 160, 170, (c) => {
+    // Timber-framed barn, loft, hay and wattle fence.
+    poly(
+      c,
+      [
+        [29, 143],
+        [83, 116],
+        [135, 142],
+        [81, 169],
+      ],
+      "#c7ae70",
+    );
+    ellipse(c, 86, 143, 39, 13, "#57432355");
+    poly(
+      c,
+      [
+        [47, 138],
+        [47, 110],
+        [64, 87],
+        [81, 126],
+        [81, 155],
+      ],
+      "#f9dfab",
+      "#7d4d33",
+    );
+    poly(
+      c,
+      [
+        [81, 126],
+        [121, 106],
+        [121, 135],
+        [81, 155],
+      ],
+      "#caa475",
+    );
+    const timber = "#74472d";
+    for (const x of [81, 100, 120]) {
+      const y = 154 - (x - 81) / 2;
       line(
         c,
         [
-          [89 + i * 4, 150 + i * 2],
-          [107 + i * 4, 141 + i * 2],
+          [x, y],
+          [x, y - 28],
         ],
-        "#99734b",
-        6,
+        timber,
+        2.4,
       );
-      ellipse(c, 89 + i * 4, 150 + i * 2, 3, 3, "#d7b784");
     }
-    fence(c, 34, 144, 22);
+    for (const dy of [0, 19, 27]) {
+      line(
+        c,
+        [
+          [47, 138 - dy],
+          [81, 155 - dy],
+          [121, 135 - dy],
+        ],
+        timber,
+        2,
+      );
+    }
+    for (const x of [86, 106]) {
+      const y = 149 - (x - 81) / 2;
+      poly(
+        c,
+        [
+          [x, y],
+          [x + 10, y - 5],
+          [x + 10, y - 16],
+          [x, y - 11],
+        ],
+        "#59402c",
+      );
+      for (const i of [3, 7])
+        line(
+          c,
+          [
+            [x + i, y - i / 2],
+            [x + i, y - 11 - i / 2],
+          ],
+          "#e2bf8c",
+          1.6,
+        );
+    }
+    line(
+      c,
+      [
+        [48, 138],
+        [48, 110],
+        [64, 87],
+        [81, 125],
+        [81, 155],
+      ],
+      timber,
+      3,
+    );
+    line(
+      c,
+      [
+        [64, 89],
+        [64, 117],
+      ],
+      timber,
+      2,
+    );
+    for (const x of [52, 64]) {
+      const y = 140 + (x - 52) / 2;
+      poly(
+        c,
+        [
+          [x, y],
+          [x + 11, y + 5.5],
+          [x + 11, y - 14.5],
+          [x, y - 20],
+        ],
+        "#a45532",
+        timber,
+      );
+      line(
+        c,
+        [
+          [x + 2, y - 17],
+          [x + 9, y + 2],
+        ],
+        "#ffda99",
+        1.7,
+      );
+      line(
+        c,
+        [
+          [x + 2, y - 1],
+          [x + 9, y - 12],
+        ],
+        "#ffda99",
+        1.7,
+      );
+    }
+    poly(
+      c,
+      [
+        [60, 110],
+        [60, 102],
+        [68, 106],
+        [68, 114],
+      ],
+      "#543e31",
+      timber,
+    );
+    line(
+      c,
+      [
+        [43, 112],
+        [64, 84],
+        [83, 129],
+      ],
+      "#874229",
+      5,
+    );
+    poly(
+      c,
+      [
+        [63, 85],
+        [105, 64],
+        [128, 107],
+        [83, 130],
+      ],
+      "#934532",
+    );
+    for (let i = 0; i < 6; i++) {
+      const x = 64 + 3.45 * i,
+        y = 85 + i * 7.35;
+      poly(
+        c,
+        [
+          [x, y],
+          [x + 42, y - 21],
+          [x + 46, y - 14],
+          [x + 3.5, y + 7],
+        ],
+        i % 2 ? "#b65c39" : "#c26a43",
+      );
+      line(
+        c,
+        [
+          [x + 3.4, y + 7],
+          [x + 44, y - 13.5],
+        ],
+        "#783c2f80",
+        1,
+      );
+    }
+    line(
+      c,
+      [
+        [43, 110],
+        [63, 84],
+        [105, 63],
+      ],
+      "#ffce77",
+      3.3,
+    );
+    line(
+      c,
+      [
+        [64, 85],
+        [83, 128],
+        [128, 106],
+      ],
+      "#713523",
+      3,
+    );
+    line(
+      c,
+      [
+        [64, 85],
+        [83, 127],
+      ],
+      "#ed9c65",
+      1.6,
+    );
+    for (const [x, y] of [
+      [109, 149],
+      [124, 142],
+      [116, 136],
+    ]) {
+      ellipse(c, x, y, 10, 5, "#865b36");
+      c.fillStyle = "#d89934";
+      c.fillRect(x - 9, y - 9, 18, 9);
+      ellipse(c, x, y - 9, 9, 5, "#ffe18a");
+      for (const d of [-5, 5])
+        line(
+          c,
+          [
+            [x + d, y - 11],
+            [x + d, y + 1],
+          ],
+          "#a96b2c",
+          1.6,
+        );
+    }
+    fence(c, 28, 144, 31);
+    fence(c, 76, 164, 9);
+  });
+  texture("lumber", 160, 170, (c) => {
+    // Open-sided shed with a dark shingle roof and stacked timber facing the road.
+    poly(
+      c,
+      [
+        [24, 143],
+        [81, 114],
+        [137, 143],
+        [84, 169],
+      ],
+      "#b19c71",
+    );
+    ellipse(c, 82, 141, 50, 16, "#473c2f44");
+    pine(c, 110, 128, 0.87);
+    house(c, 66, 147, 0.91, "#6e7460");
+    poly(
+      c,
+      [
+        [69, 129],
+        [108, 109],
+        [108, 141],
+        [69, 160],
+      ],
+      "#584234",
+    );
+    for (const x of [68, 87, 107]) {
+      const y = 160 - (x - 68) / 2;
+      line(
+        c,
+        [
+          [x, y],
+          [x, y - 28],
+        ],
+        "#855031",
+        4,
+      );
+      line(
+        c,
+        [
+          [x - 1, y - 1],
+          [x - 1, y - 25],
+        ],
+        "#e8b37a",
+        1.5,
+      );
+    }
+    poly(
+      c,
+      [
+        [63, 116],
+        [97, 99],
+        [117, 115],
+        [77, 135],
+      ],
+      "#475b53",
+      "#464439",
+    );
+    for (let i = 0; i < 5; i++) {
+      const x = 65 + 7 * i,
+        y = 116 - 3.5 * i;
+      line(
+        c,
+        [
+          [x, y],
+          [x + 14, y + 16],
+        ],
+        "#92a18a",
+        1.4,
+      );
+    }
+    line(
+      c,
+      [
+        [62, 116],
+        [77, 135],
+        [117, 115],
+      ],
+      "#d2965b",
+      3,
+    );
+    for (const [x, y] of [
+      [78, 151],
+      [91, 157],
+      [104, 163],
+      [85, 141],
+      [98, 147],
+      [91, 131],
+    ]) {
+      line(
+        c,
+        [
+          [x, y],
+          [x + 23, y - 11.5],
+        ],
+        "#69452b",
+        13,
+      );
+      line(
+        c,
+        [
+          [x, y - 2],
+          [x + 23, y - 13.5],
+        ],
+        "#ae6e3a",
+        7,
+      );
+      ellipse(c, x, y, 6, 6, "#efc37a");
+      ellipse(c, x, y, 3.8, 3.8, "#be803e");
+      ellipse(c, x - 1, y - 1, 2.6, 2.6, "#eab372");
+    }
+    fence(c, 29, 144, 29);
   });
   texture("person", 20, 28, (c) => {
     ellipse(c, 10, 25, 6, 2, "#52654c35");

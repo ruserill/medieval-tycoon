@@ -8,18 +8,22 @@ export type Building =
   | "manor"
   | "village"
   | "road"
+  | "bridge"
   | "farm"
   | "lumber"
   | "house"
   | "tower"
   | "mine";
-export type Buildable = Exclude<Building, "manor" | "village"> | "forest";
+export type Buildable =
+  | Exclude<Building, "manor" | "village" | "bridge">
+  | "forest";
 export interface Tile {
   x: number;
   y: number;
   terrain: Terrain;
   revealed: boolean;
   building?: Building;
+  bridgeAxis?: "x" | "y";
   work?: number;
   planted?: boolean;
   rank?: number;
@@ -50,7 +54,7 @@ export const tileIndex = (x: number, y: number) =>
   (y - MAP_MIN) * MAP_SIZE + x - MAP_MIN;
 export const getTile = (s: State, x: number, y: number): Tile | undefined =>
   inBounds(x) && inBounds(y) ? s.tiles[tileIndex(x, y)] : undefined;
-const directions = [
+export const directions = [
   [1, 0],
   [-1, 0],
   [0, 1],
@@ -131,7 +135,21 @@ export function newGame(now = Date.now()): State {
   return s;
 }
 
-// Only the manor and roads carry a route. A production building never extends it.
+export const isRoute = (t: Tile) =>
+  t.building === "road" || t.building === "bridge";
+export const isSettlement = (t: Tile) =>
+  t.building === "manor" || t.building === "village";
+// Bridges have two ends. A road on the bank beside the deck cannot enter sideways.
+export function routeLink(a: Tile, b: Tile) {
+  const axis = a.x === b.x ? "y" : "x";
+  return (
+    Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1 &&
+    (!a.bridgeAxis || a.bridgeAxis === axis) &&
+    (!b.bridgeAxis || b.bridgeAxis === axis)
+  );
+}
+
+// Only the manor, roads and bridges carry a route through their own tiles.
 export function network(s: State): Set<string> {
   const connected = new Set<string>(["0,0"]);
   const queue = [getTile(s, 0, 0)!];
@@ -139,7 +157,7 @@ export function network(s: State): Set<string> {
     const t = queue[i];
     for (const [dx, dy] of directions) {
       const next = getTile(s, t.x + dx, t.y + dy);
-      if (!next?.revealed || next.building !== "road") continue;
+      if (!next?.revealed || !isRoute(next) || !routeLink(t, next)) continue;
       const k = key(next.x, next.y);
       if (connected.has(k)) continue;
       connected.add(k);
@@ -149,12 +167,24 @@ export function network(s: State): Set<string> {
   return connected;
 }
 
+// Only the four side neighbours can provide road access. The manor itself
+// does not take the place of a road at a farm or mill.
+export function hasRoad(s: State, t: Tile, roads = network(s)) {
+  return directions.some(([dx, dy]) => {
+    const n = getTile(s, t.x + dx, t.y + dy);
+    return n?.building === "road" && roads.has(key(n.x, n.y));
+  });
+}
+
 export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
   if (!t.revealed) return false;
-  return (
-    roads.has(key(t.x, t.y)) ||
-    directions.some(([dx, dy]) => roads.has(key(t.x + dx, t.y + dy)))
-  );
+  if (t.building === "farm" || t.building === "lumber")
+    return hasRoad(s, t, roads);
+  if (isRoute(t) || t.building === "manor") return roads.has(key(t.x, t.y));
+  return directions.some(([dx, dy]) => {
+    const n = getTile(s, t.x + dx, t.y + dy);
+    return !!n && roads.has(key(n.x, n.y)) && routeLink(t, n);
+  });
 }
 
 export function area(s: State, center: Tile, radius: number) {
