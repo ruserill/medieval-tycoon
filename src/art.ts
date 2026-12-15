@@ -1,0 +1,564 @@
+import Phaser from "phaser";
+
+type Point = [number, number];
+type Ctx = CanvasRenderingContext2D;
+function poly(c: Ctx, pts: Point[], fill: string, stroke?: string) {
+  c.beginPath();
+  c.moveTo(...pts[0]);
+  pts.slice(1).forEach((p) => c.lineTo(...p));
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  if (stroke) {
+    c.strokeStyle = stroke;
+    c.lineWidth = 1;
+    c.stroke();
+  }
+}
+function ellipse(
+  c: Ctx,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  color: string,
+) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  c.fill();
+}
+function line(c: Ctx, pts: Point[], color: string, width = 2) {
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(...pts[0]);
+  pts.slice(1).forEach((p) => c.lineTo(...p));
+  c.stroke();
+}
+function tree(c: Ctx, x: number, y: number, size = 1, hue = 0) {
+  c.save();
+  c.translate(x, y);
+  c.scale(size, size);
+  ellipse(c, 4, 1, 15, 6, "#52654c24");
+  line(
+    c,
+    [
+      [0, 0],
+      [0, -30],
+    ],
+    "#776347",
+    4,
+  );
+  const palettes = [
+    ["#426b4c", "#668652", "#87a365"],
+    ["#647a49", "#88a15d", "#a8b66d"],
+    ["#a09b51", "#b6b265", "#ced284"],
+  ];
+  const p = palettes[hue % 3];
+  ellipse(c, -7, -27, 13, 18, p[0]);
+  ellipse(c, 6, -29, 15, 19, p[1]);
+  ellipse(c, -3, -40, 13, 17, p[2]);
+  ellipse(c, -7, -43, 4, 7, "#ffffff12");
+  c.restore();
+}
+function pine(c: Ctx, x: number, y: number, size = 1) {
+  c.save();
+  c.translate(x, y);
+  c.scale(size, size);
+  line(
+    c,
+    [
+      [0, 0],
+      [0, -35],
+    ],
+    "#776347",
+    4,
+  );
+  poly(
+    c,
+    [
+      [-19, -10],
+      [0, -42],
+      [19, -10],
+      [0, -4],
+    ],
+    "#426d57",
+  );
+  poly(
+    c,
+    [
+      [-15, -23],
+      [0, -54],
+      [15, -23],
+      [0, -16],
+    ],
+    "#547f60",
+  );
+  poly(
+    c,
+    [
+      [-10, -37],
+      [0, -62],
+      [10, -37],
+      [0, -32],
+    ],
+    "#7d9d72",
+  );
+  c.restore();
+}
+function house(
+  c: Ctx,
+  x: number,
+  y: number,
+  size = 1,
+  roof = "#b66d50",
+  tower = false,
+) {
+  c.save();
+  c.translate(x, y);
+  c.scale(size, size);
+  ellipse(c, 7, 0, 33, 12, "#324d4526");
+  const h = tower ? 57 : 33;
+  poly(
+    c,
+    [
+      [-25, -h],
+      [0, -h + 12],
+      [0, 1],
+      [-25, -11],
+    ],
+    "#f1dfb8",
+  );
+  poly(
+    c,
+    [
+      [0, -h + 12],
+      [29, -h - 3],
+      [29, -14],
+      [0, 1],
+    ],
+    "#c9bd97",
+  );
+  poly(
+    c,
+    [
+      [-29, -h - 1],
+      [-5, -h - 29],
+      [3, -h + 15],
+    ],
+    roof,
+  );
+  poly(
+    c,
+    [
+      [-5, -h - 29],
+      [25, -h - 44],
+      [34, -h - 3],
+      [3, -h + 15],
+    ],
+    "#864f40",
+  );
+  line(
+    c,
+    [
+      [-5, -h - 29],
+      [25, -h - 44],
+    ],
+    "#e6b280",
+    3,
+  );
+  for (let i = 0; i < 3; i++)
+    line(
+      c,
+      [
+        [3 + i * 7, -h - 27 - i * 3],
+        [9 + i * 7, -h + 7 - i * 4],
+      ],
+      "#d3906938",
+      1,
+    );
+  line(
+    c,
+    [
+      [-24, -h + 1],
+      [-24, -11],
+      [0, 1],
+      [29, -14],
+    ],
+    "#927f5d",
+    2,
+  );
+  line(
+    c,
+    [
+      [0, -h + 14],
+      [0, 0],
+    ],
+    "#9a7954",
+    2,
+  );
+  poly(
+    c,
+    [
+      [-17, -19],
+      [-8, -15],
+      [-8, -3],
+      [-17, -7],
+    ],
+    "#6c6952",
+  );
+  line(
+    c,
+    [
+      [-12, -16],
+      [-12, -5],
+    ],
+    "#b6a075",
+    1,
+  );
+  poly(
+    c,
+    [
+      [8, -26],
+      [17, -30],
+      [17, -20],
+      [8, -16],
+    ],
+    "#526f68",
+  );
+  line(
+    c,
+    [
+      [12, -27],
+      [12, -19],
+    ],
+    "#d8d1ad",
+    1,
+  );
+  if (!tower) {
+    poly(
+      c,
+      [
+        [15, -h - 35],
+        [21, -h - 38],
+        [21, -h - 53],
+        [15, -h - 50],
+      ],
+      "#d2bd98",
+    );
+    poly(
+      c,
+      [
+        [21, -h - 38],
+        [25, -h - 36],
+        [25, -h - 51],
+        [21, -h - 53],
+      ],
+      "#a79980",
+    );
+  }
+  c.restore();
+}
+function fence(c: Ctx, x: number, y: number, length: number) {
+  for (let i = 0; i <= length; i += 9)
+    line(
+      c,
+      [
+        [x + i, y + i / 2],
+        [x + i, y + i / 2 - 9],
+      ],
+      "#a59b73",
+      2,
+    );
+  line(
+    c,
+    [
+      [x, y - 6],
+      [x + length, y + length / 2 - 6],
+    ],
+    "#b9a784",
+    2,
+  );
+}
+
+export function makeTextures(scene: Phaser.Scene) {
+  function texture(
+    name: string,
+    width: number,
+    height: number,
+    draw: (c: Ctx) => void,
+  ) {
+    const tex = scene.textures.createCanvas(name, width * 2, height * 2)!;
+    const c = tex.context;
+    c.scale(2, 2);
+    draw(c);
+    tex.refresh();
+  }
+  for (let variation = 0; variation < 4; variation++) {
+    texture(`grass${variation}`, 100, 58, (c) => {
+      poly(
+        c,
+        [
+          [2, 26],
+          [50, 50],
+          [98, 26],
+          [98, 33],
+          [50, 57],
+          [2, 33],
+        ],
+        "#8b9b6b",
+      );
+      poly(
+        c,
+        [
+          [2, 26],
+          [50, 2],
+          [98, 26],
+          [50, 50],
+        ],
+        ["#b2c18a", "#b8c68f", "#adc08a", "#bdca96"][variation],
+        "#cbd5a87a",
+      );
+      for (let i = 0; i < 13; i++) {
+        const x = 20 + ((i * 19 + variation * 7) % 60);
+        const y = 16 + ((i * 7 + variation) % 21);
+        if (Math.abs(x - 50) / 48 + Math.abs(y - 26) / 24 < 0.85) {
+          line(
+            c,
+            [
+              [x, y],
+              [x - 1, y - 2],
+            ],
+            "#758e5d55",
+            1,
+          );
+          if (i % 4 === 0) ellipse(c, x + 2, y, 1.2, 0.8, "#e9e3ac");
+        }
+      }
+    });
+  }
+  texture("water", 100, 58, (c) => {
+    poly(
+      c,
+      [
+        [2, 26],
+        [50, 2],
+        [98, 26],
+        [50, 50],
+      ],
+      "#88b9b5",
+      "#aed0c4",
+    );
+    for (let i = 0; i < 8; i++)
+      line(
+        c,
+        [
+          [24 + i * 4, 16 + i * 3],
+          [36 + i * 4, 16 + i * 3],
+        ],
+        "#d0e6d280",
+        1,
+      );
+    poly(
+      c,
+      [
+        [2, 26],
+        [50, 50],
+        [98, 26],
+        [98, 32],
+        [50, 56],
+        [2, 32],
+      ],
+      "#6e9c98",
+    );
+  });
+  texture("fog", 100, 58, (c) => {
+    poly(
+      c,
+      [
+        [2, 26],
+        [50, 2],
+        [98, 26],
+        [50, 50],
+      ],
+      "#d1d9bf",
+      "#e4e9d55c",
+    );
+    poly(
+      c,
+      [
+        [2, 26],
+        [50, 50],
+        [98, 26],
+        [98, 29],
+        [50, 53],
+        [2, 29],
+      ],
+      "#bec9ac",
+    );
+    line(
+      c,
+      [
+        [44, 25],
+        [56, 25],
+      ],
+      "#b9c3aa",
+      1.5,
+    );
+    line(
+      c,
+      [
+        [50, 22],
+        [50, 28],
+      ],
+      "#b9c3aa",
+      1.5,
+    );
+  });
+  texture("forest", 160, 170, (c) => {
+    tree(c, 62, 139, 0.85, 1);
+    pine(c, 89, 134, 1);
+    tree(c, 101, 151, 0.9, 0);
+    tree(c, 62, 159, 0.78, 0);
+  });
+  texture("meadow", 160, 170, (c) => {
+    tree(c, 99, 145, 0.55, 1);
+    ellipse(c, 59, 151, 4, 2.5, "#8e9b77");
+    ellipse(c, 64, 154, 3, 2, "#c7c9a6");
+    for (let i = 0; i < 4; i++)
+      ellipse(c, 72 + i * 3, 151 - i * 2, 1.5, 1.5, "#f4e3aa");
+  });
+  texture("house", 160, 170, (c) => {
+    house(c, 78, 153, 0.95);
+    fence(c, 37, 143, 25);
+    tree(c, 111, 145, 0.52, 1);
+  });
+  texture("village", 160, 170, (c) => {
+    house(c, 94, 135, 0.68, "#a78c64");
+    house(c, 65, 155, 0.82);
+    tree(c, 113, 156, 0.55, 1);
+    fence(c, 30, 141, 25);
+  });
+  for (let level = 1; level <= 4; level++) {
+    texture(`manor${level}`, 200, 220, (c) => {
+      poly(
+        c,
+        [
+          [43, 176],
+          [104, 147],
+          [157, 177],
+          [98, 205],
+        ],
+        "#c5bb91",
+      );
+      if (level >= 2) house(c, 121, 175, 0.85, "#957450", level >= 3);
+      house(c, 91, 190, 1.15, "#b36b4e", level >= 3);
+      if (level >= 4) house(c, 51, 185, 0.65, "#b36b4e", true);
+      tree(c, 145, 192, 0.7, 1);
+      fence(c, 42, 181, 26);
+      line(
+        c,
+        [
+          [76, 110 - level * 5],
+          [76, 77 - level * 5],
+        ],
+        "#786d51",
+        2,
+      );
+      poly(
+        c,
+        [
+          [77, 78 - level * 5],
+          [98, 82 - level * 5],
+          [91, 88 - level * 5],
+          [77, 87 - level * 5],
+        ],
+        "#d7b858",
+      );
+      ellipse(c, 76, 76 - level * 5, 2, 2, "#e4c876");
+    });
+  }
+  texture("farm", 160, 170, (c) => {
+    poly(
+      c,
+      [
+        [35, 145],
+        [79, 123],
+        [126, 146],
+        [81, 169],
+      ],
+      "#b89c58",
+    );
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 6; col++) {
+        const x = 44 + col * 7 + row * 7;
+        const y = 145 - col * 3.5 + row * 3.5;
+        line(
+          c,
+          [
+            [x, y],
+            [x, y - 8],
+          ],
+          "#e8cb72",
+          1.5,
+        );
+        line(
+          c,
+          [
+            [x - 2, y - 7],
+            [x, y - 5],
+            [x + 2, y - 9],
+          ],
+          "#f2dc8c",
+          1.4,
+        );
+      }
+    }
+    house(c, 81, 132, 0.62, "#c18b58", true);
+    fence(c, 33, 147, 36);
+  });
+  texture("lumber", 160, 170, (c) => {
+    pine(c, 108, 132, 0.9);
+    house(c, 69, 149, 0.8, "#6d7f68");
+    for (let i = 0; i < 4; i++) {
+      line(
+        c,
+        [
+          [89 + i * 4, 150 + i * 2],
+          [107 + i * 4, 141 + i * 2],
+        ],
+        "#99734b",
+        6,
+      );
+      ellipse(c, 89 + i * 4, 150 + i * 2, 3, 3, "#d7b784");
+    }
+    fence(c, 34, 144, 22);
+  });
+  texture("person", 20, 28, (c) => {
+    ellipse(c, 10, 25, 6, 2, "#52654c35");
+    line(
+      c,
+      [
+        [8, 24],
+        [8, 17],
+      ],
+      "#675e4e",
+      2,
+    );
+    line(
+      c,
+      [
+        [12, 24],
+        [12, 17],
+      ],
+      "#675e4e",
+      2,
+    );
+    c.fillStyle = "#b77551";
+    c.fillRect(6, 11, 8, 9);
+    ellipse(c, 10, 7, 4, 4, "#e0bf8c");
+    ellipse(c, 10, 4, 5, 2, "#6b7755");
+  });
+}
