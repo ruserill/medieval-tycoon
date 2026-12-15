@@ -15,6 +15,18 @@ const rebuilding = [
   { title: "Дом", icon: "house", x: 2, y: 1 },
   { title: "Камни", icon: "axe", x: -2, y: 2 },
   { title: "Мост", icon: "road", x: 5, y: 0 },
+  { title: "Дорога", icon: "road", x: 6, y: 2 },
+] as const;
+const shipments = [
+  { title: "Пшеница", icon: "wheat", x: 0, y: -2 },
+  { title: "Дрова", icon: "wood", x: -2, y: -2 },
+  { title: "Золото", icon: "coin", x: 2, y: -1 },
+  { title: "Мост", icon: "road", x: 5, y: 0 },
+] as const;
+const lookout = [
+  { title: "Башня", icon: "compass", x: -2, y: 2 },
+  { title: "Граница", icon: "leaf", x: 2, y: 0 },
+  { title: "В тумане", icon: "house", x: 3, y: -1 },
 ] as const;
 const routes = [
   { title: "Замок", icon: "crown", x: 0, y: 0 },
@@ -83,6 +95,43 @@ function demoCrossing() {
 }
 
 export function demoFor(name: string | null) {
+  if (name === "delivery") {
+    const state = demoValley();
+    must(build(state, getTile(state, 7, 1)!, "farm"));
+    return {
+      name,
+      state,
+      title: "Доставки в деревни",
+      intro:
+        "Возчики везут урожай, брёвна и золото до ближайшей деревни и возвращаются налегке. Выберите груз, чтобы найти дорогу, или загляните на мост.",
+      sites: shipments,
+      view: { selected: landmarks[0], center: { x: 0, y: -2 }, zoom: 1.45 },
+    };
+  }
+  if (name === "fog") {
+    const state = newGame();
+    state.level = 9;
+    state.resources.gold = 65000;
+    state.resources.food = stats(state).supply.normal;
+    state.improvements.earthworks = 1;
+    const tile = (x: number, y: number) => getTile(state, x, y)!;
+    for (const t of state.tiles)
+      t.revealed = distance(t) <= 2 || (t.x === -2 && (t.y === 1 || t.y === 2));
+    tile(-3, 1).revealed = true;
+    state.explored = state.tiles.filter((t) => t.revealed).length;
+    must(buildRoad(state, tile(0, 0), tile(-2, 0)).error);
+    must(buildRoad(state, tile(-2, 0), tile(-2, 1)).error);
+    must(build(state, tile(-2, 2), "tower"));
+    return {
+      name,
+      state,
+      title: "Дозор на холме",
+      intro:
+        "Башня показывает руины в радиусе четырёх клеток. За правой границей виден один ряд. Выберите «В тумане» и изучите картографию в «Улучшениях».",
+      sites: lookout,
+      view: { selected: lookout[0], center: lookout[0], zoom: 0.92 },
+    };
+  }
   if (name === "roads" || name === "food" || name === "build") {
     const state = demoValley(Date.now(), name !== "build");
     const tile = (x: number, y: number) => getTile(state, x, y)!;
@@ -90,6 +139,7 @@ export function demoFor(name: string | null) {
     must(buildRoad(state, tile(7, 0), tile(8, 0)).error);
     must(buildRoad(state, tile(8, 0), tile(8, -1)).error);
     if (name === "build") {
+      must(build(state, tile(6, 2), "road"));
       state.resources.gold = 30000;
       state.resources.food = stats(state).supply.normal;
       return {
@@ -97,7 +147,7 @@ export function demoFor(name: string | null) {
         state,
         title: "Перестройка",
         intro:
-          "Попробуйте снести дом или разобрать мост. Чтобы проверить цену расчистки, выберите «Камни», затем «Дорога» и дважды нажмите на холм. Основная игра сохранится.",
+          "«Дорога» покажет отдельный участок у реки. Дважды нажмите на него для сноса. Попробуйте снести дом, разобрать мост или провести дорогу через камни.",
         sites: rebuilding,
         view: { selected: rebuilding[0], center: rebuilding[0] },
       };

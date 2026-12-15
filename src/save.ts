@@ -159,7 +159,9 @@ export function parseSave(raw: string): State | null {
       s.settlementTaps = data.settlementTaps;
       for (const id of Object.keys(IMPROVEMENTS) as Improvement[]) {
         const rank = data.improvements?.[id];
-        if (id === "earthworks" && rank === undefined) continue;
+        // Old saves keep their restored land and start new research at zero.
+        if ((id === "earthworks" || id === "cartography") && rank === undefined)
+          continue;
         if (!integer(rank, 0, IMPROVEMENTS[id].max)) return null;
         s.improvements[id] = rank;
       }

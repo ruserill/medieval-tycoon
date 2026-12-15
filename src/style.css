@@ -615,9 +615,31 @@ a {
   font-size: 13px;
   vertical-align: middle;
 }
-#cancel-road {
+#cancel-road,
+#road-remove {
   pointer-events: auto;
   flex: none;
+}
+#road-remove {
+  color: #9c492d;
+  background: #f8e6cd;
+}
+#road-remove[hidden],
+#tap-hint[hidden],
+.inspector.collapsed #tap-hint {
+  display: none;
+}
+#tap-hint {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  text-align: center;
+  color: #476047;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.3;
+}
+#tile-action:has(.demolish) + #tap-hint {
+  color: #8b482c;
 }
 .map-instructions span {
   margin: 0 7px;
@@ -1619,6 +1641,9 @@ dialog:has(.clear-buttons) p {
 .quick input {
   accent-color: #527158;
 }
+.research-heading {
+  margin: 18px 0 8px;
+}
 .menu-list {
   display: grid;
   gap: 8px;
@@ -2381,6 +2406,17 @@ dialog:has(.clear-buttons) p {
   #tile-action .build-cost {
     margin: 0;
   }
+  .inspector:has(#tap-hint:not([hidden])) .connection {
+    margin: 2px 0 4px;
+    padding: 3px 6px;
+  }
+  #tile-action .demolish {
+    margin-top: 0;
+  }
+  #tap-hint {
+    font-size: 10px;
+    margin-top: 3px;
+  }
   #tile-action .action-hint {
     width: 100%;
     margin: 0;
@@ -2556,6 +2592,9 @@ dialog:has(.clear-buttons) p {
   .demo-nav {
     display: flex;
     gap: 4px;
+  }
+  .demo-nav:has(:nth-child(4)) .icon {
+    display: none;
   }
   .demo-nav .secondary {
     font-size: 11px;

@@ -13,6 +13,10 @@ import {
   buyImprovement,
   canReveal,
   canReplaceWithRoad,
+  canClear,
+  canDemolish,
+  isRoute,
+  earthworksPlan,
   clearTerrain,
   DISCOVERY_GOLD,
   IMPROVEMENTS,
@@ -23,7 +27,7 @@ import {
   manorArt,
   newGame,
   RESOURCE_KEYS,
-  RUIN_RADIUS,
+  towerRadius,
   reveal,
   stats,
   strength,
@@ -41,12 +45,14 @@ import {
   type Tile,
 } from "./game";
 import { restore, SAVE_KEY, serialize } from "./save";
-import { demolish, resumeFarming } from "./demolition";
+import { demolish, demolitionPlan, resumeFarming } from "./demolition";
 import { buildRoad, planRoad, endpointError } from "./roads";
 import {
   amount,
   buildingsMenu,
   clearancePanel,
+  clearLabel,
+  demolitionLabel,
   demolitionPanel,
   roadPanel,
   extraTools,
@@ -62,6 +68,7 @@ import {
   resourceImage,
   resourceNames,
   resourcePanel,
+  sightRange,
   strengthPanel,
   tilePanel,
   type Tool,
@@ -82,6 +89,8 @@ let state: State = demo?.state ?? restored.state;
 let selected = getTile(state, 0, 0)!;
 let tool: Tool = "inspect";
 let quick = false;
+type TapAction = "build" | "clear" | "sow" | "demolish" | "replace";
+let pendingTap: { tile: Tile; tool: Tool; action: TapAction } | undefined;
 let lastTick = Date.now();
 let lastSave = 0;
 let hiddenSince = document.hidden ? lastTick : null;
@@ -135,7 +144,7 @@ $("#app").innerHTML = `
     </aside>
     <section class="world" aria-label="Карта Тихой долины">
       <div class="world-caption"><span id="map-info"></span>${demo ? `<a id="exit-demo" href="/">Выйти из демо ${icon("arrow")}</a>` : ""} <button id="overview" aria-pressed="false" aria-label="Вся карта">${icon("compass")} <span>Вся карта</span> · ${MAP_SIZE}×${MAP_SIZE}</button></div>
-      <div id="route-guide"><span id="route-info" aria-live="polite"></span><button id="cancel-road" class="icon-button" aria-label="Отменить дорогу">${icon("close")}</button></div>
+      <div id="route-guide"><span id="route-info" aria-live="polite"></span><button id="road-remove" class="icon-button" aria-label="Убрать дорогу" title="Убрать дорогу" hidden>${icon("remove")}</button><button id="cancel-road" class="icon-button" aria-label="Отменить дорогу">${icon("close")}</button></div>
       <div id="game" tabindex="0" role="application" aria-keyshortcuts="Space Enter Escape" aria-label="Карта. Стрелки выбирают клетку, Enter выполняет действие. Пробел собирает золото. Escape отменяет строительство."></div>
       <div class="overview-help">Нажмите на участок, чтобы приблизить его</div><div class="map-instructions">Нажимайте на поселения для сбора золота</div>
       <div class="map-controls"><button id="zoom-out" class="icon-button" aria-label="Отдалить карту">${icon("minus")}</button><span id="zoom">115%</span><button id="zoom-in" class="icon-button" aria-label="Приблизить карту">${icon("plus")}</button><i></i><button id="center" class="icon-button" aria-label="Вернуться к поместью">${icon("focus")}</button></div>
@@ -144,7 +153,7 @@ $("#app").innerHTML = `
       <button id="collapse-inspector" aria-label="Свернуть описание клетки">${icon("minus")}</button>
       <div class="section-label">ВАШИ ВЛАДЕНИЯ <span id="coordinates">0 : 0</span></div>
       <div class="tile-art"><div class="art-halo"></div><img id="tile-image" alt=""/><span id="tile-tag">Сердце долины</span></div>
-      <div class="inspector-body"><div class="eyebrow" id="tile-kicker">УРОВЕНЬ 1</div><h2 id="tile-title">Ваше поместье</h2><p id="tile-description"></p><div id="tile-detail"></div><div id="tile-action"></div></div>
+      <div class="inspector-body"><div class="eyebrow" id="tile-kicker">УРОВЕНЬ 1</div><h2 id="tile-title">Ваше поместье</h2><p id="tile-description"></p><div id="tile-detail"></div><div id="tile-action"></div><div id="tap-hint" aria-live="polite" hidden></div></div>
       <div class="inspector-foot">${icon("leaf")} У каждого места — своя история</div>
     </aside>
   </main>
@@ -157,7 +166,7 @@ $("#app").innerHTML = `
           ["road", "road", "Дорога", "С уровня 2"],
           ["forest", "leaf", "Лес", "С уровня 2"],
           ["build", "house", "Постройки", "Мастерская"],
-          ["improve", "crown", "Улучшения", "Совет мастеров"],
+          ["improve", "crown", "Улучшения", "Исследования"],
         ] as const
       )
         .map(
@@ -176,6 +185,24 @@ const scene = new ValleyScene(
   () => state,
   (t, tapped) => {
     selected = t;
+    const previous = pendingTap;
+    disarmTap();
+    const action = tapped ? tapAction(t) : undefined;
+    if (
+      action &&
+      previous?.tile === t &&
+      previous.tool === tool &&
+      previous.action === action
+    ) {
+      if (
+        action === "clear" &&
+        (t.terrain === "vein" ||
+          earthworksPlan(state, [t]).price > state.resources.gold)
+      )
+        return showMenu("clear");
+      return performTap(action);
+    }
+    if (action) pendingTap = { tile: t, tool, action };
     if (tool === "road") {
       if (tapped) pickRoad(t);
       else {
@@ -263,6 +290,7 @@ function tick() {
   lastTick = now;
 }
 function changed(message = "", restoredTile?: Tile) {
+  disarmTap();
   save();
   scene.redraw(restoredTile);
   scene.burst(selected);
@@ -295,6 +323,7 @@ function explore(t: Tile) {
   } else changed("", t);
 }
 function gather(t: Tile) {
+  disarmTap();
   tick();
   const error = tapSettlement(state, t);
   if (error) return fail(error);
@@ -319,7 +348,14 @@ function roadPreview(t?: Tile) {
   const el = $("#route-info");
   const tooLittle = !!from && roadBudget < COSTS.road.gold;
   el.classList.toggle("error", !!plan?.error || tooLittle);
-  if (plan?.error) el.textContent = plan.error;
+  if (
+    pendingTap &&
+    (!t || t === pendingTap.tile) &&
+    pendingTap.action === "demolish"
+  ) {
+    el.classList.remove("error");
+    el.textContent = tapHint(pendingTap.tile, "demolish");
+  } else if (plan?.error) el.textContent = plan.error;
   else if (tooLittle)
     el.textContent = `На один участок нужно ${COSTS.road.gold} золота.`;
   else if (plan?.earthworks.price)
@@ -335,23 +371,142 @@ function roadPreview(t?: Tile) {
         ? "Выберите конец дороги · Цены за весь путь"
         : "Выберите конец дороги или снова А для одного участка";
 }
+scene.gestureStarted = disarmTap;
 scene.hovered = (t) => {
   if (t !== roadTarget) roadPreview(t);
 };
+
+// A map tap can confirm only the action offered by the preceding tap.
+// Focus, keyboard navigation and hovering over an endpoint never arm it.
+function disarmTap() {
+  if (!pendingTap) return;
+  pendingTap = undefined;
+  $("#tap-hint").hidden = true;
+  if (tool === "road") roadPreview();
+}
+
+function tapAction(t: Tile): TapAction | undefined {
+  if (!t.revealed) return;
+  if (tool === "road") {
+    if (scene.roadStart && scene.roadStart !== t) return;
+    if (isRoute(t)) return "demolish";
+    if (!scene.roadStart && canReplaceWithRoad(t)) return "replace";
+    return;
+  }
+  if (isRoute(t)) return "demolish";
+  if (tool !== "inspect")
+    return !quick && !buildError(state, t, tool) ? "build" : undefined;
+  if (canDemolish(t)) return "demolish";
+  if (canClear(t)) return "clear";
+  if (t.fallow) return "sow";
+  if (!t.building && stats(state).fields.has(t)) return "demolish";
+}
+
+function tapHint(t: Tile, action: TapAction) {
+  const again = "Ещё раз по клетке — ";
+  if (action === "build")
+    return again + (tool === "forest" ? "посадить лес" : "построить");
+  if (action === "sow") return again + "возобновить посев";
+  if (action === "clear") {
+    const { price } = earthworksPlan(state, [t]);
+    if (t.terrain === "vein") return again + "проверить условия удаления жилы";
+    if (price > state.resources.gold)
+      return "Для расчистки нужны землекопы · " + number(price) + " золота";
+    return (
+      again +
+      clearLabel(t).toLowerCase() +
+      (price ? " и нанять землекопов за " + number(price) + " золота" : "")
+    );
+  }
+  if (action === "replace") {
+    const plan = selectedRoadPlan();
+    if (plan.error) return plan.error;
+    if (plan.earthworks.price || plan.earthworks.veins)
+      return again + "проверить условия замены";
+    return (
+      again + "заменить здание дорогой за " + number(plan.price) + " золота"
+    );
+  }
+  const plan = demolitionPlan(state, t);
+  let warning = "";
+  if (plan?.bridges && t.building !== "bridge") warning += " и разобрать мост";
+  if (plan?.disconnected)
+    warning +=
+      plan.disconnected === 1
+        ? " · Деревня потеряет связь"
+        : " · Деревень без связи — " + plan.disconnected;
+  if (plan && plan.population < 0)
+    warning += " · Жители −" + number(-plan.population);
+  const other =
+    tool === "road" && t.building === "road" ? "Выберите конец пути. " : "";
+  return other + again + demolitionLabel(t).toLowerCase() + warning;
+}
+
+function performTap(action: TapAction) {
+  disarmTap();
+  if (action === "build") {
+    if (tool !== "inspect" && tool !== "road") place(selected, tool);
+    return;
+  }
+  if (action === "replace") {
+    const plan = selectedRoadPlan();
+    if (plan.error) return fail(plan.error);
+    return requestRoad(!plan.earthworks.price && !plan.earthworks.veins);
+  }
+  tick();
+  if (action === "sow") {
+    const error = resumeFarming(state, selected);
+    if (error) return fail(error);
+    return changed(
+      stats(state).fields.has(selected)
+        ? "Поле снова засеяно."
+        : "Ферма сможет засеять этот луг.",
+    );
+  }
+  if (action === "clear") {
+    const clay = state.clay;
+    const error = clearTerrain(state, selected, true);
+    if (error) return fail(error);
+    const gain = state.clay - clay;
+    return changed(
+      "Земля расчищена." +
+        (gain ? ` +${gain} глины. В запасе — ${state.clay}.` : ""),
+    );
+  }
+  const building = selected.building;
+  const error = demolish(state, selected);
+  if (error) return fail(error);
+  if (tool === "road") setTool("road");
+  changed(
+    building
+      ? "Участок освобождён."
+      : "Пшеница убрана. Посев можно возобновить в карточке луга.",
+  );
+}
+
 function pickRoad(t: Tile) {
   const from = scene.roadStart;
   if (!from || (from === t && !!t.building)) {
+    if (!from && t.building === "bridge") {
+      roadPreview();
+      renderInspector();
+      renderArt();
+      return;
+    }
     if (!from && canReplaceWithRoad(t)) {
       foldInspector(false);
       roadPreview();
-      $("#route-info").textContent =
-        "Для замены здания подтвердите снос в карточке.";
+      $("#route-info").textContent = pendingTap
+        ? tapHint(t, "replace")
+        : "Для замены здания подтвердите снос в карточке.";
       renderInspector();
       renderArt();
       return;
     }
     const error = endpointError(state, t);
-    if (!error) scene.setTool("road", from ? undefined : t);
+    // A drag or a dismissed dialog cancels a pending removal. A new
+    // map tap on A must still let the player continue towards B.
+    if (!error) scene.setTool("road", from && !pendingTap ? undefined : t);
     roadPreview(
       !from &&
         !error &&
@@ -418,13 +573,17 @@ function requestRoad(confirmed = false) {
   changed(message + (added ? ` · +${added * VILLAGE_POPULATION} жителей` : ""));
 }
 function cancelConstruction() {
+  disarmTap();
   if (tool === "inspect") return;
   setTool("inspect");
   $("#game").focus({ preventScroll: true });
 }
 $("#cancel-road").addEventListener("click", cancelConstruction);
+$("#road-remove").addEventListener("click", () => {
+  if (tool === "road" && isRoute(selected)) showMenu("demolish");
+});
 $("#game").addEventListener("contextmenu", (e) => {
-  if (tool === "inspect") return;
+  if (tool === "inspect" && !pendingTap) return;
   e.preventDefault();
   cancelConstruction();
 });
@@ -572,6 +731,19 @@ function renderInspector(info = stats(state)) {
   markup("#tile-detail", view.detail);
   markup("#tile-action", view.actions);
   $(".map-instructions").textContent = mapHint(t, info.roads);
+  const remove = $("#road-remove");
+  remove.hidden =
+    tool !== "road" ||
+    !isRoute(t) ||
+    (!!scene.roadStart && scene.roadStart !== t);
+  if (!remove.hidden) {
+    remove.title = demolitionLabel(t);
+    remove.setAttribute("aria-label", remove.title);
+  }
+  const hint = $("#tap-hint");
+  hint.hidden = !pendingTap || tool === "road";
+  if (pendingTap && !hint.hidden)
+    hint.textContent = tapHint(t, pendingTap.action);
 }
 
 function mapHint(t: Tile, roads: Set<string>) {
@@ -646,21 +818,14 @@ $("#tile-action").addEventListener("click", (e) => {
   const button = (e.target as Element).closest("button");
   if (!button || button.disabled) return;
   const action = button.dataset.action;
-  if (action === "route") pickRoad(selected);
+  if (action === "route") {
+    disarmTap();
+    pickRoad(selected);
+  }
   if (action === "tap") gather(selected);
   if (action === "reveal") explore(selected);
   if (action === "clear" || action === "demolish") showMenu(action);
-  if (action === "sow") {
-    tick();
-    const error = resumeFarming(state, selected);
-    if (error) return fail(error);
-    changed(
-      stats(state).fields.has(selected)
-        ? "Поле снова засеяно."
-        : "Ферма сможет засеять этот луг.",
-    );
-  }
-  if (action === "build" && tool !== "inspect") place(selected, tool);
+  if (action === "sow" || action === "build") performTap(action);
   if (action === "replace" && tool === "road") requestRoad();
 });
 $("#tile-detail").addEventListener("click", (e) => {
@@ -682,6 +847,7 @@ $("#quest-content").addEventListener("click", (e) => {
 });
 
 function modal(content: string) {
+  disarmTap();
   panel = undefined;
   $("#modal-body").innerHTML = content;
   $("#modal-close").focus();
@@ -697,11 +863,12 @@ $("#modal").addEventListener("click", (e) => {
 $("#help").addEventListener("click", () =>
   modal(`<span class="dialog-emblem">${icon("leaf")}</span><div class="eyebrow">ТИХАЯ ДОЛИНА</div><h2>Как играть</h2>
   <ol><li><strong>Соберите золото.</strong> Нажмите 40 раз на поместье. В летописи появится кнопка бесплатного повышения уровня. Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота за нажатие. Пробел собирает золото с выбранной подключённой деревни или с поместья.</li>
-  <li><strong>Восстановите земли.</strong> В дымке видны руины на ${RUIN_RADIUS} клеток от открытых земель. Дальние клетки можно осмотреть бесплатно. Исследовать можно соседние клетки с ценой. Вы платите за каждое нажатие. Сила клика показывает, сколько работы выполняет один щелчок. Нажмите на руку вверху, чтобы увидеть расчёт.</li>
+  <li><strong>Восстановите земли.</strong> Обзор от границы — ${sightRange(state)}. В «Улучшениях» изучите картографию, чтобы видеть дальше. Радиус дозорной башни — ${towerRadius(state)}. Дальние клетки можно осмотреть бесплатно. Исследовать можно соседние клетки с ценой. Вы платите за каждое нажатие. Сила клика показывает, сколько работы выполняет один щелчок. Нажмите на руку вверху, чтобы увидеть расчёт.</li>
   <li><strong>Найдите соседей.</strong> За восстановление деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню в одном ряду. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. На открытой реке появится мост. Второе нажатие по той же свободной клетке строит один участок. Для отмены нажмите × или Esc. Подключённая деревня даёт 35 жителей и доход.</li>
   <li><strong>Развивайте долину.</strong> Нажатие на подключённую деревню добавляет к её развитию столько очков, сколько у вас силы клика. Когда шкала заполнится, повысьте уровень деревни в карточке. В летописи каждое нажатие считается один раз.</li>
-  <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. Общие участки приносят доход один раз.</li>
+  <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. Общие участки приносят доход один раз. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
   <li><strong>Расчистите участок.</strong> В режиме «Исследовать» нажмите на открытый лес или камни и выберите действие в карточке. Вырубка бесплатна. Для камней один раз наймите землекопов за ${number(IMPROVEMENTS.earthworks.price)} золота, в том числе при прокладке дороги.</li>
+  <li><strong>Подтвердите действие.</strong> Выберите клетку для стройки, расчистки или сноса. Нажмите на неё ещё раз для подтверждения или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем. Удаление золотой жилы требует отдельного подтверждения.</li>
   <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Поместье и деревни защищены.</li>
   <li><strong>Следите за запасами.</strong> Нажмите на еду вверху, чтобы увидеть норму для ваших жителей. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на 30%. Урожай и золото за клик сохраняются.</li>
   <li><strong>Получайте доход.</strong> Выплаты приходят раз в 9 секунд. В отсутствие игрока зачисляется 10% дохода за первый час.</li></ol>
@@ -773,6 +940,7 @@ $("#settings").addEventListener("click", () => {
   });
 });
 function setTool(next: Tool) {
+  disarmTap();
   tool = next;
   scene.setTool(tool);
   $(".game-layout").classList.toggle("routing", tool === "road");
@@ -836,7 +1004,11 @@ function updateMenu() {
     if (preset) $(`[data-food="${preset}"]`)?.focus({ preventScroll: true });
   }
 }
-$("#modal").addEventListener("close", () => (panel = undefined));
+$("#modal").addEventListener("close", () => {
+  // A dialog can reopen before the previous asynchronous close event fires.
+  // That event must not clear the action belonging to the new dialog.
+  if (!$<HTMLDialogElement>("#modal").open) panel = undefined;
+});
 $("#modal-body").addEventListener("change", (e) => {
   if ((e.target as Element).id === "quick")
     quick = (e.target as HTMLInputElement).checked;
@@ -863,32 +1035,10 @@ $("#modal-body").addEventListener("click", (e) => {
     if (button.id === "road-confirm") requestRoad(true);
     return;
   }
-  if (panel === "demolish") {
+  if (panel === "demolish" || panel === "clear") {
+    const action = panel;
     $<HTMLDialogElement>("#modal").close();
-    if (button.id !== "demolish-confirm") return;
-    tick();
-    const building = selected.building;
-    const error = demolish(state, selected);
-    if (error) return fail(error);
-    changed(
-      building
-        ? "Участок освобождён."
-        : "Пшеница убрана. Посев можно возобновить в карточке луга.",
-    );
-    return;
-  }
-  if (panel === "clear") {
-    $<HTMLDialogElement>("#modal").close();
-    if (button.id !== "clear-confirm") return;
-    tick();
-    const clay = state.clay;
-    const error = clearTerrain(state, selected, true);
-    if (error) return fail(error);
-    const gain = state.clay - clay;
-    changed(
-      "Земля расчищена." +
-        (gain ? ` +${gain} глины. В запасе — ${state.clay}.` : ""),
-    );
+    if (button.id === action + "-confirm") performTap(action);
     return;
   }
   if (button.dataset.build) {
@@ -899,6 +1049,8 @@ $("#modal-body").addEventListener("click", (e) => {
     const id = button.dataset.improve as Improvement;
     const error = buyImprovement(state, id);
     if (error) fail(error);
+    else if (id === "cartography")
+      changed("Обзор от границы — " + sightRange(state));
     else changed();
   }
 });
@@ -925,6 +1077,7 @@ $(".brand").addEventListener("click", (e) => {
   scene.select(getTile(state, 0, 0)!);
 });
 function foldInspector(fold: boolean) {
+  if (fold) disarmTap();
   const button = $("#collapse-inspector");
   $(".inspector").classList.toggle("collapsed", fold);
   button.setAttribute(
@@ -1007,6 +1160,7 @@ updateTime();
 setInterval(updateTime, 100);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && hiddenSince === null) {
+    disarmTap();
     tick();
     hiddenSince = lastTick;
     save();

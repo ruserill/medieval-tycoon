@@ -20,6 +20,7 @@ import {
   LEVEL_NAMES,
   IMPROVEMENTS,
   improvementError,
+  improvementOffer,
   upgradeCost,
   canAfford,
   canReveal,
@@ -38,11 +39,14 @@ import {
   type RuinSight,
   type RuinKind,
   ruinKind,
-  RUIN_RADIUS,
+  ruinRadius,
+  towerRadius,
+  towerPreview,
   exploration,
   revealError,
   buildError,
   isConnected,
+  isRoute,
   villageProgress,
   villageCost,
   villageError,
@@ -341,7 +345,7 @@ export function tilePanel(
         title: "Земля в тумане",
         tag: "Густой туман",
         kicker: "РАССТОЯНИЕ " + distance(t),
-        description: `Исследуйте земли у границы. Из владений видно на ${RUIN_RADIUS} клеток вперёд.`,
+        description: `Обзор от границы — ${sightRange(s)}. Расширяйте его в «Улучшениях» или постройте дозорную башню.`,
         detail: "",
         actions:
           '<button class="primary" id="do-action" disabled>Слишком далеко</button>',
@@ -391,7 +395,8 @@ export function tilePanel(
     const b = t.building;
     const main = b === "manor";
     title = main ? LEVEL_NAMES[s.level - 1] : BUILDINGS[b].name;
-    description = BUILDINGS[b].description;
+    description =
+      b === "tower" ? towerDescription(s) : BUILDINGS[b].description;
     tag = main ? "Сердце долины" : "Здесь кипит жизнь";
     kicker = "ПОСТРОЙКА";
     if (main || b === "village")
@@ -427,7 +432,11 @@ export function tilePanel(
     } else {
       detail = `<div class="connection connected">${icon("check")}${connected ? "Связано с поместьем" : "Обзор без дороги"}</div>`;
     }
-    if (tool === "inspect" && canDemolish(t)) {
+    if (b === "tower") {
+      tag = "Радиус обзора · " + towerRadius(s);
+      detail = towerPanel(s, t, info);
+    }
+    if ((tool === "inspect" || isRoute(t)) && canDemolish(t)) {
       action = "demolish";
       label = demolitionLabel(t);
     }
@@ -469,6 +478,11 @@ export function tilePanel(
         description = BUILDINGS[tool].description;
         kicker = "ПЛАН ПОСТРОЙКИ · 3×3";
         detail = t.terrain === "grass" ? productionPanel(s, t, tool, info) : "";
+      } else if (tool === "tower" && t.terrain === "hill") {
+        title = BUILDINGS.tower.name;
+        description = towerDescription(s);
+        kicker = "ПЛАН ПОСТРОЙКИ";
+        detail = towerPanel(s, t, info);
       } else if (
         !connected &&
         tool !== "forest" &&
@@ -513,7 +527,7 @@ function incomeChange(income: Resources) {
     : "";
 }
 
-function demolitionLabel(t: Tile) {
+export function demolitionLabel(t: Tile) {
   switch (t.building) {
     case "road":
       return "Убрать дорогу";
@@ -594,7 +608,7 @@ export function roadPanel(s: State, plan: RoadPlan) {
     </div>`;
 }
 
-function clearLabel(t: Tile) {
+export function clearLabel(t: Tile) {
   return t.terrain === "forest"
     ? "Вырубить лес"
     : t.terrain === "hill"
@@ -639,23 +653,57 @@ export function buildingsMenu(s: State, quick: boolean) {
     .map(
       (b) => `
     <button class="menu-row" data-build="${b}" ${s.level < UNLOCK[b] ? "disabled" : ""}>
-      <img class="building-thumb" data-art="${b}" alt=""/><span><strong>${BUILDINGS[b].name}</strong><small>${BUILDINGS[b].description}</small></span>
+      <img class="building-thumb" data-art="${b}" alt=""/><span><strong>${BUILDINGS[b].name}</strong><small>${b === "tower" ? towerDescription(s) : BUILDINGS[b].description}</small></span>
       <span>${s.level < UNLOCK[b] ? "Ур. " + UNLOCK[b] : amount(COSTS[b], s)}</span>
     </button>`,
     )
     .join("")}</div>`;
 }
+export function sightRange(s: State) {
+  const n = ruinRadius(s);
+  return n + (n === 1 ? " клетка" : " клетки");
+}
+function towerPanel(s: State, t: Tile, info: Info) {
+  const { active, extra } = towerPreview(s, t, info.roads);
+  const status = active
+    ? t.building
+      ? "Видно только с этой башни"
+      : "Новых клеток в обзоре"
+    : "Нужна дорога · После подключения";
+  return `<div class="connection tower-sight${active ? " connected" : ""}">${icon(active ? "compass" : "road")}${status} · ${extra.length}</div>`;
+}
+function towerDescription(s: State) {
+  const place = s.improvements.scouts
+    ? "На любом холме, даже без дороги"
+    : "На холме у дороги";
+  return (
+    place +
+    ". Радиус обзора — " +
+    towerRadius(s) +
+    (towerRadius(s) === 4 ? " клетки." : " клеток.")
+  );
+}
 export function improvementsMenu(s: State) {
   return `<div class="eyebrow">СОВЕТ МАСТЕРОВ</div><h2>Улучшения</h2>
+    <div class="eyebrow research-heading">Исследования · Обзор</div>
+    <div class="menu-list">${improvementRow(s, "cartography")}${improvementRow(s, "scouts")}</div>
+    <div class="eyebrow research-heading">Хозяйство и развитие</div>
     <div class="menu-list">${(Object.keys(IMPROVEMENTS) as Improvement[])
+      .filter((id) => id !== "cartography" && id !== "scouts")
       .map((id) => improvementRow(s, id))
       .join("")}</div>`;
 }
 function improvementRow(s: State, id: Improvement) {
-  const row = IMPROVEMENTS[id],
+  const row = improvementOffer(s, id),
     error = improvementError(s, id);
+  const detail =
+    id === "cartography"
+      ? s.improvements.cartography === row.max
+        ? `Обзор от границы — ${sightRange(s)}. Дальше видно с башен.`
+        : `Обзор от границы · ${ruinRadius(s)} → ${ruinRadius(s) + 1} клетки. Открывать земли нужно по соседству.`
+      : row.detail;
   return `<button class="menu-row" data-improve="${id}" ${error ? "disabled" : ""}>
-        <span><strong>${row.name} · ${s.improvements[id]} / ${row.max}</strong><small>${row.detail}${id === "earthworks" ? " Глины в запасе — " + number(s.clay) + "." : ""}</small></span>
+        <span><strong>${row.name} · ${s.improvements[id]} / ${row.max}</strong><small>${detail}${id === "earthworks" ? " Глины в запасе — " + number(s.clay) + "." : ""}</small></span>
         <span>${s.level < row.level || s.improvements[id] === row.max ? error : amount(coins(row.price), s)}</span>
       </button>`;
 }

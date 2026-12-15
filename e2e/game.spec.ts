@@ -543,7 +543,7 @@ test("an income tick updates unaffordable roads without losing point A or spendi
   ).toHaveLength(2);
 });
 
-test("fog shows seven steps, previews for free and moves only when a tile is restored", async ({
+test("fog starts one step away, hides village art and advances with restored land", async ({
   page,
 }) => {
   await load(page);
@@ -552,30 +552,113 @@ test("fog shows seven steps, previews for free and moves only when a tile is res
   const title = page.locator("#tile-title");
   const start = await gold(page);
   await click(-3, 0);
-  await expect(title).toHaveText("Руины деревни");
-  await expect(art).toHaveAttribute("data-art", "ruin-village-0");
-  await expect(page.locator("#do-action")).toBeDisabled();
-  await page.locator("#center").click();
-  const goEast = async (n: number) => {
-    await page.locator("#game").focus();
-    for (let i = 0; i < n; i++) await page.keyboard.press("ArrowRight");
-  };
-  await goEast(7);
-  await expect(art).toHaveAttribute("data-art", /^ruin-/);
-  await goEast(1);
   await expect(title).toHaveText("Земля в тумане");
   await expect(art).toHaveAttribute("data-art", "fog");
+  await expect(page.locator("#tile-description")).toContainText("1 клетка");
+  await expect(page.locator("#tile-progress")).toHaveCount(0);
+  await expect(page.locator("#do-action")).toBeDisabled();
+  await click(1, 1);
+  await expect(art).toHaveAttribute("data-art", "fog");
+  expect(await gold(page)).toBe(start);
+  await click(1, 0);
+  expect(await gold(page)).toBe(start - 100);
+  await page.locator("#game").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(art).toHaveAttribute("data-art", /^ruin-/);
+  await expect(page.locator("#do-action")).toBeEnabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(title).toHaveText("Земля в тумане");
   await expect(page.locator("#tile-progress")).toHaveCount(0);
   await page.keyboard.press("Enter");
-  expect(await gold(page)).toBe(start);
-  await page.locator("#center").click();
-  await goEast(1);
-  await page.keyboard.press("Enter");
-  await goEast(7);
-  await expect(page.locator("#coordinates")).toHaveText("8 : 0");
-  await expect(art).toHaveAttribute("data-art", /^ruin-/);
-  await expect(page.locator("#do-action")).toBeDisabled();
   expect(await gold(page)).toBe(start - 100);
+});
+
+test("cartography updates the selected fog tile, persists both ranks and never buys distant land", async ({
+  page,
+}) => {
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+  s.level = 5;
+  s.resources.gold = 17000;
+  const legacy = JSON.parse(serialize(s));
+  delete legacy.improvements.cartography;
+  await load(page, JSON.stringify(legacy));
+  const { click } = await map(page);
+  await click(-3, 0);
+  const art = page.locator("#tile-image");
+  await expect(art).toHaveAttribute("data-art", "fog");
+  await page.locator("[data-tool=improve]").click();
+  const rank = page.locator("[data-improve=cartography]");
+  await expect(rank).toContainText("1 → 2");
+  await expect(rank.locator(".cost")).toHaveText("5 000");
+  await rank.click();
+  await expect(rank).toContainText("2 → 3");
+  await expect(rank.locator(".cost")).toHaveText("12 000");
+  await expect(art).toHaveAttribute("data-art", "fog");
+  expect(await gold(page)).toBe(12000);
+  await rank.click();
+  await expect(rank).toBeDisabled();
+  await expect(rank).toContainText("Изучено");
+  await expect(art).toHaveAttribute("data-art", "ruin-village-0");
+  await page.locator("#modal-close").click();
+  await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
+  await expect(page.locator("#do-action")).toBeDisabled();
+  expect(await gold(page)).toBe(0);
+  await page.reload();
+  await expect(page.locator("#tile-image")).toHaveAttribute(
+    "src",
+    /^data:image/,
+  );
+  await click(-3, 0, 2);
+  await expect(art).toHaveAttribute("data-art", "ruin-village-0");
+  await expect(page.locator("#do-action")).toBeDisabled();
+  await click(-4, 0);
+  await expect(art).toHaveAttribute("data-art", "fog");
+  const persisted = await saved(page);
+  expect(persisted.explored).toBe(1);
+  expect(persisted.improvements.cartography).toBe(2);
+});
+
+test("the tower demo extends the view on one side and closes it when demolished", async ({
+  page,
+}) => {
+  await load(page);
+  const before = await saved(page);
+  await page.goto("/?demo=fog");
+  await expect(page.locator("#tile-title")).toHaveText("Дозорная башня");
+  await expect(page.locator(".tower-sight")).toContainText("53");
+  await page.locator("[data-spot='2']").click();
+  const art = page.locator("#tile-image");
+  await expect(art).toHaveAttribute("data-art", "fog");
+  await page.locator("[data-tool=improve]").click();
+  await page.locator("[data-improve=cartography]").click();
+  await page.locator("#modal-close").click();
+  await expect(art).toHaveAttribute("data-art", /^ruin-village-/);
+  await expect(page.locator("#do-action")).toBeDisabled();
+  await page.locator("[data-spot='0']").click();
+  const { click } = await map(page);
+  await click(-3, 0);
+  await expect(page.locator("#tile-tag")).toHaveText("Видно с башни");
+  await page.locator("[data-spot='0']").click();
+  await click(0, 0);
+  await expect(page.locator("#tap-hint")).toContainText("снести башню");
+  await click(0, 0);
+  await expect(page.locator("#tile-title")).toHaveText("Холм");
+  await click(-3, 0);
+  await expect(art).toHaveAttribute("data-art", "fog");
+  await page.locator("[data-spot='0']").click();
+  await page.locator("[data-tool=build]").click();
+  await page.locator("[data-build=tower]").click();
+  await click(0, 0);
+  await expect(page.locator(".tower-sight")).toHaveText(
+    "Новых клеток в обзоре · 41",
+  );
+  const balance = await gold(page);
+  await click(0, 0);
+  expect(await gold(page)).toBe(balance - 2000);
+  await expect(page.locator(".tower-sight")).toHaveText(
+    "Видно только с этой башни · 41",
+  );
+  expect(await saved(page)).toEqual(before);
 });
 
 test("Space collects once per press, selects the village when connected and never pays for exploration", async ({
@@ -979,6 +1062,16 @@ test("earthworks for a long road are quoted once, require approval and survive a
   expect(await gold(page)).toBe(19127);
   expect((await saved(page)).improvements.earthworks).toBe(0);
   await click(0, 2);
+  // Reopen the same quote before the previous close event is delivered.
+  // A slow frame on a busy map can put two fast taps in this order.
+  await page.locator("#modal").evaluate(
+    (dialog) =>
+      new Promise<void>((resolve) => {
+        dialog.addEventListener("close", () => resolve(), { once: true });
+        document.getElementById("road-cancel")!.click();
+        document.getElementById("do-action")!.click();
+      }),
+  );
   await page.locator("#road-confirm").click();
   expect(await gold(page)).toBe(111);
   const paid = await saved(page);
@@ -1272,4 +1365,230 @@ test("a compact castle quest lists every shortage and tells the player when 12 f
   await expect(page.locator("#food")).toHaveText("240");
   await expect(needs).toContainText("Засеяно 12 из 13 полей");
   await expect(page.locator("#upgrade")).toBeDisabled();
+});
+
+test("a detached road under neighbouring trees can be demolished and stays gone after loading", async ({
+  page,
+}) => {
+  const s = productiveValley();
+  const target = getTile(s, 0, 2)!;
+  getTile(s, 1, 2)!.terrain = "forest";
+  getTile(s, 0, 3)!.terrain = "forest";
+  expect(build(s, target, "road")).toBeNull();
+  s.resources.gold = 0;
+  await load(page, serialize(s));
+  const { click, point } = await map(page);
+  const hint = page.locator("#tap-hint");
+  await click(0, 2);
+  await expect(page.locator(".connection")).toHaveText("Нет дороги к поместью");
+  await expect(page.locator("#do-action")).toHaveText("Убрать дорогу");
+  await expect(hint).toContainText("убрать дорогу");
+  const p = point(0, 2);
+  await page.mouse.click(p.x, p.y, { button: "right" });
+  await expect(hint).toBeHidden();
+  await click(0, 2);
+  await expect(hint).toBeVisible();
+  expect((await saved(page)).tiles).toContainEqual(target);
+  await page.keyboard.press("Escape");
+  await expect(hint).toBeHidden();
+  await click(0, 2, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
+  await expect(page.locator("#modal")).not.toBeVisible();
+  await page.reload();
+  await expect(page.locator("#tile-image")).toHaveAttribute(
+    "src",
+    /^data:image/,
+  );
+  await click(0, 2);
+  expect((await saved(page)).tiles).toContainEqual({
+    x: 0,
+    y: 2,
+    terrain: "grass",
+    revealed: true,
+  });
+  expect(await gold(page)).toBe(0);
+});
+
+test.describe("direct confirmation on a small phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
+  test("an isolated road can be removed with the trash button or a second tap in road mode", async ({
+    page,
+  }) => {
+    await load(page);
+    const before = await saved(page);
+    await page.goto("/?demo=build");
+    await page.locator("[data-spot='3']").tap();
+    await expect(page.locator("#do-action")).toHaveText("Убрать дорогу");
+    const p = (await map(page)).point(0, 0);
+    const tap = () => page.touchscreen.tap(p.x, p.y);
+    await page.locator("[data-tool=road]").tap();
+    await tap();
+    await expect(page.locator("#route-info")).toContainText("убрать дорогу");
+    const remove = page.locator("#road-remove");
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    await remove.tap();
+    await expect(page.locator("#demolish-confirm")).toBeEnabled();
+    await page.locator("#demolish-cancel").tap();
+    await tap();
+    await expect(remove).toBeVisible();
+    await tap();
+    await expect(remove).toBeHidden();
+    await expect(page.locator("#modal")).not.toBeVisible();
+    await expect(page.locator("#route-info")).toContainText("начало");
+    await page.locator("#cancel-road").tap();
+    await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
+    await page.locator("[data-tool=road]").tap();
+    await tap();
+    await tap();
+    await expect(remove).toBeVisible();
+    await remove.tap();
+    await page.locator("#demolish-confirm").tap();
+    await page.locator("#cancel-road").tap();
+    await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
+    await expect(page.locator("button.resource.gold")).toHaveAccessibleName(
+      /Золото · 29\s992 ·/,
+    );
+    expect(await saved(page)).toEqual(before);
+  });
+});
+
+test("only a second tap on the same plot confirms construction and clearing, with no repeated charges", async ({
+  page,
+}) => {
+  const s = productiveValley();
+  s.resources.gold = 30000;
+  getTile(s, 1, 2)!.terrain = "hill";
+  await load(page, serialize(s));
+  const { click, point } = await map(page);
+  await page.locator("[data-tool=build]").click();
+  await page.locator("[data-build=house]").click();
+  await click(0, 2);
+  const hint = page.locator("#tap-hint");
+  await expect(hint).toContainText("построить");
+  await click(0, 1);
+  await click(0, 2);
+  expect(await gold(page)).toBe(30000);
+  const p = point(0, 2);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x + 12, p.y + 1, { steps: 3 });
+  await page.mouse.move(p.x, p.y, { steps: 3 });
+  await page.mouse.up();
+  await expect(hint).toBeHidden();
+  await click(0, 2);
+  expect(await gold(page)).toBe(30000);
+  await click(0, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Дом поселенца");
+  await expect(hint).toBeHidden();
+  expect(await gold(page)).toBe(29950);
+  await page.keyboard.press("Escape");
+  await click(0, 2);
+  await expect(hint).toContainText("снести дом");
+  await page.locator("#do-action").click();
+  await page.locator("#demolish-cancel").click();
+  await click(0, 2);
+  await expect(page.locator("#do-action")).toHaveText("Снести дом");
+  await click(0, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
+  expect(await gold(page)).toBe(29950);
+  await click(1, 2);
+  await expect(hint).toContainText("19 000");
+  expect((await saved(page)).improvements.earthworks).toBe(0);
+  await click(1, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
+  const after = await saved(page);
+  expect(after.improvements.earthworks).toBe(1);
+  expect(after.resources.gold).toBe(10950);
+  expect(after.clay).toBe(2);
+  await page.locator("[data-tool=forest]").click();
+  await click(0, 2, 2);
+  await page.keyboard.press("Escape");
+  await click(0, 2);
+  await expect(hint).toContainText("вырубить лес");
+  await click(0, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
+  expect(await gold(page)).toBe(10250);
+});
+
+test("repeat tap removes and restores wheat, replaces a house and still lets a road start at an existing segment", async ({
+  page,
+}) => {
+  const s = productiveValley();
+  expect(build(s, getTile(s, 0, 1)!, "road")).toBeNull();
+  expect(build(s, getTile(s, 0, 2)!, "farm")).toBeNull();
+  expect(build(s, getTile(s, -1, 1)!, "house")).toBeNull();
+  await load(page, serialize(s));
+  const { click } = await map(page);
+  await click(0, 3);
+  await expect(page.locator("#tap-hint")).toContainText("убрать пшеницу");
+  await click(0, 3);
+  await expect(page.locator("#do-action")).toHaveText("Возобновить посев");
+  await click(0, 3, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Пшеничное поле");
+  await page.locator("[data-tool=road]").click();
+  await click(-1, 1);
+  await expect(page.locator("#route-info")).toContainText(
+    "заменить здание дорогой за 8",
+  );
+  await click(-1, 1);
+  await expect(page.locator("#modal")).not.toBeVisible();
+  await click(0, 1);
+  await expect(page.locator("#route-info")).toContainText("убрать дорогу");
+  await click(1, 1);
+  expect(await gold(page)).toBe(s.resources.gold - 16);
+  const roads = (await saved(page)).tiles.filter(
+    (t: { building?: string }) => t.building === "road",
+  );
+  expect(roads).toHaveLength(3);
+  await page.keyboard.press("Escape");
+  await click(0, 0, 2);
+  await expect(page.locator("#tap-hint")).toBeHidden();
+  await expect(page.locator("#do-action")).toHaveAttribute(
+    "data-action",
+    "tap",
+  );
+});
+
+test("delivery demo moves carts over the bridge, supports reduced motion and stops when the crossing is gone", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await load(page);
+  const save = await saved(page);
+  await page.goto("/?demo=delivery");
+  await expect(page.locator("#tile-title")).toHaveText("Пшеничная ферма");
+  await expect(page.locator("#food-rate")).toHaveText("+11 / 9 с");
+  await page.locator("[data-spot='3']").click();
+  await expect(page.locator("#tile-title")).toHaveText("Деревянный мост");
+  const { click, point } = await map(page);
+  const start = point(0, 0);
+  // No village travellers use this bridge. The only moving object here
+  // is the wheat cart from the farm on the far bank.
+  const strip = () =>
+    page.screenshot({
+      clip: { x: start.x - 45, y: start.y - 60, width: 160, height: 128 },
+    });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const still = await strip();
+  expect((await strip()).equals(still)).toBe(true);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect
+    .poll(async () => !(await strip()).equals(still), {
+      timeout: 16000,
+      intervals: [150, 280, 400],
+    })
+    .toBe(true);
+  await click(0, 0);
+  await expect(page.locator("#tap-hint")).toContainText("разобрать мост");
+  await click(0, 0);
+  await expect(page.locator("#tile-title")).toHaveText("Тихая река");
+  await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+  await expect(page.locator("#toast")).not.toHaveClass(/visible/, {
+    timeout: 8000,
+  });
+  const unbridged = await strip();
+  expect((await strip()).equals(unbridged)).toBe(true);
+  expect(await saved(page)).toEqual(save);
+  expect(errors).toEqual([]);
 });

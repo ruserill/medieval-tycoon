@@ -13,7 +13,12 @@ export const CLAY_PER_HILL = 2;
 export const FARM_RADIUS = 1;
 export const SCOUT_RADIUS = 4;
 // Preview distance from the nearest restored plot, in side-to-side steps.
-export const RUIN_RADIUS = 7;
+export const RUIN_RADIUS = 1;
+// Prototype research. Even the last rank stops short of a basic watchtower.
+export const CARTOGRAPHY = [
+  { level: 3, price: 5000 },
+  { level: 5, price: 12000 },
+] as const;
 export const FOOD_DECAY = 0.05;
 
 // Test parameters for gaps in the reverse GDD. These are not measurements of the reference game.
@@ -83,6 +88,13 @@ export const IMPROVEMENTS = {
     level: 5,
     price: 30000,
     max: 10,
+  },
+  cartography: {
+    name: "Картография",
+    detail:
+      "Расширяет обзор за границей владений. Руины можно осматривать бесплатно.",
+    ...CARTOGRAPHY[0],
+    max: CARTOGRAPHY.length,
   },
   scouts: {
     name: "Зоркий глаз",

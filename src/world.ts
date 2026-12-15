@@ -118,6 +118,7 @@ export function newGame(now = Date.now()): State {
       discount: 0,
       earthworks: 0,
       strength: 0,
+      cartography: 0,
       scouts: 0,
     },
     tickMs: 0,
@@ -223,15 +224,20 @@ export function area(s: State, center: Tile, radius: number) {
   return tiles;
 }
 
-export function scoutedTiles(s: State, roads = network(s)) {
+export const ruinRadius = (s: State) =>
+  RUIN_RADIUS + s.improvements.cartography;
+export const towerRadius = (s: State) => SCOUT_RADIUS + s.improvements.scouts;
+
+export function scoutedTiles(s: State, roads = network(s), except?: Tile) {
   const visible = new Set<Tile>();
   for (const t of s.tiles) {
     if (
+      t === except ||
       t.building !== "tower" ||
       (!s.improvements.scouts && !isConnected(s, t, roads))
     )
       continue;
-    for (const n of area(s, t, SCOUT_RADIUS + s.improvements.scouts)) {
+    for (const n of area(s, t, towerRadius(s))) {
       if (!n.revealed) visible.add(n);
     }
   }
@@ -243,12 +249,13 @@ export const ruinKind = (tile: Tile): RuinKind =>
   tile.building === "village" ? "village" : tile.terrain;
 
 // Each ring starts at the last one. Only restored tiles seed the first ring.
-// Tower vision is added last so it can't create a second seven-tile halo.
+// Tower vision is added last so cartography never spreads from a tower's edge.
 export type RuinSight = number | "tower";
-export function visibleRuins(s: State, roads = network(s)) {
+export function visibleRuins(s: State, roads = network(s), except?: Tile) {
   const ruins = new Map<Tile, RuinSight>();
   let front = s.tiles.filter((t) => t.revealed);
-  for (let step = 1; step <= RUIN_RADIUS && front.length; step++) {
+  const radius = ruinRadius(s);
+  for (let step = 1; step <= radius && front.length; step++) {
     const next: Tile[] = [];
     for (const t of front) {
       for (const [dx, dy] of directions) {
@@ -260,6 +267,19 @@ export function visibleRuins(s: State, roads = network(s)) {
     }
     front = next;
   }
-  for (const t of scoutedTiles(s, roads)) ruins.set(t, "tower");
+  for (const t of scoutedTiles(s, roads, except)) ruins.set(t, "tower");
   return ruins;
+}
+
+// Only the selected hill's contribution. The comparison is the same before
+// construction and before demolition. No visibility changes are committed.
+export function towerPreview(s: State, t: Tile, roads = network(s)) {
+  const otherSight = visibleRuins(s, roads, t);
+  const extra = area(s, t, towerRadius(s)).filter(
+    (n) => !n.revealed && !otherSight.has(n),
+  );
+  return {
+    active: Boolean(s.improvements.scouts) || isConnected(s, t, roads),
+    extra,
+  };
 }

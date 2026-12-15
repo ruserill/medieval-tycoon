@@ -16,6 +16,7 @@ import {
   network,
 } from "./world.ts";
 import {
+  CARTOGRAPHY,
   CLAY_PER_HILL,
   DISCOVERY_GOLD,
   FARM_RADIUS,
@@ -431,8 +432,14 @@ export function upgradeVillage(s: State, t: Tile): string | null {
   t.taps = 0;
   return null;
 }
-export function improvementError(s: State, id: Improvement): string | null {
+export function improvementOffer(s: State, id: Improvement) {
   const data = IMPROVEMENTS[id];
+  return id === "cartography"
+    ? { ...data, ...CARTOGRAPHY[Math.min(s.improvements[id], data.max - 1)] }
+    : data;
+}
+export function improvementError(s: State, id: Improvement): string | null {
+  const data = improvementOffer(s, id);
   if (s.level < data.level) return `С уровня ${data.level}`;
   if (s.improvements[id] >= data.max) return "Изучено";
   if (s.resources.gold < data.price) return "Мало золота";
@@ -441,7 +448,7 @@ export function improvementError(s: State, id: Improvement): string | null {
 export function buyImprovement(s: State, id: Improvement): string | null {
   const error = improvementError(s, id);
   if (error) return error;
-  s.resources.gold -= IMPROVEMENTS[id].price;
+  s.resources.gold -= improvementOffer(s, id).price;
   s.improvements[id]++;
   return null;
 }
