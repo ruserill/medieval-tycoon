@@ -465,12 +465,17 @@ a {
 }
 .map-instructions {
   position: absolute;
-  bottom: 30px;
+  bottom: 18px;
   left: 0;
   right: 0;
+  margin: auto;
+  width: fit-content;
+  border-radius: 12px;
+  background: #fcfaf2ed;
+  padding: 6px 12px;
   text-align: center;
-  font-size: 9px;
-  color: #8e9b82;
+  font-size: 10px;
+  color: #53644b;
   pointer-events: none;
   z-index: 1;
 }

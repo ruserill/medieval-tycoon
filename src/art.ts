@@ -1,4 +1,10 @@
 import Phaser from "phaser";
+import { MAP_RADIUS } from "./game";
+
+export const TILE_HALF_WIDTH = 48;
+export const TILE_HALF_HEIGHT = 24;
+export const FOG_WIDTH = (2 * MAP_RADIUS + 1) * 2 * TILE_HALF_WIDTH;
+export const FOG_HEIGHT = (2 * MAP_RADIUS + 1) * 2 * TILE_HALF_HEIGHT;
 
 type Point = [number, number];
 type Ctx = CanvasRenderingContext2D;
@@ -283,16 +289,107 @@ function fence(c: Ctx, x: number, y: number, length: number) {
   );
 }
 
+// Draw a continuous bank of mist so clouds cross the grid without repeating.
+function mist(c: Ctx, width: number, height: number) {
+  let seed = 41;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  c.save();
+  c.translate(width / 2, height / 2);
+  const w = width / 2,
+    h = height / 2;
+  poly(
+    c,
+    [
+      [-w, 0],
+      [0, -h],
+      [w, 0],
+      [0, h],
+    ],
+    "#778b9c",
+  );
+  c.clip();
+  const cloud = (x: number, y: number, r: number, color: string) => {
+    c.save();
+    c.translate(x, y);
+    c.scale(1, 0.53);
+    const glow = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    glow.addColorStop(0, color + "cb");
+    glow.addColorStop(0.52, color + "69");
+    glow.addColorStop(1, color + "00");
+    c.fillStyle = glow;
+    c.fillRect(-r, -r, 2 * r, 2 * r);
+    c.restore();
+  };
+  for (let row = -h; row < h + 40; row += 32) {
+    for (let col = -w; col < w + 60; col += 68) {
+      const x = col + random() * 58,
+        y = row + random() * 31;
+      if (Math.abs(x) / w + Math.abs(y) / h > 1.4) continue;
+      const r = 43 + random() * 43;
+      cloud(x + 9, y + 10, r * 1.2, "#394d68");
+      cloud(x, y, r, "#91a5b8");
+      cloud(x - r * 0.42, y - 3, r * 0.58, "#cad8df");
+      cloud(x + 7, y - 10, r * 0.53, "#e1e9ed");
+    }
+  }
+  // Thin, wind-stretched wisps pick out the light against the denser fog.
+  for (let i = 0; i < (width * height) / 3300; i++) {
+    const x = (random() - random()) * w;
+    const y = (2 * random() - 1) * (1 - Math.abs(x) / w) * h;
+    const length = 28 + random() * 72;
+    c.save();
+    c.translate(x, y);
+    c.scale(length / 100, 0.5 + random() * 0.7);
+    const haze = c.createLinearGradient(0, -13, 0, 3);
+    haze.addColorStop(0, "#eff8ffd4");
+    haze.addColorStop(1, "#e3f2ff00");
+    c.fillStyle = haze;
+    c.beginPath();
+    c.moveTo(-50, 2);
+    c.bezierCurveTo(-40, 0, -33, -8, -20, -5);
+    c.bezierCurveTo(-9, -15, 7, -13, 15, -5);
+    c.bezierCurveTo(25, -7, 33, 0, 50, 0);
+    c.quadraticCurveTo(0, 8, -50, 2);
+    c.fill();
+    c.restore();
+  }
+  c.restore();
+}
+
+// Project a square with soft inner shadows onto the isometric ground plane.
+function shadeEdges(c: Ctx, shade: string) {
+  c.save();
+  c.transform(48, 24, -48, 24, 50, 2);
+  for (let side = 0; side < 4; side++) {
+    const gradient = c.createLinearGradient(0, 0, 0, 0.24);
+    gradient.addColorStop(0, shade);
+    gradient.addColorStop(1, "#00000000");
+    c.fillStyle = gradient;
+    c.fillRect(0, 0, 1, 0.24);
+    c.translate(1, 0);
+    c.rotate(Math.PI / 2);
+  }
+  c.restore();
+}
+
 export function makeTextures(scene: Phaser.Scene) {
   function texture(
     name: string,
     width: number,
     height: number,
     draw: (c: Ctx) => void,
+    resolution = 2,
   ) {
-    const tex = scene.textures.createCanvas(name, width * 2, height * 2)!;
+    const tex = scene.textures.createCanvas(
+      name,
+      width * resolution,
+      height * resolution,
+    )!;
     const c = tex.context;
-    c.scale(2, 2);
+    c.scale(resolution, resolution);
     draw(c);
     tex.refresh();
   }
@@ -318,9 +415,10 @@ export function makeTextures(scene: Phaser.Scene) {
           [98, 26],
           [50, 50],
         ],
-        ["#b2c18a", "#b8c68f", "#adc08a", "#bdca96"][variation],
+        ["#a6c478", "#b9d483", "#9fbe74", "#b3cd7d"][variation],
         "#cbd5a87a",
       );
+      shadeEdges(c, "#425d2c60");
       for (let i = 0; i < 13; i++) {
         const x = 20 + ((i * 19 + variation * 7) % 60);
         const y = 16 + ((i * 7 + variation) % 21);
@@ -351,6 +449,7 @@ export function makeTextures(scene: Phaser.Scene) {
       "#88b9b5",
       "#aed0c4",
     );
+    shadeEdges(c, "#2a526952");
     for (let i = 0; i < 8; i++)
       line(
         c,
@@ -374,31 +473,15 @@ export function makeTextures(scene: Phaser.Scene) {
       "#6e9c98",
     );
   });
-  texture("fog", 100, 58, (c) => {
-    poly(
-      c,
-      [
-        [2, 26],
-        [50, 2],
-        [98, 26],
-        [50, 50],
-      ],
-      "#d1d9bf",
-      "#e4e9d55c",
-    );
-    poly(
-      c,
-      [
-        [2, 26],
-        [50, 50],
-        [98, 26],
-        [98, 29],
-        [50, 53],
-        [2, 29],
-      ],
-      "#bec9ac",
-    );
-  });
+  texture(
+    "mist",
+    FOG_WIDTH,
+    FOG_HEIGHT,
+    (c) => mist(c, FOG_WIDTH, FOG_HEIGHT),
+    1,
+  );
+  texture("fogShade", 100, 58, (c) => shadeEdges(c, "#263e5a43"));
+  texture("fog", 96, 48, (c) => mist(c, 96, 48));
   texture("forest", 160, 170, (c) => {
     tree(c, 62, 139, 0.85, 1);
     pine(c, 89, 134, 1);

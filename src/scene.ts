@@ -1,5 +1,11 @@
 import Phaser from "phaser";
-import { makeTextures } from "./art";
+import {
+  makeTextures,
+  FOG_WIDTH,
+  FOG_HEIGHT,
+  TILE_HALF_WIDTH as W,
+  TILE_HALF_HEIGHT as H,
+} from "./art";
 import {
   type State,
   type Tile,
@@ -11,8 +17,6 @@ import {
   revealCost,
 } from "./game";
 
-const W = 48,
-  H = 24;
 const position = (t: Pick<Tile, "x" | "y">) => ({
   x: (t.x - t.y) * W,
   y: (t.x + t.y) * H,
@@ -176,14 +180,13 @@ export class ValleyScene extends Phaser.Scene {
     const sorted = [...s.tiles].sort(
       (a, b) => a.x + a.y - b.x - b.y || a.x - b.x,
     );
-    const ground = this.add.graphics();
-    this.world.add(ground);
-    ground.fillStyle(0x899f73, 0.13);
-    ground.fillEllipse(12, 55, 1150, 560);
+    this.world.add(
+      this.add.image(0, 0, "mist").setDisplaySize(FOG_WIDTH, FOG_HEIGHT),
+    );
     for (const t of sorted) {
       const p = position(t);
       const tex = !t.revealed
-        ? "fog"
+        ? "fogShade"
         : t.terrain === "water"
           ? "water"
           : `grass${Math.abs(t.x * 7 + t.y * 11) % 4}`;
@@ -191,26 +194,22 @@ export class ValleyScene extends Phaser.Scene {
         .image(p.x, p.y, tex)
         .setDisplaySize(100, 58)
         .setOrigin(0.5, 26 / 58);
-      if (!t.revealed)
-        img.setAlpha(
-          0.48 + Math.max(0, 6 - Math.abs(t.x) - Math.abs(t.y)) * 0.065,
-        );
       this.world.add(img);
     }
     // Draw the grid after all terrain so the next row cannot cover its edges.
     const frontier = sorted.filter((t) => canReveal(s, t));
     const grid = this.add.graphics();
     this.world.add(grid);
-    grid.lineStyle(1.25, 0x889b7e, 0.42);
+    grid.lineStyle(1, 0x3d536c, 0.52);
     for (const t of sorted) {
       if (!t.revealed) grid.strokePoints(diamond(t), true);
     }
-    grid.fillStyle(0xfff0c4, 0.75).lineStyle(2, 0xb59958, 1);
+    grid.fillStyle(0xfff0c4, 0.32).lineStyle(2, 0xf3d68b, 1);
     for (const t of frontier) {
       const points = diamond(t);
       grid.fillPoints(points, true).strokePoints(points, true);
     }
-    grid.lineStyle(2, 0x637c50, 1);
+    grid.lineStyle(1.5, 0x415c37, 0.85);
     for (const t of sorted) {
       if (t.revealed) grid.strokePoints(diamond(t), true);
     }
