@@ -1,5 +1,14 @@
 import Phaser from "phaser";
 import { LEVEL_NAMES } from "./game";
+import {
+  type Point,
+  type Ctx,
+  poly,
+  ellipse,
+  line,
+  shadeEdges,
+} from "./drawing";
+import { makeRuins } from "./ruins";
 
 export const TILE_HALF_WIDTH = 48;
 export const TILE_HALF_HEIGHT = 24;
@@ -7,48 +16,67 @@ export const FOG_BLOCK = 10;
 export const FOG_WIDTH = FOG_BLOCK * 2 * TILE_HALF_WIDTH;
 export const FOG_HEIGHT = FOG_BLOCK * 2 * TILE_HALF_HEIGHT;
 
-type Point = [number, number];
-type Ctx = CanvasRenderingContext2D;
-function poly(c: Ctx, pts: Point[], fill: string, stroke?: string) {
-  c.beginPath();
-  c.moveTo(...pts[0]);
-  pts.slice(1).forEach((p) => c.lineTo(...p));
-  c.closePath();
-  c.fillStyle = fill;
-  c.fill();
-  if (stroke) {
-    c.strokeStyle = stroke;
-    c.lineWidth = 1;
-    c.stroke();
+// Points are in the original drawing coordinates, before texture resolution
+// and camera zoom. Match the centre of the foundation to the tile centre.
+const footings: Record<string, Point> = {
+  manor: [100, 176],
+  village: [80, 141],
+  house: [80, 140],
+  farm: [82, 142.5],
+  lumber: [81, 142],
+  hill: [77, 136],
+  vein: [77, 136],
+  mine: [77, 136],
+  tower: [77, 136],
+  forest: [80, 146],
+  meadow: [80, 148],
+};
+export function placeObject(image: Phaser.GameObjects.Image, texture: string) {
+  const manor = texture.startsWith("manor");
+  const [x, y] = footings[manor ? "manor" : texture];
+  return image
+    .setOrigin(x / (manor ? 200 : 160), y / (manor ? 220 : 170))
+    .setDisplaySize(manor ? 130 : 112, manor ? 143 : 119);
+}
+function yard(c: Ctx, kind: string, r: number, fill: string) {
+  const [x, y] = footings[kind];
+  const bottom: Point[] = [
+    [x - r, y],
+    [x, y + r / 2],
+    [x + r, y],
+  ];
+  poly(c, [[x, y - r / 2], ...bottom], fill, "#7759306b");
+  line(c, bottom, "#7756308f", 2);
+  line(
+    c,
+    [
+      [x - r + 3, y],
+      [x, y + r / 2 - 1.6],
+      [x + r - 3, y],
+    ],
+    "#fae4a77d",
+    1.3,
+  );
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const d = 8 + 11 * i;
+      ellipse(
+        c,
+        x + sign * d,
+        y + (r - d) / 2 - 5,
+        2.4,
+        1.3,
+        i % 2 ? "#98754263" : "#f2dfad9c",
+      );
+    }
   }
-}
-function ellipse(
-  c: Ctx,
-  x: number,
-  y: number,
-  rx: number,
-  ry: number,
-  color: string,
-) {
-  c.fillStyle = color;
-  c.beginPath();
-  c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  c.fill();
-}
-function line(c: Ctx, pts: Point[], color: string, width = 2) {
-  c.strokeStyle = color;
-  c.lineWidth = width;
-  c.lineCap = "round";
-  c.beginPath();
-  c.moveTo(...pts[0]);
-  pts.slice(1).forEach((p) => c.lineTo(...p));
-  c.stroke();
 }
 function tree(c: Ctx, x: number, y: number, size = 1, hue = 0) {
   c.save();
   c.translate(x, y);
   c.scale(size, size);
-  ellipse(c, 4, 1, 15, 6, "#52654c24");
+  ellipse(c, 3, 0, 15, 5, "#38533352");
+  ellipse(c, 0, 0, 5, 2, "#33402170");
   line(
     c,
     [
@@ -74,6 +102,7 @@ function pine(c: Ctx, x: number, y: number, size = 1) {
   c.save();
   c.translate(x, y);
   c.scale(size, size);
+  ellipse(c, 2, 0, 13, 5, "#32492955");
   line(
     c,
     [
@@ -126,7 +155,40 @@ function house(
   c.save();
   c.translate(x, y);
   c.scale(size, size);
-  ellipse(c, 7, 0, 33, 12, "#324d4526");
+  poly(
+    c,
+    [
+      [-28, -9],
+      [-1, -23],
+      [32, -14],
+      [37, -9],
+      [4, 7],
+      [-2, 6],
+    ],
+    "#57402555",
+  );
+  poly(
+    c,
+    [
+      [-25, -11],
+      [0, 1],
+      [29, -14],
+      [29, -10],
+      [0, 5],
+      [-25, -7],
+    ],
+    "#7c6347",
+  );
+  line(
+    c,
+    [
+      [-24, -8],
+      [0, 4],
+      [28, -11],
+    ],
+    "#453c306b",
+    1.6,
+  );
   const h = tower ? 57 : 33;
   poly(
     c,
@@ -360,22 +422,6 @@ function mist(c: Ctx, width: number, height: number) {
   c.restore();
 }
 
-// Project a square with soft inner shadows onto the isometric ground plane.
-function shadeEdges(c: Ctx, shade: string) {
-  c.save();
-  c.transform(48, 24, -48, 24, 50, 2);
-  for (let side = 0; side < 4; side++) {
-    const gradient = c.createLinearGradient(0, 0, 0, 0.24);
-    gradient.addColorStop(0, shade);
-    gradient.addColorStop(1, "#00000000");
-    c.fillStyle = gradient;
-    c.fillRect(0, 0, 1, 0.24);
-    c.translate(1, 0);
-    c.rotate(Math.PI / 2);
-  }
-  c.restore();
-}
-
 export function makeTextures(scene: Phaser.Scene) {
   function texture(
     name: string,
@@ -506,6 +552,7 @@ export function makeTextures(scene: Phaser.Scene) {
     },
     1,
   );
+  makeRuins(texture);
   texture("fog", 96, 48, (c) => mist(c, 96, 48));
   texture("forest", 160, 170, (c) => {
     tree(c, 62, 139, 0.85, 1);
@@ -521,35 +568,28 @@ export function makeTextures(scene: Phaser.Scene) {
       ellipse(c, 72 + i * 3, 151 - i * 2, 1.5, 1.5, "#f4e3aa");
   });
   texture("house", 160, 170, (c) => {
+    yard(c, "house", 50, "#c6ba88");
     house(c, 78, 153, 0.95);
     fence(c, 37, 143, 25);
     tree(c, 111, 145, 0.52, 1);
   });
   texture("village", 160, 170, (c) => {
-    house(c, 94, 135, 0.68, "#a78c64");
-    house(c, 65, 155, 0.82);
-    tree(c, 113, 156, 0.55, 1);
-    fence(c, 30, 141, 25);
+    yard(c, "village", 55, "#cdb985");
+    house(c, 95, 140, 0.68, "#a78c64");
+    house(c, 69, 154, 0.82);
+    tree(c, 113, 149, 0.55, 1);
+    fence(c, 31, 141, 25);
   });
   for (let level = 1; level <= LEVEL_NAMES.length; level++) {
     texture(`manor${level}`, 200, 220, (c) => {
-      poly(
-        c,
-        [
-          [43, 176],
-          [104, 147],
-          [157, 177],
-          [98, 205],
-        ],
-        "#c5bb91",
-      );
+      yard(c, "manor", 58, "#c5bb91");
       if (level >= 5)
-        house(c, 100, 147, 0.72 + (level - 5) * 0.1, "#697d76", true);
-      if (level >= 6) house(c, 53, 156, 0.68, "#a34935", true);
-      if (level >= 7) house(c, 139, 158, 0.72, "#697d76", true);
+        house(c, 100, 161, 0.72 + (level - 5) * 0.1, "#697d76", true);
+      if (level >= 6) house(c, 67, 174, 0.68, "#a34935", true);
+      if (level >= 7) house(c, 131, 173, 0.72, "#697d76", true);
       if (level >= 2) house(c, 121, 175, 0.85, "#957450", level >= 3);
       house(c, 91, 190, 1.15, "#b36b4e", level >= 3);
-      if (level >= 4) house(c, 51, 185, 0.65, "#b36b4e", true);
+      if (level >= 4) house(c, 65, 185, 0.65, "#b36b4e", true);
       if (level >= 8) {
         poly(
           c,
@@ -579,13 +619,22 @@ export function makeTextures(scene: Phaser.Scene) {
         }
         if (level >= 9) house(c, 104, 197, 0.6, "#6f7a75", true);
       }
-      tree(c, 145, 192, 0.7, 1);
-      fence(c, 42, 181, 26);
+      tree(c, 139, 184, 0.7, 1);
+      fence(c, 47, 177, 24);
+      // Start the pole on a roof ridge at every level, including the cottage.
+      const flagX = level < 5 ? 92 : 101;
+      const ridge =
+        level < 3
+          ? 116
+          : level < 5
+            ? 88
+            : Math.round(161 - (0.72 + (level - 5) * 0.1) * 89);
+      const finial = ridge - 34;
       line(
         c,
         [
-          [76, 110 - level * 5],
-          [76, 77 - level * 5],
+          [flagX, ridge],
+          [flagX, finial],
         ],
         "#786d51",
         2,
@@ -593,20 +642,20 @@ export function makeTextures(scene: Phaser.Scene) {
       poly(
         c,
         [
-          [77, 78 - level * 5],
-          [98, 82 - level * 5],
-          [91, 88 - level * 5],
-          [77, 87 - level * 5],
+          [flagX + 1, finial + 1],
+          [flagX + 22, finial + 5],
+          [flagX + 15, finial + 11],
+          [flagX + 1, finial + 10],
         ],
         "#d7b858",
       );
-      ellipse(c, 76, 76 - level * 5, 2, 2, "#e4c876");
+      ellipse(c, flagX, finial, 2, 2, "#e4c876");
     });
   }
   for (const textureName of ["hill", "vein", "mine", "tower"]) {
     texture(textureName, 160, 170, (c) => {
       const gold = textureName === "vein" || textureName === "mine";
-      ellipse(c, 82, 141, 49, 17, "#33493742");
+      ellipse(c, 78, 140, 52, 18, "#35452668");
       poly(
         c,
         [
@@ -886,16 +935,7 @@ export function makeTextures(scene: Phaser.Scene) {
   });
   texture("farm", 160, 170, (c) => {
     // Timber-framed barn, loft, hay and wattle fence.
-    poly(
-      c,
-      [
-        [29, 143],
-        [83, 116],
-        [135, 142],
-        [81, 169],
-      ],
-      "#c7ae70",
-    );
+    yard(c, "farm", 53, "#c7ae70");
     ellipse(c, 86, 143, 39, 13, "#57432355");
     poly(
       c,
@@ -1128,16 +1168,7 @@ export function makeTextures(scene: Phaser.Scene) {
   });
   texture("lumber", 160, 170, (c) => {
     // Open-sided shed with a dark shingle roof and stacked timber facing the road.
-    poly(
-      c,
-      [
-        [24, 143],
-        [81, 114],
-        [137, 143],
-        [84, 169],
-      ],
-      "#b19c71",
-    );
+    yard(c, "lumber", 54, "#b19c71");
     ellipse(c, 82, 141, 50, 16, "#473c2f44");
     pine(c, 110, 128, 0.87);
     house(c, 66, 147, 0.91, "#6e7460");
@@ -1207,12 +1238,12 @@ export function makeTextures(scene: Phaser.Scene) {
       3,
     );
     for (const [x, y] of [
-      [78, 151],
-      [91, 157],
-      [104, 163],
-      [85, 141],
-      [98, 147],
-      [91, 131],
+      [75, 147],
+      [88, 153],
+      [101, 159],
+      [82, 137],
+      [95, 143],
+      [88, 127],
     ]) {
       line(
         c,
@@ -1238,29 +1269,94 @@ export function makeTextures(scene: Phaser.Scene) {
     }
     fence(c, 29, 144, 29);
   });
-  texture("person", 20, 28, (c) => {
-    ellipse(c, 10, 25, 6, 2, "#52654c35");
-    line(
-      c,
-      [
-        [8, 24],
-        [8, 17],
-      ],
-      "#675e4e",
-      2,
-    );
-    line(
-      c,
-      [
-        [12, 24],
-        [12, 17],
-      ],
-      "#675e4e",
-      2,
-    );
-    c.fillStyle = "#b77551";
-    c.fillRect(6, 11, 8, 9);
-    ellipse(c, 10, 7, 4, 4, "#e0bf8c");
-    ellipse(c, 10, 4, 5, 2, "#6b7755");
+  // Four walking poses. The projected point on the road is directly between
+  // the soles, independent of stride length and the bob of the upper body.
+  const outfits = [
+    ["#ad5434", "#d87c47", "#516749"],
+    ["#38606d", "#5a9698", "#a95c32"],
+    ["#676635", "#8e9b46", "#693b3b"],
+    ["#784655", "#b46d70", "#34475d"],
+  ];
+  outfits.forEach(([shade, cloth, hat], outfit) => {
+    for (let frame = 0; frame < 4; frame++) {
+      texture(`person-${outfit}-${frame}`, 20, 28, (c) => {
+        const stride = [3, 0, -3, 0][frame];
+        const bob = frame % 2;
+        ellipse(c, 10, 25, 7, 2.1, "#49533960");
+        for (const leg of [-1, 1]) {
+          const foot = 10 + leg * (1 + stride),
+            y =
+              25 -
+              ((leg === 1 && frame === 1) || (leg === -1 && frame === 3)
+                ? 2
+                : 0);
+          line(
+            c,
+            [
+              [10 + leg * 1.6, 17 - bob],
+              [foot, y - 1],
+              [foot + 1.6, y - 1],
+            ],
+            "#563c33",
+            2.7,
+          );
+        }
+        c.translate(0, -bob);
+        poly(
+          c,
+          [
+            [6, 10],
+            [13, 10],
+            [16, 20],
+            [5, 20],
+          ],
+          shade,
+        );
+        poly(
+          c,
+          [
+            [7, 11],
+            [13, 10],
+            [14, 17],
+            [8, 17],
+          ],
+          cloth,
+        );
+        line(
+          c,
+          [
+            [6, 12],
+            [8 - stride, 17],
+          ],
+          "#804931",
+          3.3,
+        );
+        ellipse(c, 8 - stride, 17.4, 1.65, 1.7, "#ffcf95");
+        poly(
+          c,
+          [
+            [3, 11],
+            [7, 10],
+            [8, 16],
+            [3, 17],
+          ],
+          "#966037",
+          "#653c2d",
+        );
+        ellipse(c, 11, 7, 4.7, 4.5, "#5a3b28");
+        ellipse(c, 12.6, 7.8, 3.8, 3.5, "#f3bf83");
+        ellipse(c, 14.4, 7.5, 0.7, 0.9, "#513426");
+        ellipse(c, 10, 4.3, 5.5, 3.9, hat);
+        line(
+          c,
+          [
+            [6, 6],
+            [16, 5.5],
+          ],
+          "#e7b666",
+          1.3,
+        );
+      });
+    }
   });
 }

@@ -4,6 +4,7 @@ import {
   newGame,
   getTile,
   build,
+  reveal,
   buildError,
   stats,
   advance,
@@ -21,6 +22,7 @@ function fixture() {
   const s = newGame(0);
   s.level = 9;
   s.resources.gold = 30000;
+  s.resources.food = 13; // Normal supply for the initial 25 residents.
   const tile = (x: number, y: number) => getTile(s, x, y)!;
   const home = tile(0, 0);
   for (const t of area(s, home, 5)) {
@@ -41,7 +43,7 @@ describe("straight roads and bridges", () => {
     expect(plan).toMatchObject({ error: null, price: 16, bridges: 0 });
     expect(plan.sites).toEqual([tile(0, 1), tile(0, 3)]);
     expect(roadChoices(s, home).get(village)).toEqual(plan);
-    expect(roadChoices(s, home).has(tile(0, 5))).toBe(false);
+    expect(roadChoices(s, home).get(tile(0, 5))?.price).toBe(24);
     expect(serialize(s)).toBe(before);
     const gold = s.resources.gold;
     expect(buildRoad(s, village, home).price).toBe(16);
@@ -78,7 +80,9 @@ describe("straight roads and bridges", () => {
       expect(serialize(s)).toBe(before);
     };
     reject(tile(2, 1));
+    tile(0, 4).revealed = false;
     reject(tile(0, 5));
+    tile(0, 4).revealed = true;
     reject(tile(6, 0));
     reject({ ...end });
     tile(2, 0).building = "house";
@@ -144,6 +148,102 @@ describe("straight roads and bridges", () => {
       expect(parseSave(serialize(s))).toBeNull();
     },
   );
+});
+
+describe("village streets", () => {
+  it.each([false, true])(
+    "links branches through a village regardless of build order (far side first = %s)",
+    (farFirst) => {
+      const { s, home, tile } = fixture();
+      const village = tile(0, 4),
+        end = tile(3, 4),
+        house = tile(3, 5);
+      expect(build(s, house, "house")).toBeNull();
+      const connect = () => buildRoad(s, home, village);
+      const extend = () => buildRoad(s, village, end);
+      expect((farFirst ? extend : connect)().error).toBeNull();
+      expect(isConnected(s, end)).toBe(false);
+      expect(isConnected(s, village)).toBe(!farFirst);
+      expect(isConnected(s, house)).toBe(false);
+      expect((farFirst ? connect : extend)().error).toBeNull();
+      expect(isConnected(s, end)).toBe(true);
+      expect(isConnected(s, house)).toBe(true);
+      expect(stats(s)).toMatchObject({
+        villages: 1,
+        population: 68,
+        baseIncome: { gold: 230 },
+        income: { gold: 186.3 },
+      });
+      const saved = parseSave(serialize(s))!;
+      expect(isConnected(saved, getTile(saved, 3, 5)!)).toBe(true);
+      expect(stats(saved).roads).toEqual(stats(s).roads);
+      delete tile(0, 2).building;
+      expect(isConnected(s, end)).toBe(false);
+      expect(stats(s).population).toBe(25);
+    },
+  );
+
+  it("builds straight through a village and the manor, preserving ranks, taps and the price of existing streets", () => {
+    const { s, tile } = fixture();
+    const village = tile(0, 4);
+    village.rank = 3;
+    village.taps = 7;
+    const a = tile(0, -1),
+      b = tile(0, 5);
+    const plan = roadChoices(s, a).get(b)!;
+    expect(plan.sites.map((t) => t.y)).toEqual([-1, 1, 2, 3, 5]);
+    const before = s.resources.gold;
+    expect(buildRoad(s, a, b)).toEqual(plan);
+    expect(s.resources.gold).toBe(before - 40);
+    expect(village).toMatchObject({ building: "village", rank: 3, taps: 7 });
+    expect(tile(0, 0).building).toBe("manor");
+    expect(isConnected(s, b)).toBe(true);
+    expect(buildRoad(s, b, a).error).toMatch(/соединены/);
+    expect(s.resources.gold).toBe(before - 40);
+  });
+
+  it("joins two villages across a bridge and counts each settlement once even with a loop", () => {
+    const { s, home, tile } = fixture();
+    const first = tile(3, -1),
+      last = tile(9, -1);
+    for (let x = 6; x <= 9; x++) expect(reveal(s, tile(x, -1))).toBeNull();
+    tile(5, -1).terrain = "water";
+    expect(buildRoad(s, home, tile(0, -1)).error).toBeNull();
+    expect(buildRoad(s, tile(0, -1), first).error).toBeNull();
+    expect(stats(s).villages).toBe(1);
+    expect(buildRoad(s, first, last)).toMatchObject({
+      price: 40,
+      bridges: 1,
+      error: null,
+    });
+    expect(isConnected(s, last)).toBe(true);
+    expect(buildRoad(s, home, tile(3, 0)).error).toBeNull();
+    expect(stats(s)).toMatchObject({
+      villages: 2,
+      population: 95,
+      baseIncome: { gold: 330 },
+      income: { gold: 257.4 },
+    });
+    const persisted = parseSave(serialize(s))!;
+    expect(stats(persisted).villages).toBe(2);
+  });
+
+  it("a connected village supplies a side entrance but no diagonal access to fields or timber", () => {
+    const { s, home, tile } = fixture();
+    const village = tile(0, 4),
+      farm = tile(1, 4),
+      mill = tile(-1, 4);
+    tile(-2, 5).terrain = "forest";
+    expect(buildError(s, farm, "farm")).toMatch(/дорога/);
+    expect(buildError(s, mill, "lumber")).toMatch(/дорога/);
+    expect(buildRoad(s, home, village).error).toBeNull();
+    expect(buildError(s, tile(1, 5), "farm")).toMatch(/дорога/);
+    expect(build(s, farm, "farm")).toBeNull();
+    expect(build(s, mill, "lumber")).toBeNull();
+    expect(stats(s).fields.has(village)).toBe(false);
+    expect(stats(s).baseIncome).toMatchObject({ food: 6, wood: 4 });
+    expect(stats(s).income).toMatchObject({ food: 6, wood: 3.32 });
+  });
 });
 
 describe("the eight neighbours of a farm and a sawmill", () => {

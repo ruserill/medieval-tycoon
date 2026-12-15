@@ -5,8 +5,7 @@ import {
   UNLOCK,
   directions,
   getTile,
-  isRoute,
-  isSettlement,
+  carriesRoad,
 } from "./game.ts";
 
 export interface RoadPlan {
@@ -24,7 +23,7 @@ export function endpointError(s: State, t: Tile): string | null {
     return "Выберите открытую клетку.";
   if (t.terrain === "water")
     return "Для моста нужны две точки на суше по разным берегам.";
-  if (t.building && !isRoute(t) && !isSettlement(t))
+  if (t.building && !carriesRoad(t))
     return "Здесь стоит здание. Выберите другую точку.";
   return null;
 }
@@ -56,12 +55,11 @@ export function planRoad(s: State, from: Tile, to: Tile): RoadPlan {
     plan.path.push(t);
     if (!t.revealed)
       return fail("Впереди туман. Сначала исследуйте весь путь.");
-    if (isRoute(t)) {
+    if (carriesRoad(t)) {
       if (t.bridgeAxis && t.bridgeAxis !== plan.axis)
         return fail("Нельзя пересекать мост поперёк.");
       continue;
     }
-    if (isSettlement(t) && (i === 0 || i === length)) continue;
     if (t.building)
       return fail("Путь перекрыт постройкой. Выберите другую точку.");
     plan.sites.push(t);
@@ -103,7 +101,6 @@ export function roadChoices(s: State, from: Tile) {
       if (endpointError(s, to)) break;
       const plan = planRoad(s, from, to);
       if (!plan.error) choices.set(to, plan);
-      if (isSettlement(to)) break;
     }
   }
   return choices;

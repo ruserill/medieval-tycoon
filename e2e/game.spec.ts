@@ -1,5 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { getTile, newGame, reveal, tapSettlement, upgrade } from "../src/game";
+import {
+  build,
+  getTile,
+  newGame,
+  reveal,
+  tapSettlement,
+  upgrade,
+} from "../src/game";
 import { serialize, SAVE_KEY } from "../src/save";
 import { playChapter } from "../tests/route";
 
@@ -55,7 +62,9 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await expect(page.locator("#upgrade")).toHaveCount(0);
   await click(0, 0);
   await expect(page.locator("#upgrade")).toContainText("Бесплатно");
+  await expect(page.locator(".tap-reward")).toContainText("25 → 30");
   await page.locator("#upgrade").click();
+  await expect(page.locator("#do-action")).toContainText("+30");
   expect(await gold(page)).toBe(6000);
   await expect(page.locator("#gold-rate")).toHaveText("+112 / 9 с");
   for (let y = 1; y <= 4; y++) await click(0, y);
@@ -111,7 +120,7 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await expect(page.locator("[data-improve=purse]")).toContainText("1 / 8");
   await page.locator("#modal-close").click();
   await click(0, 0);
-  expect(await gold(page)).toBe(7636);
+  expect(await gold(page)).toBe(7641);
   expect(errors).toEqual([]);
   await page.screenshot({ path: "test-results/kingdom-desktop.png" });
 });
@@ -338,6 +347,7 @@ test("two endpoints preview the price and buy one continuous road across the riv
 function productiveValley() {
   const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
   s.level = 9;
+  s.resources.food = 13;
   for (let x = -1; x <= 1; x++) {
     for (let y = -3; y <= 3; y++) {
       const n = getTile(s, x, y)!;
@@ -448,11 +458,11 @@ test.describe("construction on touch screens", () => {
       lane = point(0, 1),
       plot = point(0, 2);
     await page.touchscreen.tap(p.x, p.y);
-    expect(await gold(page)).toBe(5025);
+    expect(await gold(page)).toBe(5065);
     await page.locator("[data-tool=road]").tap();
     await page.touchscreen.tap(lane.x, lane.y);
     await page.touchscreen.tap(lane.x, lane.y);
-    expect(await gold(page)).toBe(5017);
+    expect(await gold(page)).toBe(5057);
     await page.locator("[data-tool=build]").tap();
     await page.locator("[data-build=farm]").tap();
     await page.touchscreen.tap(plot.x, plot.y);
@@ -531,4 +541,328 @@ test("an income tick updates unaffordable roads without losing point A or spendi
       (t: { building: string }) => t.building === "road",
     ),
   ).toHaveLength(2);
+});
+
+test("fog shows seven steps, previews for free and moves only when a tile is restored", async ({
+  page,
+}) => {
+  await load(page);
+  const { click } = await map(page);
+  const art = page.locator("#tile-image");
+  const title = page.locator("#tile-title");
+  const start = await gold(page);
+  await click(-3, 0);
+  await expect(title).toHaveText("Руины деревни");
+  await expect(art).toHaveAttribute("data-art", "ruin-village-0");
+  await expect(page.locator("#do-action")).toBeDisabled();
+  await page.locator("#center").click();
+  const goEast = async (n: number) => {
+    await page.locator("#game").focus();
+    for (let i = 0; i < n; i++) await page.keyboard.press("ArrowRight");
+  };
+  await goEast(7);
+  await expect(art).toHaveAttribute("data-art", /^ruin-/);
+  await goEast(1);
+  await expect(title).toHaveText("Земля в тумане");
+  await expect(art).toHaveAttribute("data-art", "fog");
+  await expect(page.locator("#tile-progress")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  expect(await gold(page)).toBe(start);
+  await page.locator("#center").click();
+  await goEast(1);
+  await page.keyboard.press("Enter");
+  await goEast(7);
+  await expect(page.locator("#coordinates")).toHaveText("8 : 0");
+  await expect(art).toHaveAttribute("data-art", /^ruin-/);
+  await expect(page.locator("#do-action")).toBeDisabled();
+  expect(await gold(page)).toBe(start - 100);
+});
+
+test("Space collects once per press, selects the village when connected and never pays for exploration", async ({
+  page,
+}) => {
+  await load(page);
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  expect(await gold(page)).toBe(5025);
+  await expect(page.locator("#goal-progress")).toHaveAttribute(
+    "aria-valuenow",
+    "1",
+  );
+  const game = page.locator("#game");
+  await game.focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  expect(await gold(page)).toBe(5050);
+  expect((await saved(page)).explored).toBe(1);
+  await page.locator("#help").click();
+  await page.keyboard.press("Space");
+  expect(await gold(page)).toBe(5050);
+  await page.goto("/?demo=ruins");
+  await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
+  await page.locator("#do-action").click();
+  await game.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#village-progress")).toHaveAttribute(
+    "aria-valuenow",
+    "1",
+  );
+  expect(await gold(page)).toBe(7906);
+});
+
+test("right-click and Escape cancel road endpoints, trees and quick building without acting on the tile", async ({
+  page,
+}) => {
+  const s = productiveValley();
+  await load(page, serialize(s));
+  const { click, point } = await map(page);
+  const p = point(0, 2);
+  const before = await saved(page);
+  const cancel = async () => {
+    await page.mouse.click(p.x, p.y, { button: "right" });
+    await expect(page.locator("[data-tool=inspect]")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator("#route-guide")).toBeHidden();
+    expect(await saved(page)).toEqual(before);
+  };
+  await page.locator("[data-tool=road]").click();
+  await click(0, 0);
+  await expect(page.locator("#route-info")).toContainText("конец");
+  await cancel();
+  await page.locator("[data-tool=road]").click();
+  await expect(page.locator("#route-info")).toContainText("начало");
+  await cancel();
+  await page.locator("[data-tool=forest]").click();
+  await cancel();
+  await page.locator("[data-tool=build]").click();
+  await page.locator("#quick").check();
+  await page.locator("[data-build=house]").click();
+  await cancel();
+  await click(0, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
+  await page.locator("[data-tool=build]").click();
+  await page.locator("[data-build=farm]").click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-tool=inspect]")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(await saved(page)).toEqual(before);
+});
+
+test("buying click strength updates the remaining price and the selected tile immediately", async ({
+  page,
+}) => {
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+  s.level = 5;
+  s.resources.gold = 34000;
+  for (let y = 1; y <= 7; y++) expect(reveal(s, getTile(s, 0, y)!)).toBeNull();
+  await load(page, serialize(s));
+  await page.locator("#game").focus();
+  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".remaining")).toContainText("нажатий — 2");
+  await expect(page.locator("#strength")).toHaveText("5");
+  await page.locator("#strength-card").click();
+  await expect(page.locator(".power-example")).toContainText("При силе 6");
+  await expect(page.locator(".power-example > span").first()).toContainText(
+    "292",
+  );
+  await expect(page.locator(".power-example > span").last()).toContainText(
+    "146",
+  );
+  await page.screenshot({ path: "test-results/click-strength.png" });
+  await page.locator("[data-improve=strength]").click();
+  await expect(page.locator("#strength")).toHaveText("6");
+  await page.locator("#modal-close").click();
+  await expect(page.locator(".remaining")).toContainText("нажатий — 1");
+  await page.locator("#do-action").click();
+  expect(await gold(page)).toBe(s.resources.gold - 30000 - 146);
+  await expect(page.locator("#tile-progress")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#strength")).toHaveText("6");
+});
+
+test("forest and rock clearing asks for confirmation, forecasts the harvest and persists after reload", async ({
+  page,
+}) => {
+  const s = productiveValley();
+  s.resources.gold = 30000;
+  const tile = (x: number, y: number) => getTile(s, x, y)!;
+  tile(1, 2).terrain = "hill";
+  expect(build(s, tile(0, 1), "road")).toBeNull();
+  expect(build(s, tile(0, 2), "forest")).toBeNull();
+  expect(build(s, tile(1, 1), "farm")).toBeNull();
+  expect(build(s, tile(-1, 1), "lumber")).toBeNull();
+  await load(page, serialize(s));
+  const { click } = await map(page);
+  const start = await saved(page);
+  await click(0, 2);
+  await expect(page.locator("#do-action")).toHaveText("Вырубить лес");
+  await page.locator("#do-action").click();
+  await expect(page.locator(".clear-yield")).toContainText("Древесина -2");
+  await expect(page.locator(".clear-yield")).toContainText("Еда +1");
+  await expect(page.locator(".clear-yield")).toContainText("Золото -1");
+  await page.screenshot({ path: "test-results/forest-clearing.png" });
+  await page.locator("#clear-cancel").click();
+  expect(await saved(page)).toEqual(start);
+  await page.locator("#do-action").click();
+  await page.locator("#clear-confirm").click();
+  await expect(page.locator("#tile-title")).toHaveText("Пшеничное поле");
+  await click(1, 2);
+  await expect(page.locator("#do-action")).toHaveText("Убрать камни");
+  await page.locator("#do-action").click();
+  await expect(page.locator("#modal-body")).toContainText("19 000");
+  await page.locator("#clear-confirm").click();
+  await expect(page.locator("#tile-title")).toHaveText("Пшеничное поле");
+  const stored = await saved(page);
+  expect(stored.clay).toBe(2);
+  expect(stored.resources.gold).toBe(s.resources.gold - 19000);
+  await page.reload();
+  await expect(page.locator("#tile-image")).toHaveAttribute(
+    "src",
+    /^data:image/,
+  );
+  expect(await saved(page)).toEqual(stored);
+});
+
+test.describe("village crossing on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("the demo restores a village, passes through its street to a second village across the river and keeps the normal save", async ({
+    page,
+  }) => {
+    await load(page);
+    const before = await saved(page);
+    await page.goto("/?demo=ruins");
+    await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
+    await expect(page.locator("#tile-image")).toHaveAttribute(
+      "data-art",
+      "ruin-village-0",
+    );
+    const { point } = await map(page);
+    const first = point(-3, 0),
+      last = point(3, 0);
+    await page.touchscreen.tap(first.x, first.y);
+    await expect(page.locator("#tile-title")).toHaveText("Деревня");
+    await expect(page.locator("#tile-image")).toHaveAttribute(
+      "data-art",
+      "village",
+    );
+    await expect(page.locator("#population")).toHaveText("60");
+    await page.locator("[data-tool=road]").tap();
+    await page.touchscreen.tap(first.x, first.y);
+    await page.touchscreen.tap(last.x, last.y);
+    await expect(page.locator("#population")).toHaveText("95");
+    await expect(page.locator("#gold-rate")).toHaveText("+330 / 9 с");
+    expect(await gold(page)).toBe(7836);
+    await page.screenshot({ path: "test-results/crossing.png" });
+    await page.reload();
+    await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
+    await page.locator("#exit-demo").tap();
+    await expect(page.locator("#tile-title")).toHaveText("Поместье");
+    expect(await saved(page)).toEqual(before);
+  });
+});
+
+test("the food demo compares rates at four stock levels without changing the campaign", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await load(page);
+  const original = await saved(page);
+  await page.goto("/?demo=food");
+  await expect(page.locator(".granary")).toBeVisible();
+  await expect(page.locator(".granary h2")).toHaveText("52 / 104");
+  await expect(page.locator(".harvest")).toContainText("Урожай +7 · Порча −2");
+  await expect(page.locator("#population")).toHaveText("208");
+  for (const [ratio, percent, gold, wood] of [
+    [0, "−30%", "583,8", "9,8"],
+    [50, "−15%", "708,9", "11,9"],
+    [100, "0%", "834", "14"],
+    [150, "+10%", "917,4", "15,4"],
+  ] as const) {
+    const button = page.locator(`[data-food="${ratio}"]`);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".supply-status b")).toHaveText(
+      "Доход " + percent,
+    );
+    await expect(page.locator(".supply-rates b")).toHaveText([
+      "+" + gold,
+      "+" + wood,
+    ]);
+    await expect(page.locator("#gold-rate")).toHaveText("+" + gold + " / 9 с");
+    await expect(page.locator("#wood-rate")).toHaveText("+" + wood + " / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+    await expect(page.locator("#population")).toHaveText("208");
+    expect(
+      await page
+        .locator("#modal")
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBe(0);
+  }
+  await expect(page.locator(".harvest")).toContainText(
+    "хватает для максимального бонуса",
+  );
+  await page.screenshot({ path: "test-results/food-compact.png" });
+  await page.locator("#modal-close").click();
+  await expect(page.locator("#food-effect")).toHaveText("+10%");
+  await page.locator("[data-resource=wood]").click();
+  await expect(page.locator(".production")).toContainText("+15,4 за 9 секунд");
+  await page.locator("[data-granary]").click();
+  await expect(page.locator(".granary h2")).toHaveText("156 / 104");
+  await page.locator("#modal-close").click();
+  expect(await saved(page)).toEqual(original);
+  await page.locator("#exit-demo").click();
+  await expect(page.locator("#food-effect")).toBeHidden();
+  await page.locator("[data-resource=food]").click();
+  await expect(page.locator("[data-food]")).toHaveCount(0);
+  await expect(page.locator("#modal-body")).toContainText("С уровня 6");
+  expect(await saved(page)).toEqual(original);
+});
+
+test("the upgrade forecasts the food deficit, then normal harvests reduce it without population loss", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const s = productiveValley();
+  s.level = 8;
+  s.settlementTaps = 300;
+  s.resources = { gold: 35000, wood: 50, food: 250 };
+  getTile(s, 0, 1)!.building = "road";
+  getTile(s, 0, 2)!.building = "farm";
+  await load(page, serialize(s));
+  await expect(page.locator(".supply-forecast")).toContainText("+10% → −30%");
+  await expect(page.locator("#upgrade")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#upgrade .cost")).toHaveCount(3);
+  await expect(page.locator("#upgrade .cost").last()).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(page.locator("#gold-rate")).toHaveText("+123,2 / 9 с");
+  await page.locator("#upgrade").click();
+  await expect(page.locator("#food-effect")).toHaveText("−30%");
+  await expect(page.locator("#gold-rate")).toHaveText("+78,4 / 9 с");
+  await page.locator(".resource.food").click();
+  await expect(page.locator("[data-food]")).toHaveCount(0);
+  await expect(page.locator(".granary h2")).toHaveText("0 / 13");
+  await page.clock.setFixedTime(new Date("2026-01-01T12:00:09Z"));
+  await expect(page.locator(".granary h2")).toHaveText("7 / 13");
+  await expect(page.locator("#food-effect")).toHaveText("−14%");
+  await expect(page.locator("#gold-rate")).toHaveText("+96,32 / 9 с");
+  await expect(page.locator("#population")).toHaveText("25");
+  expect((await saved(page)).resources).toEqual({
+    gold: 78.4,
+    wood: 1.4,
+    food: 7,
+  });
+  await page.clock.setFixedTime(new Date("2026-01-01T12:00:27Z"));
+  await expect(page.locator(".granary h2")).toHaveText("21 / 13");
+  await expect(page.locator("#food-effect")).toHaveText("+10%");
+  await expect(page.locator("#population")).toHaveText("25");
+  await page.locator("#modal-close").click();
+  await page.reload();
+  await expect(page.locator("#gold-rate")).toHaveText("+123,2 / 9 с");
+  await expect(page.locator("#food")).toHaveText("21");
 });

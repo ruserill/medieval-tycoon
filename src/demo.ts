@@ -1,16 +1,31 @@
-import { build, distance, getTile, newGame } from "./game.ts";
+import { build, distance, getTile, newGame, reveal, stats } from "./game.ts";
 import { buildRoad } from "./roads.ts";
 
-export const landmarks = [
-  { title: "Ферма", x: 0, y: -4 },
-  { title: "Лесопилка", x: -3, y: -4 },
-  { title: "Мост", x: 5, y: 0 },
+const landmarks = [
+  { title: "Ферма", icon: "farm", x: 0, y: -4 },
+  { title: "Лесопилка", icon: "axe", x: -3, y: -4 },
+  { title: "Мост", icon: "road", x: 5, y: 0 },
 ] as const;
+const crossing = [
+  { title: "У дороги", icon: "house", x: 3, y: -1 },
+  { title: "Переправа", icon: "road", x: 6, y: -1 },
+  { title: "За рекой", icon: "house", x: 9, y: -1 },
+] as const;
+const routes = [
+  { title: "Замок", icon: "crown", x: 0, y: 0 },
+  { title: "Деревни", icon: "house", x: -3, y: 1 },
+  { title: "За рекой", icon: "road", x: 6, y: 0 },
+] as const;
+
+function must(error: string | null) {
+  if (error) throw Error(error);
+}
 
 // A separate, disposable playtest on the normal terrain. Use the same costs,
 // placement checks, road network and production rules as the campaign.
 export function demoValley(now = Date.now()) {
   const s = newGame(now);
+  s.improvements.earthworks = 1;
   s.level = 9;
   s.resources.gold = 25000;
   for (const t of s.tiles) {
@@ -19,9 +34,6 @@ export function demoValley(now = Date.now()) {
   }
   s.explored = s.tiles.filter((t) => t.revealed).length;
   const tile = (x: number, y: number) => getTile(s, x, y)!;
-  const must = (error: string | null) => {
-    if (error) throw Error(error);
-  };
   for (const [x, y] of [
     [0, -3],
     [-3, 0],
@@ -43,5 +55,77 @@ export function demoValley(now = Date.now()) {
   must(build(s, tile(2, 1), "house"));
   must(build(s, tile(2, -1), "road"));
   must(build(s, tile(2, -2), "mine"));
+  s.resources.food = stats(s).supply.normal;
   return s;
+}
+
+// Keep one village in ruins right next to the road. Restoring it completes
+// the first connection. The player can then extend that street over the river.
+function demoCrossing() {
+  const s = newGame();
+  s.improvements.earthworks = 1;
+  s.level = 2;
+  const tile = (x: number, y: number) => getTile(s, x, y)!;
+  const ruins = tile(crossing[0].x, crossing[0].y);
+  for (const t of s.tiles) {
+    if (t.x >= 0 && t.x <= 10 && Math.abs(t.y + 1) <= 1 && t !== ruins)
+      t.revealed = true;
+  }
+  s.explored = s.tiles.filter((t) => t.revealed).length;
+  must(buildRoad(s, tile(0, 0), tile(0, -1)).error);
+  must(buildRoad(s, tile(0, -1), tile(2, -1)).error);
+  return s;
+}
+
+export function demoFor(name: string | null) {
+  if (name === "roads" || name === "food") {
+    const state = demoValley();
+    const tile = (x: number, y: number) => getTile(state, x, y)!;
+    must(reveal(state, tile(9, -1)));
+    must(buildRoad(state, tile(7, 0), tile(8, 0)).error);
+    must(buildRoad(state, tile(8, 0), tile(8, -1)).error);
+    must(buildRoad(state, tile(-3, 0), tile(-3, 3)).error);
+    state.resources.food = stats(state).supply.normal;
+    if (name === "food") {
+      state.resources.food = Math.floor(state.resources.food / 2);
+      return {
+        name,
+        state,
+        title: "Амбары долины",
+        intro:
+          "Нажмите на еду вверху. В пробной долине можно менять запас и сразу сравнивать доход. Основная игра сохранится отдельно.",
+        sites: landmarks,
+        view: { selected: landmarks[0], center: landmarks[0] },
+      };
+    }
+    return {
+      name,
+      state,
+      title: "Дороги долины",
+      intro:
+        "Жители ходят из замка в пять деревень и обратно. Слева путь идёт через другую деревню, справа пересекает реку. Это пробная карта без сохранения.",
+      sites: routes,
+      view: { selected: routes[0], center: routes[0] },
+    };
+  }
+  if (name === "ruins")
+    return {
+      name,
+      title: "Две деревни",
+      intro:
+        "Восстановите руины у дороги. Выберите «Дорога» и нажмите на обе деревни. Мост появится сам. Прогресс основной игры сохранится.",
+      sites: crossing,
+      view: { selected: crossing[0], center: crossing[1] },
+      state: demoCrossing(),
+    };
+  if (name === "farm")
+    return {
+      name,
+      title: "Поля и леса",
+      intro:
+        "Здесь можно строить и проверять доход. Пробная карта сбросится после перезагрузки. Ваша игра сохранится отдельно.",
+      sites: landmarks,
+      view: { selected: landmarks[0], center: landmarks[0] },
+      state: demoValley(),
+    };
 }

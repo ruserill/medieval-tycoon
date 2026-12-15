@@ -8,9 +8,12 @@ export const TUTORIAL_PRICE = 100;
 export const WATER_FACTOR = 2;
 export const FIRST_TASK_TAPS = 40;
 export const MINE_INCOME = 165;
+export const CLAY_PER_HILL = 2;
 // User's 3×3 layout replaces the PDF's wider farm radius in this prototype.
 export const FARM_RADIUS = 1;
 export const SCOUT_RADIUS = 4;
+// Preview distance from the nearest restored plot, in side-to-side steps.
+export const RUIN_RADIUS = 7;
 export const FOOD_DECAY = 0.05;
 
 // Test parameters for gaps in the reverse GDD. These are not measurements of the reference game.
@@ -22,6 +25,7 @@ export const TEST_BALANCE = {
   villageRankGold: 12,
   villageGold: 109,
   tapGold: 25,
+  tapGoldPerLevel: 5,
   tutorialDistance: 4,
   distanceFactor: 1.1,
   workOffset: 2,
@@ -30,6 +34,11 @@ export const TEST_BALANCE = {
   villageUpgrade: 300,
   storagePerLevel: 5000,
   woodPerForest: 2,
+  // The granary is a reserve, not another cost deducted from the harvest.
+  residentsPerFood: 2,
+  abundantRatio: 1.5,
+  surplusBonus: 10,
+  shortagePenalty: 30,
 };
 
 export const IMPROVEMENTS = {
@@ -60,6 +69,13 @@ export const IMPROVEMENTS = {
     level: 5,
     price: 15000,
     max: 5,
+  },
+  earthworks: {
+    name: "Землекопы",
+    detail: `Убирают камни и выравнивают холмы. За каждый холм вы получите ${CLAY_PER_HILL} глины.`,
+    level: 1,
+    price: 19000,
+    max: 1,
   },
   strength: {
     name: "Артель разведчиков",

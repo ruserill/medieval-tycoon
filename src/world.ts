@@ -1,5 +1,5 @@
 import type { Improvement } from "./balance.ts";
-import { TEST_BALANCE, SCOUT_RADIUS } from "./balance.ts";
+import { TEST_BALANCE, SCOUT_RADIUS, RUIN_RADIUS } from "./balance.ts";
 
 export type Resource = "gold" | "wood" | "food";
 export type Resources = Record<Resource, number>;
@@ -32,6 +32,8 @@ export interface Tile {
 export interface State {
   version: 2;
   resources: Resources;
+  // Collected once per hill. Unlike basic resources, clay has no periodic rate.
+  clay: number;
   level: number;
   tiles: Tile[];
   explored: number;
@@ -100,6 +102,7 @@ export function newGame(now = Date.now()): State {
   const s: State = {
     version: 2,
     resources: { ...TEST_BALANCE.start },
+    clay: 0,
     level: 1,
     tiles,
     explored: 1,
@@ -109,6 +112,7 @@ export function newGame(now = Date.now()): State {
       guild: 0,
       ledger: 0,
       discount: 0,
+      earthworks: 0,
       strength: 0,
       scouts: 0,
     },
@@ -139,6 +143,8 @@ export const isRoute = (t: Tile) =>
   t.building === "road" || t.building === "bridge";
 export const isSettlement = (t: Tile) =>
   t.building === "manor" || t.building === "village";
+// The street through a settlement can join several roads at no extra cost.
+export const carriesRoad = (t: Tile) => isRoute(t) || isSettlement(t);
 // Bridges have two ends. A road on the bank beside the deck cannot enter sideways.
 export function routeLink(a: Tile, b: Tile) {
   const axis = a.x === b.x ? "y" : "x";
@@ -149,30 +155,40 @@ export function routeLink(a: Tile, b: Tile) {
   );
 }
 
-// Only the manor, roads and bridges carry a route through their own tiles.
-export function network(s: State): Set<string> {
+// Only the manor supplies an initial connection. Detached villages stay idle.
+export function network(s: State, previous?: Map<Tile, Tile>): Set<string> {
   const connected = new Set<string>(["0,0"]);
   const queue = [getTile(s, 0, 0)!];
   for (let i = 0; i < queue.length; i++) {
     const t = queue[i];
     for (const [dx, dy] of directions) {
       const next = getTile(s, t.x + dx, t.y + dy);
-      if (!next?.revealed || !isRoute(next) || !routeLink(t, next)) continue;
+      if (!next?.revealed || !carriesRoad(next) || !routeLink(t, next))
+        continue;
       const k = key(next.x, next.y);
       if (connected.has(k)) continue;
       connected.add(k);
+      previous?.set(next, t);
       queue.push(next);
     }
   }
   return connected;
 }
 
-// Only the four side neighbours can provide road access. The manor itself
-// does not take the place of a road at a farm or mill.
+// A village street can serve an adjacent farm or mill. The manor still needs
+// an approach road, and a bridge is not a building site entrance.
+export function roadAccess(t: Tile, n: Tile, roads: ReadonlySet<string>) {
+  return (
+    n.revealed &&
+    (n.building === "road" || n.building === "village") &&
+    routeLink(t, n) &&
+    roads.has(key(n.x, n.y))
+  );
+}
 export function hasRoad(s: State, t: Tile, roads = network(s)) {
   return directions.some(([dx, dy]) => {
     const n = getTile(s, t.x + dx, t.y + dy);
-    return n?.building === "road" && roads.has(key(n.x, n.y));
+    return n && roadAccess(t, n, roads);
   });
 }
 
@@ -180,7 +196,10 @@ export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
   if (!t.revealed) return false;
   if (t.building === "farm" || t.building === "lumber")
     return hasRoad(s, t, roads);
-  if (isRoute(t) || t.building === "manor") return roads.has(key(t.x, t.y));
+  if (carriesRoad(t)) return roads.has(key(t.x, t.y));
+  return besideNetwork(s, t, roads);
+}
+export function besideNetwork(s: State, t: Tile, roads: ReadonlySet<string>) {
   return directions.some(([dx, dy]) => {
     const n = getTile(s, t.x + dx, t.y + dy);
     return !!n && roads.has(key(n.x, n.y)) && routeLink(t, n);
@@ -211,4 +230,30 @@ export function scoutedTiles(s: State, roads = network(s)) {
     }
   }
   return visible;
+}
+
+export type RuinKind = Terrain | "village";
+export const ruinKind = (tile: Tile): RuinKind =>
+  tile.building === "village" ? "village" : tile.terrain;
+
+// Each ring starts at the last one. Only restored tiles seed the first ring.
+// Tower vision is added last so it can't create a second seven-tile halo.
+export type RuinSight = number | "tower";
+export function visibleRuins(s: State, roads = network(s)) {
+  const ruins = new Map<Tile, RuinSight>();
+  let front = s.tiles.filter((t) => t.revealed);
+  for (let step = 1; step <= RUIN_RADIUS && front.length; step++) {
+    const next: Tile[] = [];
+    for (const t of front) {
+      for (const [dx, dy] of directions) {
+        const n = getTile(s, t.x + dx, t.y + dy);
+        if (!n || n.revealed || ruins.has(n)) continue;
+        ruins.set(n, step);
+        next.push(n);
+      }
+    }
+    front = next;
+  }
+  for (const t of scoutedTiles(s, roads)) ruins.set(t, "tower");
+  return ruins;
 }

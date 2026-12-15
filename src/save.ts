@@ -10,8 +10,7 @@ import {
   FIRST_TASK_TAPS,
   getTile,
   IMPROVEMENTS,
-  isRoute,
-  isSettlement,
+  carriesRoad,
   routeLink,
   landWork,
   LEVEL_NAMES,
@@ -141,6 +140,11 @@ export function parseSave(raw: string): State | null {
       )
         return null;
     } else {
+      // Saves made before terrain clearing had neither clay nor the crew.
+      if (data.clay !== undefined) {
+        if (!integer(data.clay, 0, Number.MAX_SAFE_INTEGER)) return null;
+        s.clay = data.clay;
+      }
       for (const clock of ["tickMs", "idleMs"] as const) {
         if (!integer(data[clock], 0, TICK_SECONDS * 1000 - 1)) return null;
         s[clock] = data[clock];
@@ -150,6 +154,7 @@ export function parseSave(raw: string): State | null {
       s.settlementTaps = data.settlementTaps;
       for (const id of Object.keys(IMPROVEMENTS) as Improvement[]) {
         const rank = data.improvements?.[id];
+        if (id === "earthworks" && rank === undefined) continue;
         if (!integer(rank, 0, IMPROVEMENTS[id].max)) return null;
         s.improvements[id] = rank;
       }
@@ -182,12 +187,7 @@ export function parseSave(raw: string): State | null {
           t.x + (t.bridgeAxis === "x" ? d : 0),
           t.y + (t.bridgeAxis === "y" ? d : 0),
         );
-        if (
-          !n?.revealed ||
-          (!isRoute(n) && !isSettlement(n)) ||
-          !routeLink(t, n)
-        )
-          return null;
+        if (!n?.revealed || !carriesRoad(n) || !routeLink(t, n)) return null;
       }
     }
     if (

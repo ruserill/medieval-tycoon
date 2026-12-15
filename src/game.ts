@@ -14,6 +14,7 @@ import {
   network,
 } from "./world.ts";
 import {
+  CLAY_PER_HILL,
   DISCOVERY_GOLD,
   FARM_RADIUS,
   FIRST_TASK_TAPS,
@@ -76,7 +77,7 @@ export const BUILDINGS: Record<
   village: {
     name: "Деревня",
     description:
-      "Проведите дорогу от поместья до соседней клетки. Деревня даст 35 жителей и доход.",
+      "Соедините деревню с поместьем. Она даст 35 жителей и доход, а от неё можно будет вести дороги дальше.",
   },
   road: {
     name: "Грунтовая дорога",
@@ -91,17 +92,17 @@ export const BUILDINGS: Record<
   forest: {
     name: "Малый лес",
     description:
-      "Растёт на лугу. Приносит 1 золото каждые 9 секунд и учитывается в задании на леса.",
+      "Растёт на лугу. Базовый доход — 1 золото за 9 секунд. Учитывается в задании на леса.",
   },
   tower: {
     name: "Дозорная башня",
     description:
-      "На холме у дороги. Показывает земли и деревни в радиусе четырёх клеток.",
+      "На холме у дороги. Рассеивает дымку над руинами в радиусе четырёх клеток.",
   },
   mine: {
     name: "Золотая шахта",
     description:
-      "На золотой жиле у дороги. Приносит 165 золота каждые 9 секунд.",
+      "На золотой жиле у дороги. Базовый доход — 165 золота за 9 секунд.",
   },
   farm: {
     name: "Пшеничная ферма",
@@ -110,11 +111,12 @@ export const BUILDINGS: Record<
   },
   lumber: {
     name: "Лесопилка",
-    description: `На лугу у дороги. Каждый лес в восьми соседних клетках даёт ${tuning.woodPerForest} древесины за 9 секунд.`,
+    description: `На лугу у дороги. Базовая выработка — ${tuning.woodPerForest} древесины за 9 секунд с каждого из восьми соседних лесов.`,
   },
   house: {
     name: "Дом поселенца",
-    description: "На лугу у дороги. Даёт 8 жителей и 9 золота каждые 9 секунд.",
+    description:
+      "На лугу у дороги. Даёт 8 жителей. Базовый доход — 9 золота за 9 секунд.",
   },
 };
 export const canReplaceWithRoad = (t: Tile) =>
@@ -174,12 +176,40 @@ export function productionTiles(s: State, center: Tile, building: Producer) {
   );
 }
 
+// The first farming level gives players time to sow their first fields.
+// Use whole food units, just like the amount visible in the resource bar.
+export function foodSupply(level: number, population: number, food: number) {
+  const normal = Math.max(1, Math.ceil(population / tuning.residentsPerFood));
+  const abundant = Math.ceil(normal * tuning.abundantRatio);
+  const stock = Math.floor(food);
+  let percent = 0;
+  if (level > UNLOCK.farm && stock < normal) {
+    percent = -Math.ceil((tuning.shortagePenalty * (normal - stock)) / normal);
+  } else if (level >= UNLOCK.farm && stock > normal) {
+    const extra = Math.min(abundant, stock) - normal;
+    percent = Math.floor((tuning.surplusBonus * extra) / (abundant - normal));
+  }
+  return { normal, abundant, stock, percent };
+}
+
+// Keep fractional wood: a 10% bonus on two logs must still be worth 0.2.
+export const adjustedRate = (base: number, percent: number) =>
+  (base * (100 + percent)) / 100;
+
+function suppliedIncome(base: Resources, percent: number): Resources {
+  return {
+    gold: adjustedRate(base.gold, percent),
+    wood: adjustedRate(base.wood, percent),
+    food: base.food,
+  };
+}
+
 // Each plot is worked just once even when several producers are in reach.
 export function stats(s: State) {
   const roads = network(s);
   const fields = new Set<Tile>();
   const timber = new Set<Tile>();
-  const income = { gold: 0, wood: tuning.baseWood, food: 0 };
+  const baseIncome = { gold: 0, wood: tuning.baseWood, food: 0 };
   let settlementGold = tuning.baseGold;
   let population = tuning.population;
   let villages = 0,
@@ -189,7 +219,7 @@ export function stats(s: State) {
   for (const t of s.tiles) {
     if (!t.revealed) continue;
     if (t.terrain === "forest" && !t.building) forests++;
-    if (t.planted) income.gold++;
+    if (t.planted) baseIncome.gold++;
     if (!t.building || !isConnected(s, t, roads)) continue;
     switch (t.building) {
       case "village": {
@@ -204,10 +234,10 @@ export function stats(s: State) {
       }
       case "house":
         population += 8;
-        income.gold += 9;
+        baseIncome.gold += 9;
         break;
       case "mine":
-        income.gold += MINE_INCOME;
+        baseIncome.gold += MINE_INCOME;
         break;
       case "lumber":
       case "farm": {
@@ -218,13 +248,16 @@ export function stats(s: State) {
       }
     }
   }
-  income.gold += Math.round(
+  baseIncome.gold += Math.round(
     settlementGold * (1 + 0.03 * s.improvements.ledger),
   );
-  income.food = fields.size;
-  income.wood += timber.size * tuning.woodPerForest;
+  baseIncome.food = fields.size;
+  baseIncome.wood += timber.size * tuning.woodPerForest;
+  const supply = foodSupply(s.level, population, s.resources.food);
   return {
-    income,
+    baseIncome,
+    income: suppliedIncome(baseIncome, supply.percent),
+    supply,
     population,
     villages,
     villages4,
@@ -257,7 +290,10 @@ export function productionPreview(
     fresh,
     connected,
     food: (b === "farm" ? fresh.length : 0) - (info.fields.has(t) ? 1 : 0),
-    wood: b === "lumber" ? fresh.length * tuning.woodPerForest : 0,
+    wood:
+      b === "lumber"
+        ? adjustedRate(fresh.length * tuning.woodPerForest, info.supply.percent)
+        : 0,
   };
 }
 
@@ -271,30 +307,37 @@ export function advance(s: State, seconds: number, offline = false): Resources {
   const ticks = Math.floor(elapsed / (1000 * TICK_SECONDS));
   s[clock] = elapsed % (1000 * TICK_SECONDS);
   if (!ticks) return gained;
-  const { income } = stats(s);
+  const { baseIncome, population } = stats(s);
   const factor = offline ? OFFLINE_FACTOR : 1;
-  for (const r of RESOURCE_KEYS) {
-    const before = s.resources[r];
-    const rate = income[r] * factor;
-    if (r === "food") {
-      // Apply spoilage to existing stock before each harvest, including when catching up.
-      let amount = before;
-      for (let i = 0; i < ticks; i++) {
-        const next = Math.min(
-          capacity(s, r),
-          amount - Math.floor(amount * FOOD_DECAY) + rate,
-        );
-        if (next === amount) break;
-        amount = next;
-      }
-      s.resources.food = amount;
-    } else {
-      s.resources[r] = Math.min(capacity(s, r), before + ticks * rate);
+  // Use the stock shown at the start of each cycle. Spoilage and harvest
+  // change the next payment, including during offline catch-up. Only scan
+  // the map once and batch the rest when the granary reaches equilibrium.
+  const before = { ...s.resources };
+  for (let i = 0; i < ticks; i++) {
+    const stock = s.resources.food;
+    const { percent } = foodSupply(s.level, population, stock);
+    const income = suppliedIncome(baseIncome, percent);
+    const next = Math.min(
+      capacity(s, "food"),
+      roundStock(stock - Math.floor(stock * FOOD_DECAY) + income.food * factor),
+    );
+    const count = next === stock ? ticks - i : 1;
+    for (const r of ["gold", "wood"] as const) {
+      s.resources[r] = Math.min(
+        capacity(s, r),
+        roundStock(s.resources[r] + income[r] * factor * count),
+      );
     }
-    gained[r] = s.resources[r] - before;
+    s.resources.food = next;
+    if (next === stock) break;
   }
+  for (const r of RESOURCE_KEYS)
+    gained[r] = roundStock(s.resources[r] - before[r]);
   return gained;
 }
+
+// Whole percentage points × 10% offline income needs three decimal places.
+const roundStock = (n: number) => Math.round(n * 1000) / 1000;
 
 export const strength = (s: State) => s.level + s.improvements.strength;
 export const revealCost = (s: State, t: Tile) =>
@@ -329,7 +372,10 @@ export function reveal(s: State, t: Tile): string | null {
   return null;
 }
 
-export const tapGold = (s: State) => tuning.tapGold + 5 * s.improvements.purse;
+export const tapGold = (s: State, level = s.level) =>
+  tuning.tapGold +
+  (level - 1) * tuning.tapGoldPerLevel +
+  5 * s.improvements.purse;
 export const villageNeed = (s: State, t: Tile) =>
   Math.max(
     1,
@@ -379,6 +425,50 @@ export function buyImprovement(s: State, id: Improvement): string | null {
   if (error) return error;
   s.resources.gold -= IMPROVEMENTS[id].price;
   s.improvements[id]++;
+  return null;
+}
+
+export function canClear(t: Tile) {
+  return (
+    t.revealed &&
+    !t.building &&
+    (t.terrain === "forest" || t.terrain === "hill" || t.terrain === "vein")
+  );
+}
+
+// Inspecting a proposed change must not mutate the map or buy an improvement.
+export function clearancePlan(s: State, t: Tile) {
+  if (!canClear(t) || getTile(s, t.x, t.y) !== t) return;
+  const hire = t.terrain !== "forest" && !s.improvements.earthworks;
+  const info = stats(s);
+  const becomesField = area(s, t, FARM_RADIUS).some(
+    (n) => n.building === "farm" && isConnected(s, n, info.roads),
+  );
+  return {
+    price: hire ? IMPROVEMENTS.earthworks.price : 0,
+    clay: t.terrain === "hill" ? CLAY_PER_HILL : 0,
+    income: {
+      gold: t.planted ? adjustedRate(-1, info.supply.percent) : 0,
+      wood: info.timber.has(t)
+        ? adjustedRate(-tuning.woodPerForest, info.supply.percent)
+        : 0,
+      food: becomesField ? 1 : 0,
+    },
+  };
+}
+
+export function clearTerrain(s: State, t: Tile, hire = false): string | null {
+  const plan = clearancePlan(s, t);
+  if (!plan)
+    return "Можно расчистить только открытый лес или камни без построек.";
+  if (plan.price) {
+    if (!hire) return "Для камней нужны землекопы.";
+    const error = buyImprovement(s, "earthworks");
+    if (error) return error;
+  }
+  t.terrain = "grass";
+  delete t.planted;
+  s.clay += plan.clay;
   return null;
 }
 

@@ -1,0 +1,174 @@
+import { describe, expect, it } from "vitest";
+import {
+  advance,
+  build,
+  capacity,
+  clearancePlan,
+  clearTerrain,
+  foodSupply,
+  getTile,
+  newGame,
+  productionPreview,
+  stats,
+  strength,
+  tapGold,
+  tapSettlement,
+  upgrade,
+  TICK_SECONDS,
+  OFFLINE_CAP,
+} from "../src/game.ts";
+import { demoFor } from "../src/demo.ts";
+import { parseSave, serialize, restore } from "../src/save.ts";
+
+function valley() {
+  const s = demoFor("food")!.state;
+  s.lastSaved = 1000;
+  return s;
+}
+
+describe("food reserves and the nine-second payment", () => {
+  it("uses the connected population, with a grace level to establish farming", () => {
+    expect(foodSupply(5, 165, 150)).toMatchObject({
+      normal: 83,
+      abundant: 125,
+      percent: 0,
+    });
+    expect(foodSupply(6, 165, 0).percent).toBe(0);
+    expect(foodSupply(6, 165, 125).percent).toBe(10);
+    expect(foodSupply(7, 165, 0).percent).toBe(-30);
+    expect(foodSupply(7, 165, 82.99).percent).toBe(-1);
+    expect(foodSupply(7, 165, 83).percent).toBe(0);
+    expect(foodSupply(7, 165, 124).percent).toBe(9);
+    expect(foodSupply(7, 165, 125).percent).toBe(10);
+    const s = valley();
+    expect(stats(s)).toMatchObject({
+      population: 208,
+      supply: { normal: 104, abundant: 156, stock: 52, percent: -15 },
+    });
+    delete getTile(s, 8, 0)!.building;
+    expect(stats(s)).toMatchObject({
+      population: 173,
+      supply: { normal: 87, abundant: 131, percent: -13 },
+    });
+  });
+  it("scales progressively without jumps at either cap, including for large kingdoms", () => {
+    for (const residents of [25, 60, 165, 208, 1775, 9600]) {
+      const { normal, abundant } = foodSupply(8, residents, 0);
+      const curve = Array.from(
+        { length: abundant + 3 },
+        (_, n) => foodSupply(8, residents, n).percent,
+      );
+      expect(curve[0]).toBe(-30);
+      expect(curve[normal]).toBe(0);
+      expect(curve[abundant - 1]).toBeLessThan(10);
+      expect(curve[abundant]).toBe(10);
+      expect(curve.at(-1)).toBe(10);
+      expect(curve.every((n, i) => i === 0 || n >= curve[i - 1])).toBe(true);
+    }
+  });
+  it.each([
+    [0, -30, 583.8, 9.8],
+    [52, -15, 708.9, 11.9],
+    [104, 0, 834, 14],
+    [130, 5, 875.7, 14.7],
+    [156, 10, 917.4, 15.4],
+    [1000, 10, 917.4, 15.4],
+  ])(
+    "pays the displayed rates with %i food and preserves the harvest, taps and villagers",
+    (food, percent, gold, wood) => {
+      const s = valley();
+      s.resources.food = food;
+      const before = stats(s);
+      expect(before.supply.percent).toBe(percent);
+      expect(before.baseIncome).toEqual({ gold: 834, wood: 14, food: 7 });
+      expect(before.income).toEqual({ gold, wood, food: 7 });
+      expect(advance(s, 9)).toEqual({
+        gold,
+        wood,
+        food: 7 - Math.floor(food * 0.05),
+      });
+      expect(stats(s).population).toBe(208);
+      expect(strength(s)).toBe(9);
+      expect(tapGold(s)).toBe(65);
+      const start = s.resources.gold;
+      expect(tapSettlement(s, getTile(s, 0, 0)!)).toBeNull();
+      expect(s.resources.gold - start).toBe(65);
+    },
+  );
+  it("uses the new stock from the very next cycle and lets a depleted valley recover", () => {
+    const s = valley();
+    s.resources.food = 0;
+    expect(advance(s, 8.999)).toEqual({ gold: 0, wood: 0, food: 0 });
+    expect(advance(s, 0.001)).toEqual({ gold: 583.8, wood: 9.8, food: 7 });
+    expect(stats(s).supply.percent).toBe(-28);
+    expect(advance(s, 9).gold).toBe(600.48);
+    advance(s, 3600);
+    expect(s.resources.food).toBe(140);
+    expect(stats(s).supply.percent).toBe(6);
+    expect(stats(s).population).toBe(208);
+    expect(parseSave(serialize(s))).toEqual(s);
+  });
+  it.each([false, true])(
+    "recalculates the reserve for each cycle when catching up (offline = %s)",
+    (offline) => {
+      const a = valley();
+      a.resources.food = offline ? 200 : 0;
+      const b = parseSave(serialize(a))!;
+      const before = { ...a.resources };
+      const gained = advance(a, OFFLINE_CAP, offline);
+      for (let i = 0; i < OFFLINE_CAP / TICK_SECONDS; i++)
+        advance(b, TICK_SECONDS, offline);
+      expect(a.resources).toEqual(b.resources);
+      expect(gained.gold).toBeCloseTo(a.resources.gold - before.gold, 6);
+      expect(gained.wood).toBeCloseTo(a.resources.wood - before.wood, 6);
+      expect(gained.food).toBeCloseTo(a.resources.food - before.food, 6);
+      if (offline) {
+        const loaded = restore(
+          serialize({ ...a, resources: before }),
+          1000 + 86400 * 1000,
+        );
+        expect(loaded.offline).toEqual(gained);
+        expect(loaded.state.resources).toEqual(a.resources);
+        expect(loaded.state.resources.food).toBeLessThan(25);
+      }
+    },
+  );
+  it("accumulates small fractional rewards and respects storage limits", () => {
+    const s = newGame();
+    s.level = 7;
+    s.resources.food = 25;
+    expect(stats(s).income.wood).toBe(2.2);
+    expect(advance(s, 45).wood).toBe(11);
+    s.resources.wood = capacity(s, "wood") - 0.2;
+    expect(advance(s, 9).wood).toBe(0.2);
+    expect(s.resources.wood).toBe(capacity(s, "wood"));
+  });
+  it("makes clearance and mill previews match actual production with a deficit", () => {
+    const s = valley();
+    const plot = getTile(s, -2, -4)!;
+    const plan = clearancePlan(s, plot)!;
+    expect(plan.income).toEqual({ food: 0, wood: -1.7, gold: -0.85 });
+    const old = stats(s);
+    expect(clearTerrain(s, plot)).toBeNull();
+    expect(stats(s).income.gold - old.income.gold).toBeCloseTo(-0.85);
+    expect(stats(s).income.wood - old.income.wood).toBeCloseTo(-1.7);
+    const mill = getTile(s, -3, -4)!;
+    delete mill.building;
+    const base = stats(s).income.wood;
+    const p = productionPreview(s, mill, "lumber");
+    expect(p.wood).toBe(8.5);
+    expect(build(s, mill, "lumber")).toBeNull();
+    expect(stats(s).income.wood - base).toBeCloseTo(p.wood);
+  });
+  it("recalculates immediately after the final upgrade spends the reserve", () => {
+    const s = valley();
+    s.level = 8;
+    s.settlementTaps = 300;
+    s.resources = { gold: 35000, wood: 50, food: 250 };
+    expect(stats(s).supply.percent).toBe(10);
+    expect(upgrade(s)).toBeNull();
+    expect(s.resources.food).toBe(0);
+    expect(stats(s).supply.percent).toBe(-30);
+    expect(advance(s, 9).food).toBe(7);
+  });
+});
