@@ -4,6 +4,11 @@ import {
   type Improvement,
   advance,
   BUILDINGS,
+  BANNERS,
+  SPECIALTIES,
+  isWorkshop,
+  isDecoration,
+  isLandmark,
   capacity,
   canReveal,
   distance,
@@ -16,6 +21,13 @@ import {
   LEVEL_NAMES,
   MAP_SIZE,
   newGame,
+  seedValley,
+  stats,
+  applyTownLots,
+  expandSettlements,
+  townCentre,
+  townCells,
+  townLots,
   OFFLINE_CAP,
   OLD_RADIUS,
   RESOURCE_KEYS,
@@ -23,6 +35,8 @@ import {
   TICK_SECONDS,
   tileIndex,
 } from "./game.ts";
+
+import { EXPEDITION_LEVEL, runExpedition } from "./expedition.ts";
 
 // The storage key is stable so existing browsers pick up the migration automatically.
 export const SAVE_KEY = "quiet-valley.v1";
@@ -35,6 +49,7 @@ export function serialize(s: State) {
   return JSON.stringify({
     ...s,
     mapSize: MAP_SIZE,
+    towns: townLots(s),
     tiles: s.tiles.filter((t) => t.revealed || t.work),
   });
 }
@@ -46,6 +61,41 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
   )
     return false;
   if (original.revealed && !t.revealed) return false;
+  if (t.partOf !== original.partOf) return false;
+  if (
+    t.partOf !== undefined &&
+    (t.rank !== undefined || t.taps !== undefined || t.work !== undefined)
+  )
+    return false;
+  if (
+    t.street !== undefined &&
+    (t.street !== true || t.building !== "manor" || t.partOf === undefined)
+  )
+    return false;
+  if (
+    (original.building || isLandmark(t) || isDecoration(t)) &&
+    t.terrain !== "grass"
+  )
+    return false;
+  if (
+    t.specialty !== undefined &&
+    (typeof t.specialty !== "string" ||
+      !Object.hasOwn(SPECIALTIES, t.specialty) ||
+      t.partOf !== undefined ||
+      t.building !== "village" ||
+      (t.rank ?? 1) < 2)
+  )
+    return false;
+  if (
+    t.ruined !== undefined &&
+    (t.ruined !== true || !isLandmark(t) || !t.revealed)
+  )
+    return false;
+  if (
+    t.tier !== undefined &&
+    (!integer(t.tier, 2, 3) || !isWorkshop(t) || !t.revealed)
+  )
+    return false;
   if (
     t.building !== undefined &&
     (typeof t.building !== "string" ||
@@ -130,8 +180,32 @@ export function parseSave(raw: string): State | null {
     )
       return null;
 
-    const s = newGame(data.lastSaved);
+    const s = seedValley(data.lastSaved);
+    if (data.towns !== undefined && (!sparse || !applyTownLots(s, data.towns)))
+      return null;
     s.level = data.level;
+    if (data.banner !== undefined) {
+      if (
+        typeof data.banner !== "string" ||
+        !Object.hasOwn(BANNERS, data.banner)
+      )
+        return null;
+      s.banner = data.banner;
+    }
+    if (data.bellsMuted !== undefined) {
+      if (data.bellsMuted !== true) return null;
+      s.bellsMuted = true;
+    }
+    if (data.expedition !== undefined) {
+      const { budget, target } = data.expedition;
+      if (
+        s.level < EXPEDITION_LEVEL ||
+        !integer(budget, 1, Number.MAX_SAFE_INTEGER) ||
+        (target !== undefined && !integer(target, 0, s.tiles.length - 1))
+      )
+        return null;
+      s.expedition = target === undefined ? { budget } : { budget, target };
+    }
     for (const r of RESOURCE_KEYS) {
       const n = data.resources?.[r];
       if (!Number.isFinite(n) || n < 0 || n > capacity(s, r)) return null;
@@ -187,6 +261,12 @@ export function parseSave(raw: string): State | null {
     }
     if (!seen.has(tileIndex(0, 0))) return null;
     for (const t of s.tiles) {
+      if (
+        t.partOf !== undefined &&
+        (t.revealed !== townCentre(s, t).revealed ||
+          (t.revealed && !seen.has(tileIndex(t.x, t.y))))
+      )
+        return null;
       if (!t.bridgeAxis) continue;
       for (const d of [-1, 1]) {
         const n = getTile(
@@ -199,7 +279,9 @@ export function parseSave(raw: string): State | null {
     }
     if (
       s.tiles.some(
-        (t) => (t.work && !canReveal(s, t)) || (t.rank ?? 1) > s.level,
+        (t) =>
+          (t.work && !townCells(s, t).some((n) => canReveal(s, n))) ||
+          (t.rank ?? 1) > s.level,
       )
     )
       return null;
@@ -208,6 +290,10 @@ export function parseSave(raw: string): State | null {
     if (legacy && s.level > 1) {
       getTile(s, 0, 0)!.taps = FIRST_TASK_TAPS;
       s.settlementTaps = FIRST_TASK_TAPS;
+    }
+    if (data.towns === undefined) {
+      const { fields, timber } = stats(s);
+      expandSettlements(s, new Set([...fields, ...timber]));
     }
     return s;
   } catch {
@@ -222,6 +308,8 @@ export function restore(raw: string | null, now = Date.now()) {
     ? Math.min(OFFLINE_CAP, Math.max(0, (now - state.lastSaved) / 1000))
     : 0;
   const offline = advance(state, seconds, true);
+  // Pay for work after the idle income, without backdating newly connected towns.
+  const survey = runExpedition(state, seconds);
   state.lastSaved = now;
-  return { state, offline, seconds, invalid: !!raw && !saved };
+  return { state, offline, seconds, survey, invalid: !!raw && !saved };
 }

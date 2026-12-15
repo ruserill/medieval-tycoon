@@ -7,7 +7,7 @@ import {
   clearancePlan,
   canClear,
   getTile,
-  newGame,
+  seedValley,
   stats,
   tapSettlement,
   tapGold,
@@ -18,7 +18,9 @@ import { parseSave, serialize } from "../src/save.ts";
 import { buildRoad } from "../src/roads.ts";
 
 function fixture() {
-  const s = newGame(0);
+  // Geometry fixture for compact legacy settlements. Expanded layouts are
+  // covered separately by towns.test.ts and the full campaign route.
+  const s = seedValley(0);
   s.level = 9;
   s.resources.food = 13;
   const tile = (x: number, y: number) => getTile(s, x, y)!;

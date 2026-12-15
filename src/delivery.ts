@@ -12,6 +12,8 @@ import {
   tileIndex,
 } from "./game.ts";
 
+import { bridgeLevel } from "./traffic.ts";
+
 export interface Delivery {
   path: Tile[];
   cargo: Resource;
@@ -133,9 +135,11 @@ export function deliveryAt(trip: Delivery, ms: number) {
   return {
     x: a.x + dx * t,
     y: a.y + dy * t,
-    deck:
-      (a.building === "bridge" ? 1 - t : 0) + (b.building === "bridge" ? t : 0),
-    alpha: Math.min(1, Math.max(0, (doorway - 0.08) / 0.24)),
+    deck: bridgeLevel(a, b, t),
+    alpha:
+      a.building === "manor" && b.building === "manor"
+        ? 0
+        : Math.min(1, Math.max(0, (doorway - 0.08) / 0.24)),
     loaded: !returning,
     flip: horizontal < 0,
     view,

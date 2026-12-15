@@ -4,7 +4,13 @@ import { TEST_BALANCE, SCOUT_RADIUS, RUIN_RADIUS } from "./balance.ts";
 export type Resource = "gold" | "wood" | "food";
 export type Resources = Record<Resource, number>;
 export type Terrain = "grass" | "forest" | "water" | "hill" | "vein";
+export const LANDMARKS = ["chapel", "orchard", "windmill"] as const;
+export type Landmark = (typeof LANDMARKS)[number];
+export const DECORATIONS = ["well", "garden", "lantern"] as const;
+export type Decoration = (typeof DECORATIONS)[number];
 export type Building =
+  | Landmark
+  | Decoration
   | "manor"
   | "village"
   | "road"
@@ -15,8 +21,17 @@ export type Building =
   | "tower"
   | "mine";
 export type Buildable =
-  | Exclude<Building, "manor" | "village" | "bridge">
+  | Exclude<Building, "manor" | "village" | "bridge" | Landmark>
   | "forest";
+export const BANNERS = {
+  amber: ["Золотой", "#f2ac33"],
+  azure: ["Лазурный", "#368dba"],
+  berry: ["Вишнёвый", "#b33950"],
+  fern: ["Папоротник", "#33865f"],
+} as const;
+export type Banner = keyof typeof BANNERS;
+export type Specialty = "food" | "wood" | "gold";
+
 export interface Tile {
   x: number;
   y: number;
@@ -24,11 +39,19 @@ export interface Tile {
   revealed: boolean;
   building?: Building;
   bridgeAxis?: "x" | "y";
+  // A 2×2 settlement has one historic centre with the rank and progress.
+  // Its three other cells store the tile index of that centre.
+  partOf?: number;
+  // A pre-existing road absorbed by the manor remains a farm entrance.
+  street?: true;
   work?: number;
   planted?: boolean;
   // Only an explicit choice to leave an otherwise farmable plot empty.
   fallow?: true;
   rank?: number;
+  specialty?: Specialty;
+  ruined?: true;
+  tier?: number;
   // Saved as "taps" for compatibility. Villages store development points,
   // while the manor tracks actual taps for the introductory quest.
   taps?: number;
@@ -42,6 +65,9 @@ export interface State {
   tiles: Tile[];
   explored: number;
   settlementTaps: number;
+  banner: Banner;
+  expedition?: { budget: number; target?: number };
+  bellsMuted?: true;
   improvements: Record<Improvement, number>;
   tickMs: number;
   idleMs: number;
@@ -71,13 +97,74 @@ export const canReveal = (s: State, t: Tile) =>
   !t.revealed &&
   directions.some(([dx, dy]) => getTile(s, t.x + dx, t.y + dy)?.revealed);
 
-function terrainAt(x: number, y: number): Terrain {
+export type Region = "valley" | "pines" | "highlands";
+export const REGIONS = {
+  valley: {
+    name: "Тихая долина",
+    hint: "У реки встречаются плодородные пойменные луга.",
+  },
+  pines: {
+    name: "Сосновый бор",
+    hint: "На северо-западе больше лесов. Ищите место под лесопилку.",
+  },
+  highlands: {
+    name: "Нагорье",
+    hint: "На востоке больше холмов и золотых жил.",
+  },
+} as const;
+export function regionAt({ x, y }: Pick<Tile, "x" | "y">): Region {
+  if (x >= 10 + Math.round(1.7 * Math.sin(y / 3)) || (y > 12 && x > 0))
+    return "highlands";
+  if (
+    x <= -6 + Math.round(1.6 * Math.sin(y / 4)) ||
+    y <= -7 + Math.round(1.3 * Math.sin(x / 4))
+  )
+    return "pines";
+  return "valley";
+}
+function nearWater(x: number, y: number) {
   const bank = 5 + Math.round(2 * Math.sin(y / 4));
-  const river =
-    Math.abs(y) <= OLD_RADIUS
-      ? x === 5 || (x === 4 && y <= -3) || (x === 6 && y >= 3)
-      : (x === bank || x === bank + 1) && Math.abs(y) % 12 !== 8;
-  if (river) return "water";
+  return Math.abs(y) <= OLD_RADIUS
+    ? x === 5 || (x === 4 && y <= -3) || (x === 6 && y >= 3)
+    : (x === bank || x === bank + 1) && Math.abs(y) % 12 !== 8;
+}
+export function fertile(s: State, t: Tile) {
+  return (
+    t.terrain === "grass" &&
+    directions.some(
+      ([dx, dy]) => getTile(s, t.x + dx, t.y + dy)?.terrain === "water",
+    )
+  );
+}
+export function isDecoration(t: Tile): t is Tile & { building: Decoration } {
+  return DECORATIONS.some((k) => k === t.building);
+}
+export function isLandmark(t: Tile): t is Tile & { building: Landmark } {
+  return LANDMARKS.some((k) => k === t.building);
+}
+
+// Discoveries are attached only on restoration of previously hidden land.
+// Player-built plots on old maps stay untouched, even at landmark coordinates.
+export function lostSite(t: Tile): Landmark | undefined {
+  if (t.ruined && isLandmark(t)) return t.building;
+  if (t.revealed || t.terrain !== "grass" || t.building) return;
+  const { x, y } = t;
+  if (x === -4 && y === -2) return "chapel";
+  if (x === 3 && y === 2) return "orchard";
+  if (x === 2 && y === -4) return "windmill";
+  const seed = Math.abs(137 * x + 73 * y + x * y * 17);
+  if (distance(t) > 8 && seed % 31 === 0) return LANDMARKS[(seed / 31) % 3];
+}
+export function discoverSite(t: Tile) {
+  const site = lostSite(t);
+  if (site) {
+    t.building = site;
+    t.ruined = true;
+  }
+}
+
+function terrainAt(x: number, y: number): Terrain {
+  if (nearWater(x, y)) return "water";
   if (x === 0 && Math.abs(y) <= 4) return "grass";
   if (x === 1 && y === 1) return "grass";
   if (x === -1 && y === 1) return "forest";
@@ -86,12 +173,15 @@ function terrainAt(x: number, y: number): Terrain {
   const n = Math.abs((x * 73 + y * 137 + x * y * 31 + 401) % 17);
   if (Math.abs(x) + Math.abs(y) > 4) {
     const stone = Math.abs((x * 337 + y * 43 + x * y * 13 + 19) % 89);
-    if (stone < 3) return "vein";
-    if (stone < 11) return "hill";
+    const region = regionAt({ x, y });
+    if (stone < (region === "highlands" ? 7 : 3)) return "vein";
+    if (stone < (region === "highlands" ? 24 : 11)) return "hill";
+    if (region === "pines" && n < 10) return "forest";
   }
   return n < 6 ? "forest" : "grass";
 }
-export function newGame(now = Date.now()): State {
+// The original one-cell layout is also the starting point for reading old maps.
+export function seedValley(now = Date.now()): State {
   const tiles: Tile[] = [];
   for (let y = MAP_MIN; y <= MAP_MAX; y++) {
     for (let x = MAP_MIN; x <= MAP_MAX; x++) {
@@ -111,6 +201,7 @@ export function newGame(now = Date.now()): State {
     tiles,
     explored: 1,
     settlementTaps: 0,
+    banner: "amber",
     improvements: {
       purse: 0,
       guild: 0,
@@ -148,6 +239,161 @@ export const isRoute = (t: Tile) =>
   t.building === "road" || t.building === "bridge";
 export const isSettlement = (t: Tile) =>
   t.building === "manor" || t.building === "village";
+export const isTownCentre = (t: Tile) =>
+  isSettlement(t) && t.partOf === undefined;
+export const townCentre = (s: State, t: Tile) =>
+  t.partOf === undefined ? t : s.tiles[t.partOf];
+
+export function townCells(s: State, t: Tile) {
+  const centre = townCentre(s, t);
+  if (!isSettlement(centre)) return [t];
+  const index = tileIndex(centre.x, centre.y);
+  return [centre, ...area(s, centre, 1).filter((n) => n.partOf === index)];
+}
+
+export function townMidpoint(s: State, t: Tile) {
+  if (!isSettlement(t)) return t;
+  const cells = townCells(s, t);
+  return {
+    x: cells.reduce((sum, n) => sum + n.x, 0) / cells.length,
+    y: cells.reduce((sum, n) => sum + n.y, 0) / cells.length,
+  };
+}
+
+// A footprint is recorded by the centre index and the opposite corner.
+// Keep this independent of map order and future terrain generator changes.
+export type TownLot = [number, number, number];
+export function townLots(s: State): TownLot[] {
+  const lots: TownLot[] = [];
+  for (const n of s.tiles) {
+    if (n.partOf === undefined) continue;
+    const c = townCentre(s, n);
+    if (c.x !== n.x && c.y !== n.y) lots.push([n.partOf, n.x - c.x, n.y - c.y]);
+  }
+  return lots;
+}
+
+function wing(s: State, c: Tile, dx: number, dy: number) {
+  const a = getTile(s, c.x + dx, c.y),
+    b = getTile(s, c.x, c.y + dy),
+    d = getTile(s, c.x + dx, c.y + dy);
+  return a && b && d ? [a, b, d] : [];
+}
+
+function occupy(c: Tile, others: Tile[]) {
+  const partOf = tileIndex(c.x, c.y);
+  for (const n of others) {
+    if (n.building === "road" && c.building === "manor") n.street = true;
+    n.partOf = partOf;
+    n.terrain = "grass";
+    n.building = c.building;
+    n.revealed = c.revealed;
+  }
+}
+
+// Recreate the saved geometry first, then validate each restored cell against it.
+export function applyTownLots(s: State, lots: unknown) {
+  if (!Array.isArray(lots) || lots.length > s.tiles.length / 4) return false;
+  const seen = new Set<number>();
+  for (const lot of lots) {
+    if (!Array.isArray(lot) || lot.length !== 3) return false;
+    const [index, dx, dy] = lot;
+    if (
+      !Number.isInteger(index) ||
+      seen.has(index) ||
+      ![1, -1].includes(dx) ||
+      ![1, -1].includes(dy)
+    )
+      return false;
+    const c = s.tiles[index];
+    if (!c || !isTownCentre(c)) return false;
+    const others = wing(s, c, dx, dy);
+    if (!others.length || others.some((t) => t.building || !townLand(t)))
+      return false;
+    seen.add(index);
+    occupy(c, others);
+  }
+  return true;
+}
+
+// The original map has one village on the one-cell ford at (7,8).
+// Extend the bank over untouched water here, leaving the other channel intact.
+function townLand(t: Tile) {
+  return t.terrain !== "water" || (t.x === 7 && t.y === 7 && !t.revealed);
+}
+
+export function availableLot(
+  s: State,
+  centre: Tile,
+  protectedTiles: ReadonlySet<Tile> = new Set(),
+) {
+  if (!isTownCentre(centre) || townCells(s, centre).length > 1) return;
+  const x = centre.x < 0 || centre.building === "manor" ? -1 : 1;
+  const y = centre.y > 0 ? 1 : -1;
+  // Grow away from the original approach first. On an old map, try all
+  // orientations before falling back to a compact, fully functional town.
+  const choices = [
+    [x, y],
+    [-x, y],
+    [x, -y],
+    [-x, -y],
+  ];
+  let best: Tile[] | undefined;
+  let score = Infinity;
+  for (const [dx, dy] of choices) {
+    const sites = wing(s, centre, dx, dy);
+    if (
+      !sites.length ||
+      sites.some(
+        (n) =>
+          !townLand(n) ||
+          protectedTiles.has(n) ||
+          n.planted ||
+          n.fallow ||
+          n.work ||
+          (n.building && n.building !== "road") ||
+          (n.revealed && (!centre.revealed || n.terrain !== "grass")),
+      )
+    )
+      continue;
+    const weight = sites.reduce(
+      (sum, n) => sum + (n.building === "road" ? 10 : n.revealed ? 1 : 0),
+      0,
+    );
+    if (weight < score) {
+      score = weight;
+      best = sites;
+    }
+  }
+  return best;
+}
+
+export function expandTown(
+  s: State,
+  centre: Tile,
+  protectedTiles?: ReadonlySet<Tile>,
+) {
+  const sites = availableLot(s, centre, protectedTiles);
+  if (!sites) return false;
+  s.explored += centre.revealed ? sites.filter((t) => !t.revealed).length : 0;
+  occupy(centre, sites);
+  return true;
+}
+
+export function expandSettlements(
+  s: State,
+  protectedTiles?: ReadonlySet<Tile>,
+) {
+  for (const t of s.tiles)
+    if (isTownCentre(t)) expandTown(s, t, protectedTiles);
+}
+
+export function newGame(now = Date.now()) {
+  const s = seedValley(now);
+  expandSettlements(s);
+  return s;
+}
+
 export const canDemolish = (t: Tile) =>
   t.revealed && !!t.building && !isSettlement(t);
 // The street through a settlement can join several roads at no extra cost.
@@ -187,7 +433,7 @@ export function network(s: State, previous?: Map<Tile, Tile>): Set<string> {
 export function roadAccess(t: Tile, n: Tile, roads: ReadonlySet<string>) {
   return (
     n.revealed &&
-    (n.building === "road" || n.building === "village") &&
+    (n.building === "road" || n.building === "village" || n.street === true) &&
     routeLink(t, n) &&
     roads.has(key(n.x, n.y))
   );
@@ -200,7 +446,8 @@ export function hasRoad(s: State, t: Tile, roads = network(s)) {
 }
 
 export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
-  if (!t.revealed) return false;
+  if (!t.revealed || t.ruined) return false;
+  if (isDecoration(t)) return true;
   if (t.building === "farm" || t.building === "lumber")
     return hasRoad(s, t, roads);
   if (carriesRoad(t)) return roads.has(key(t.x, t.y));
@@ -282,4 +529,27 @@ export function towerPreview(s: State, t: Tile, roads = network(s)) {
     active: Boolean(s.improvements.scouts) || isConnected(s, t, roads),
     extra,
   };
+}
+
+// Pick exactly one point within the tower's own survey. Once it is restored
+// the next candidate takes its place. A disconnected tower makes no claims.
+export function towerDiscovery(s: State, t: Tile, roads = network(s)) {
+  if (
+    t.building !== "tower" ||
+    !t.revealed ||
+    (!s.improvements.scouts && !isConnected(s, t, roads))
+  )
+    return;
+  const category = (n: Tile) =>
+    lostSite(n) ? 0 : n.building === "village" ? 1 : 2;
+  const steps = (n: Tile) => Math.abs(n.x - t.x) + Math.abs(n.y - t.y);
+  return area(s, t, towerRadius(s))
+    .filter(
+      (n) =>
+        !n.revealed &&
+        (lostSite(n) || n.building === "village" || n.terrain === "vein"),
+    )
+    .sort((a, b) => category(a) - category(b) || steps(a) - steps(b))[0] as
+    | Tile
+    | undefined;
 }

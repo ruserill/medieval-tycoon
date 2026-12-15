@@ -12,6 +12,7 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
+    "fflate": "0.8.2",
     "phaser": "3.90.0"
   },
   "devDependencies": {

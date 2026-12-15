@@ -27,13 +27,13 @@ import { ruinTexture } from "../src/ruins.ts";
 
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("ruins between restored land and deep fog", () => {
-  it("starts with only the four directly researchable neighbours", () => {
+  it("starts with only the eight directly researchable neighbours", () => {
     const s = newGame(0);
     const before = serialize(s);
     const ruins = visibleRuins(s);
     expect(RUIN_RADIUS).toBe(1);
     expect(ruinRadius(s)).toBe(1);
-    expect(ruins.size).toBe(4);
+    expect(ruins.size).toBe(8);
     expect(ruins.has(at(s, 1, 1))).toBe(false);
     expect(ruins.has(at(s, -3, 0))).toBe(false);
     for (const t of s.tiles) {
@@ -51,7 +51,7 @@ describe("ruins between restored land and deep fog", () => {
     expect(buyImprovement(s, "cartography")).toBeNull();
     expect(s.resources.gold).toBe(12000);
     expect(ruinRadius(s)).toBe(2);
-    expect(visibleRuins(s).size).toBe(12);
+    expect(visibleRuins(s).size).toBe(20);
     expect(visibleRuins(s).get(at(s, 1, 1))).toBe(2);
     expect(canReveal(s, at(s, 1, 1))).toBe(false);
     expect(buyImprovement(s, "cartography")).toBe("С уровня 5");
@@ -68,12 +68,15 @@ describe("ruins between restored land and deep fog", () => {
     const loaded = parseSave(serialize(s))!;
     expect(ruinRadius(loaded)).toBe(3);
     const ruins = visibleRuins(loaded);
-    expect(ruins.size).toBe(24);
-    expect(ruins.get(at(loaded, -3, 0))).toBe(3);
+    expect(ruins.size).toBe(36);
+    expect(ruins.get(at(loaded, -3, 0))).toBe(2);
     expect(ruins.has(at(loaded, 0, 4))).toBe(false);
-    expect(loaded.explored).toBe(1);
+    expect(loaded.explored).toBe(4);
     for (const [t, depth] of ruins) {
-      expect(depth).toBe(Math.abs(t.x) + Math.abs(t.y));
+      expect(depth).toBe(
+        Math.min(Math.abs(t.x), Math.abs(t.x + 1)) +
+          Math.min(Math.abs(t.y), Math.abs(t.y + 1)),
+      );
       expect(canReveal(loaded, t)).toBe(depth === 1);
     }
   });
@@ -131,16 +134,16 @@ describe("ruins between restored land and deep fog", () => {
     const village = at(s, 0, 4);
     expect(ruinTexture(village)).toBe(texture);
     expect(village.work).toBe(1);
-    expect(s.explored).toBe(4);
+    expect(s.explored).toBe(7);
     expect(visibleRuins(s).get(at(s, 0, 4))).toBe(1);
     expect(visibleRuins(s).has(at(s, 0, 5))).toBe(false);
     expect(s.resources.gold).toBe(before - price);
     expect(reveal(s, village)).toBeNull();
     expect(village).toMatchObject({ revealed: true, building: "village" });
     expect(visibleRuins(s).has(village)).toBe(false);
-    expect(visibleRuins(s).get(at(s, 0, 5))).toBe(1);
-    expect(visibleRuins(s).has(at(s, 0, 6))).toBe(false);
-    expect(s.explored).toBe(5);
+    expect(visibleRuins(s).get(at(s, 0, 6))).toBe(1);
+    expect(visibleRuins(s).has(at(s, 0, 7))).toBe(false);
+    expect(s.explored).toBe(11);
     expect(s.resources.gold).toBe(before - 2 * price + DISCOVERY_GOLD);
   });
   it("uses the nearest restored plot even at the edges, with no wrapping or extra halos", () => {
@@ -148,6 +151,9 @@ describe("ruins between restored land and deep fog", () => {
     s.improvements.cartography = 2;
     const origins = [
       [0, 0],
+      [-1, -1],
+      [-1, 0],
+      [0, -1],
       [MAP_MIN, MAP_MAX],
       [MAP_MAX, MAP_MIN],
       [7, 2],
@@ -205,7 +211,6 @@ describe("ruins between restored land and deep fog", () => {
     const corner = at(s, -6, 6);
     expect(visibleRuins(s).has(corner)).toBe(false);
     for (const [x, y] of [
-      [-1, 0],
       [-2, 0],
       [-2, 1],
     ]) {

@@ -16,6 +16,10 @@ import {
   FARM_RADIUS,
   productionPreview,
   isSettlement,
+  townCentre,
+  townCells,
+  townMidpoint,
+  isTownCentre,
   isRoute,
   roadAccess,
   routeLink,
@@ -31,6 +35,10 @@ import {
   visibleRuins,
   ruinRadius,
   towerPreview,
+  towerDiscovery,
+  regionAt,
+  fertile,
+  lostSite,
   towerRadius,
   type RuinSight,
   exploration,
@@ -39,7 +47,9 @@ import {
   manorArt,
 } from "./game";
 
-import { roadChoices, type RoadPlan } from "./roads";
+import { celebrate } from "./festival";
+import { TOWN_WIDTH, TOWN_HEIGHT, TOWN_GROUND, townTexture } from "./town-art";
+import { roadChoices, repairPlan, type RoadPlan } from "./roads";
 import { journeys, travelAt, type Journey } from "./traffic";
 import { deliveries, deliveryAt, type Delivery } from "./delivery";
 import {
@@ -54,14 +64,20 @@ const position = (t: Pick<Tile, "x" | "y">) => ({
   x: (t.x - t.y) * W,
   y: (t.x + t.y) * H,
 });
-function diamond(t: Tile) {
+function diamond(t: Pick<Tile, "x" | "y">, scale = 1) {
   const { x, y } = position(t);
   return [
-    { x, y: y - H },
-    { x: x + W, y },
-    { x, y: y + H },
-    { x: x - W, y },
+    { x, y: y - H * scale },
+    { x: x + W * scale, y },
+    { x, y: y + H * scale },
+    { x: x - W * scale, y },
   ];
+}
+
+function footprint(s: State, t: Tile) {
+  return t.revealed && isSettlement(t) && townCells(s, t).length === 4
+    ? diamond(townMidpoint(s, t), 2)
+    : diamond(t);
 }
 
 export class ValleyScene extends Phaser.Scene {
@@ -82,6 +98,7 @@ export class ValleyScene extends Phaser.Scene {
   private carts: { sprite: Phaser.GameObjects.Image; trip: Delivery }[] = [];
   private objects?: Phaser.GameObjects.Container;
   private walkTime = 0;
+  private sails: Phaser.GameObjects.Image[] = [];
   private reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private selected?: Tile;
   private down?: { x: number; y: number; scrollX: number; scrollY: number };
@@ -194,7 +211,7 @@ export class ValleyScene extends Phaser.Scene {
             const p = position(tile);
             this.cameras.main.centerOn(p.x, p.y);
             this.select(tile);
-          } else if (tile) this.select(tile, true);
+          } else if (tile) this.select(tile, !objects[0]?.getData("discovery"));
           else this.gestureStarted?.();
         }
         this.down = undefined;
@@ -242,6 +259,21 @@ export class ValleyScene extends Phaser.Scene {
       | Tile
       | undefined;
     if (this.overview) return ground;
+    if (objects[0]?.getData("discovery") || objects[0]?.getData("price"))
+      return hit;
+    // Keep individual ground cells selectable, including every town entrance.
+    if (
+      ground &&
+      !objects[0]?.getData("endpoint") &&
+      (isSettlement(ground) || (hit && isSettlement(hit)))
+    ) {
+      const centre = position(ground);
+      if (
+        Math.abs(pos.x - centre.x) / W + Math.abs(pos.y - centre.y) / H <
+        0.76
+      )
+        return ground;
+    }
     // Trust the ground under a tree or a roof when laying out a route.
     if (this.tool === "road") {
       if (objects[0]?.getData("endpoint")) return hit;
@@ -292,9 +324,9 @@ export class ValleyScene extends Phaser.Scene {
     for (const t of plan.path)
       line.fillPoints(diamond(t), true).strokePoints(diamond(t), true);
     if (plan.path.length > 1) {
-      const a = position(plan.path[0]),
-        b = position(plan.path.at(-1)!);
-      line.lineStyle(5, color, 0.8).lineBetween(a.x, a.y, b.x, b.y);
+      line
+        .lineStyle(5, color, 0.8)
+        .strokePoints(plan.path.map(position), false);
     }
   }
 
@@ -359,7 +391,10 @@ export class ValleyScene extends Phaser.Scene {
     cam.centerOn((x - y) * W, (x + y) * H);
   }
   update(_time: number, delta: number) {
-    if (!this.reducedMotion.matches) this.walkTime += delta;
+    if (!this.reducedMotion.matches) {
+      this.walkTime += delta;
+      for (const wheel of this.sails) wheel.rotation = this.walkTime * 0.00045;
+    }
     const cam = this.cameras.main;
     if (
       !this.lastView ||
@@ -425,6 +460,7 @@ export class ValleyScene extends Phaser.Scene {
     this.meters.clear();
     this.people = [];
     this.carts = [];
+    this.sails = [];
     const s = this.state();
     const { roads, fields } = stats(s);
     const previous = this.ruins;
@@ -488,8 +524,19 @@ export class ValleyScene extends Phaser.Scene {
         .setDisplaySize(100, 58)
         .setOrigin(0.5, 26 / 58);
       this.world.add(img);
-      if (animate && t === restored) {
-        const old = this.drawRuin(t);
+      if (t.terrain !== "water") {
+        const region = regionAt(t);
+        const rich = fertile(s, t) && !t.building;
+        if (rich || region !== "valley")
+          this.world.add(
+            this.add
+              .image(p.x, p.y, rich ? "rich" : "region-" + region)
+              .setDisplaySize(100, 58)
+              .setOrigin(0.5, 26 / 58),
+          );
+      }
+      if (animate && townCentre(s, t) === townCentre(s, restored!)) {
+        const old = this.drawRuin(t, t.partOf !== undefined ? "-base" : "");
         this.tweens.add({
           targets: old,
           alpha: 0,
@@ -518,13 +565,21 @@ export class ValleyScene extends Phaser.Scene {
     }
     grid.lineStyle(1.5, 0x415c37, 0.85);
     for (const t of sorted) {
-      if (t.revealed) grid.strokePoints(diamond(t), true);
+      if (t.revealed && t.partOf === undefined)
+        grid.strokePoints(footprint(s, t), true);
     }
     const paths = this.add.graphics();
     this.world.add(paths);
     for (const t of sorted) {
       if (!t.revealed || !t.building) continue;
       const p = position(t);
+      if (t.building === "bridge") {
+        this.world.add(
+          this.add
+            .image(p.x, p.y, "bridge-" + t.bridgeAxis + "-deck")
+            .setDisplaySize(100, 80),
+        );
+      }
       if (t.building === "road" || isSettlement(t)) {
         paths.lineStyle(15, 0xd8c79c, 1);
         paths.fillStyle(0xd8c79c);
@@ -543,8 +598,19 @@ export class ValleyScene extends Phaser.Scene {
         }
         paths.fillStyle(0xab9d7c, 0.5);
         paths.fillEllipse(p.x + 3, p.y + 2, 3, 2);
+        if (t.building === "road" && !isConnected(s, t, roads)) {
+          paths.lineStyle(2, 0xa15034, 0.95).strokeEllipse(p.x, p.y, 25, 12);
+        }
       }
     }
+    for (const t of fields)
+      if (fertile(s, t)) {
+        const p = position(t);
+        if (visible(p.x, p.y, 60, 45))
+          paths
+            .lineStyle(2.5, 0xffd75a, 0.95)
+            .strokePoints(diamond(t, 0.91), true);
+      }
     // Keep the ground outline beneath houses, trees and the barn roof.
     this.highlight = this.add.graphics();
     this.world.add(this.highlight);
@@ -552,8 +618,33 @@ export class ValleyScene extends Phaser.Scene {
     this.world.add(objects);
     for (const t of sorted) {
       if (!t.revealed) {
-        if (hasRuinDetail(t)) {
-          const sprite = previewRuin(t, "-detail");
+        // A village is a single discovery. Show a fragment until all
+        // four quarters are in sight, then draw the entire ruined yard.
+        const site = lostSite(t);
+        if (site) {
+          const p = position(t);
+          const texture = "ruined-" + site;
+          const sprite = placeObject(
+            this.add.image(p.x, p.y, texture),
+            texture,
+          );
+          sprite.setTint(0xb7afbe).setDepth(p.y);
+          objects.add(sprite);
+        } else if (hasRuinDetail(t)) {
+          let sprite: Phaser.GameObjects.Image;
+          if (t.building === "village") {
+            const cells = townCells(s, t);
+            const known = cells.filter((n) => this.ruins.has(n));
+            if (known[0] !== t) continue;
+            if (known.length === 4) {
+              const p = position(townMidpoint(s, t));
+              sprite = this.add
+                .image(p.x, p.y, townTexture(this, s, t))
+                .setDisplaySize(TOWN_WIDTH, TOWN_HEIGHT)
+                .setOrigin(0.5, TOWN_GROUND / TOWN_HEIGHT);
+              objects.add(sprite.setDepth(p.y + H));
+            } else sprite = previewRuin(t, "-detail");
+          } else sprite = previewRuin(t, "-detail");
           if (!this.overview && t.building === "village")
             sprite
               .setInteractive({
@@ -569,13 +660,14 @@ export class ValleyScene extends Phaser.Scene {
         const { x, y } = position(t);
         objects.add(
           this.add
-            .image(x, y, "bridge-" + t.bridgeAxis)
-            .setDepth(y - H / 2)
+            .image(x, y, "bridge-" + t.bridgeAxis + "-rail")
+            .setDepth(y + H - 1)
             .setDisplaySize(100, 80),
         );
         continue;
       }
-      if (t.terrain === "water" || fields.has(t)) continue;
+      if (t.terrain === "water" || fields.has(t) || t.partOf !== undefined)
+        continue;
       const p = position(t);
       let texture =
         t.terrain !== "grass"
@@ -591,7 +683,23 @@ export class ValleyScene extends Phaser.Scene {
               ? manorArt(s)
               : t.building;
       if (!texture) continue;
-      const img = placeObject(this.add.image(p.x, p.y, texture), texture);
+      if (t.terrain === "forest" && !t.building && regionAt(t) === "pines")
+        texture = "pines";
+      if (t.ruined) texture = "ruined-" + t.building;
+      const mill =
+        t.building === "windmill" &&
+        !t.ruined &&
+        isConnected(s, t, roads) &&
+        !this.overview;
+      if (mill) texture = "mill-base";
+      const wide = isTownCentre(t) && townCells(s, t).length === 4;
+      const at = wide ? position(townMidpoint(s, t)) : p;
+      const img = wide
+        ? this.add
+            .image(at.x, at.y, townTexture(this, s, t))
+            .setDisplaySize(TOWN_WIDTH, TOWN_HEIGHT)
+            .setOrigin(0.5, TOWN_GROUND / TOWN_HEIGHT)
+        : placeObject(this.add.image(p.x, p.y, texture), texture);
       if (!this.overview) {
         img
           .setInteractive({
@@ -604,12 +712,22 @@ export class ValleyScene extends Phaser.Scene {
       if (
         t.building &&
         t.building !== "manor" &&
+        !t.ruined &&
         !isConnected(s, t, roads) &&
         !(t.building === "tower" && s.improvements.scouts)
       )
         img.setTint(0xdbdac3);
-      objects.add(img.setDepth(p.y));
+      objects.add(img.setDepth(at.y + (wide ? H : 0)));
+      if (mill) {
+        const sails = this.add
+          .image(p.x - 6.93, p.y - 32.52, "mill-sails")
+          .setDisplaySize(61.6, 61.6)
+          .setDepth(at.y + 0.2);
+        this.sails.push(sails);
+        objects.add(sails);
+      }
     }
+    objects.sort("depth");
     if (this.overview) {
       this.plan = undefined;
       this.drawSelection();
@@ -652,12 +770,13 @@ export class ValleyScene extends Phaser.Scene {
       .filter(
         (t) =>
           t.revealed &&
+          t.partOf === undefined &&
           t.building &&
           t.building !== "road" &&
           t.building !== "bridge",
       )
       .map((t) => {
-        const { x, y } = position(t);
+        const { x, y } = position(townMidpoint(s, t));
         const height =
           t.building === "tower" || t.building === "manor"
             ? 88
@@ -666,12 +785,21 @@ export class ValleyScene extends Phaser.Scene {
               : 46;
         return { tile: t, x, top: y - height, bottom: y + 15, half: 31 };
       });
+    const priced = new Set<Tile>();
     for (const t of frontier) {
-      const { x, y } = position(t);
+      const hub = townCentre(s, t);
+      if (priced.has(hub)) continue;
+      priced.add(hub);
+      const cells = t.building === "village" ? townCells(s, t) : [];
+      const courtyard =
+        cells.length === 4 && cells.every((n) => this.ruins.has(n));
+      const badge = position(courtyard ? townMidpoint(s, t) : t);
+      const x = badge.x,
+        y = badge.y + (courtyard ? 18 : 0);
       const { cost, left } = exploration(s, t);
       const digits = String(cost.gold);
       const width = 24 + Math.min(4, digits.length) * 8;
-      const cy = y - (t.work || left > 1 ? 3 : 0);
+      const cy = y - (hub.work || left > 1 ? 3 : 0);
       badges
         .fillStyle(0x58422e, 0.65)
         .fillRoundedRect(x - width / 2, cy - 9, width, 20, 10);
@@ -695,21 +823,38 @@ export class ValleyScene extends Phaser.Scene {
         })
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true })
-        .setData("tile", t);
+        .setData("tile", t)
+        .setData("price", true);
       this.world.add(price);
-      if (t.work || left > 1) this.addMeter(t, x, y + 8, 40);
+      if (hub.work || left > 1) this.addMeter(hub, x, y + 8, 40);
       occupied.push({ x, top: cy - 11, bottom: y + 15, half: width / 2 });
     }
     for (const t of sorted) {
-      if (!t.revealed || !isSettlement(t)) continue;
-      const { x, y } = position(t);
+      if (!t.revealed || !isTownCentre(t)) continue;
+      const { x, y } = position(townMidpoint(s, t));
+      const wide = townCells(s, t).length === 4;
       const main = t.building === "manor";
       const connected = isConnected(s, t, roads);
       const rank = main ? s.level : (t.rank ?? 1);
       // When the usual label would cover a neighbour or its price, pin a
       // compact rank marker to the right of this settlement's own doorway.
       const ideal =
-        y - (main ? (rank <= 2 ? 84 : Math.max(92, rank * 5 + 62)) : 66);
+        y -
+        (wide
+          ? main
+            ? rank < 5
+              ? rank < 3
+                ? 102
+                : 124
+              : 122 + (rank - 5) * 7
+            : rank === 1
+              ? 83
+              : 91
+          : main
+            ? rank <= 2
+              ? 84
+              : Math.max(92, rank * 5 + 62)
+            : 66);
       const half = main ? 46 : connected ? 27 : 44;
       const room = [ideal, ideal - 9, ideal + 3].find(
         (top) =>
@@ -722,8 +867,8 @@ export class ValleyScene extends Phaser.Scene {
           ),
       );
       const compact = room === undefined;
-      const left = compact ? x + 25 : x;
-      const top = room ?? y - 19;
+      const left = compact ? x + (wide ? 59 : 25) : x;
+      const top = room ?? y - (wide ? 24 : 19);
       const caption = !connected
         ? compact
           ? "!"
@@ -747,7 +892,7 @@ export class ValleyScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: true })
         .setData("tile", t);
       this.world.add(name);
-      if (connected && (!main || s.level === 1))
+      if (connected && (main ? s.level === 1 : rank < LEVEL_NAMES.length))
         this.addMeter(t, left, top + 9, compact ? 20 : main ? 88 : 48);
       occupied.push({
         x: left,
@@ -755,6 +900,40 @@ export class ValleyScene extends Phaser.Scene {
         bottom: top + 16,
         half: compact ? 11 : half,
       });
+    }
+    if (this.tool !== "road") {
+      const marked = new Set<Tile>();
+      for (const tower of s.tiles) {
+        if (tower.building !== "tower") continue;
+        const to = towerDiscovery(s, tower, roads);
+        if (!to || marked.has(to)) continue;
+        marked.add(to);
+        const p = position(to);
+        if (visible(p.x, p.y, W, H * 2)) {
+          const y = p.y - (canReveal(s, to) ? 36 : lostSite(to) ? 24 : 45);
+          const pin = this.add
+            .image(p.x, y, "interest")
+            .setDisplaySize(28, 31)
+            .setInteractive({ useHandCursor: true })
+            .setData("tile", to)
+            .setData("discovery", true);
+          this.world.add(pin);
+        }
+      }
+      for (const t of sorted) {
+        if (!t.revealed || !t.tier) continue;
+        const p = position(t);
+        const tag = this.add
+          .text(p.x + 18, p.y - 2, "★".repeat(t.tier - 1), {
+            fontSize: "10px",
+            color: "#ffdf81",
+            backgroundColor: "#424d37",
+            resolution: 2,
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5);
+        this.world.add(tag);
+      }
     }
     if (this.roadStart) this.drawEndpoints(this.roadStart);
     this.drawSelection();
@@ -815,6 +994,7 @@ export class ValleyScene extends Phaser.Scene {
     this.updateMeter(t);
   }
   public updateMeter(t: Tile) {
+    t = townCentre(this.state(), t);
     const bar = this.meters.get(t);
     if (!bar) return;
     const { meter, width } = bar;
@@ -848,8 +1028,8 @@ export class ValleyScene extends Phaser.Scene {
   }
 
   public floating(t: Tile, text: string) {
-    if (!this.ready || this.overview) return;
-    const p = position(t);
+    if (!this.ready || this.overview || this.reducedMotion.matches) return;
+    const p = position(t.revealed ? townMidpoint(this.state(), t) : t);
     const label = this.add
       .text(p.x, p.y - 35, text, {
         fontFamily: "sans-serif",
@@ -878,6 +1058,24 @@ export class ValleyScene extends Phaser.Scene {
     const g = this.highlight.clear();
     const t = this.selected;
     const kind = t.building ?? this.tool;
+    if (this.tool === "inspect" && !this.overview && t.revealed && t.building) {
+      const plan = repairPlan(this.state(), t);
+      if (plan) {
+        g.lineStyle(3, 0xba5833, 0.8).strokePoints(
+          plan.path.map(position),
+          false,
+        );
+        for (const site of plan.sites) {
+          const points = diamond(site);
+          g.lineStyle(3, 0xb3512d)
+            .fillStyle(0xffbf6a, 0.46)
+            .fillPoints(points, true)
+            .strokePoints(points, true);
+          const p = position(site);
+          g.fillStyle(0xffebbe).fillCircle(p.x, p.y, 4);
+        }
+      }
+    }
     if (
       kind === "tower" &&
       this.tool !== "road" &&
@@ -934,13 +1132,30 @@ export class ValleyScene extends Phaser.Scene {
       }
     }
     g.lineStyle(5, 0x445d3a, 1).fillStyle(0xffefb5, 0.12);
-    const points = diamond(this.selected);
+    const points =
+      this.tool === "road"
+        ? diamond(this.selected)
+        : footprint(this.state(), this.selected);
     this.highlight.fillPoints(points, true).strokePoints(points, true);
     this.highlight.lineStyle(3, 0xfff4bd, 1).strokePoints(points, true);
   }
+  public festival(t: Tile) {
+    if (!this.ready || this.overview) return;
+    const s = this.state(),
+      p = position(townMidpoint(s, t));
+    celebrate(
+      this,
+      s,
+      p.x,
+      p.y,
+      t.building === "manor",
+      townCells(s, t).length === 4,
+      this.reducedMotion.matches,
+    );
+  }
   public burst(t: Tile) {
-    if (!this.ready) return;
-    const p = position(t);
+    if (!this.ready || this.reducedMotion.matches) return;
+    const p = position(townMidpoint(this.state(), t));
     for (let i = 0; i < 10; i++) {
       const dot = this.add
         .circle(p.x, p.y - 15, 2 + (i % 2), i % 2 ? 0xead68b : 0xf9f3da)

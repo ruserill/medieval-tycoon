@@ -16,6 +16,7 @@ import {
   MAP_MIN,
   MAP_MAX,
   newGame,
+  seedValley,
   OFFLINE_CAP,
   reveal,
   revealCost,
@@ -51,7 +52,12 @@ describe("50 × 50 valley", () => {
   it("reaches all 2500 plots exactly once, with no row wrapping", () => {
     const s = newGame(0);
     expect([MAP_MIN, MAP_MAX, s.tiles.length]).toEqual([-25, 24, 2500]);
-    expect(s.tiles.filter((t) => t.revealed)).toEqual([getTile(s, 0, 0)]);
+    expect(s.tiles.filter((t) => t.revealed)).toEqual([
+      getTile(s, -1, -1),
+      getTile(s, 0, -1),
+      getTile(s, -1, 0),
+      getTile(s, 0, 0),
+    ]);
     for (let i = -25; i <= 24; i++) {
       for (let j = -25; j <= 24; j++) {
         const t = getTile(s, i, j)!;
@@ -79,7 +85,7 @@ describe("50 × 50 valley", () => {
     expect(parseSave(serialize(s))).toEqual(s);
   });
   it("migrates a previous 13×13 kingdom in arbitrary row order without losing buildings or funds", () => {
-    const base = newGame(0);
+    const base = seedValley(0);
     const tiles = base.tiles
       .filter((t) => Math.max(Math.abs(t.x), Math.abs(t.y)) <= 6)
       .reverse();
@@ -100,7 +106,7 @@ describe("50 × 50 valley", () => {
     const s = parseSave(JSON.stringify(old))!;
     expect(s.version).toBe(2);
     expect(s.tiles).toHaveLength(2500);
-    expect(s.explored).toBe(26);
+    expect(s.explored).toBe(32);
     expect(getTile(s, 1, 1)).toEqual(farm);
     expect(s.resources).toEqual(old.resources);
     expect(getTile(s, 0, 4)!.revealed).toBe(true);
@@ -123,7 +129,7 @@ describe("restoration", () => {
     expect(s.resources.gold).toBe(before - 100);
     expect(village.revealed).toBe(false);
     expect(village.work).toBe(1);
-    expect(s.explored).toBe(4);
+    expect(s.explored).toBe(7);
     expect(canReveal(s, getTile(s, 0, 5)!)).toBe(false);
     expect(tapSettlement(s, village)).toBeTruthy();
     s = parseSave(serialize(s))!;
@@ -142,14 +148,14 @@ describe("restoration", () => {
     expect(village.work).toBeUndefined();
     expect(reveal(s, village)).toBeTruthy();
     expect(s.resources.gold).toBe(3000);
-    expect(s.explored).toBe(5);
-    expect(canReveal(s, getTile(s, 0, 5)!)).toBe(true);
+    expect(s.explored).toBe(11);
+    expect(canReveal(s, getTile(s, 0, 6)!)).toBe(true);
   });
   it("uses Manhattan distance, a water multiplier and separate strength and discount upgrades", () => {
     const s = levelTwo();
     const river = getTile(s, 5, 0)!;
     expect(river.terrain).toBe("water");
-    const land = getTile(s, 0, 5)!;
+    const land = getTile(s, -1, 4)!;
     expect(revealCost(s, river).gold).toBe(2 * revealCost(s, land).gold);
     expect(revealCost(s, land).gold).toBeGreaterThan(
       revealCost(s, getTile(s, 0, 4)!).gold,
@@ -201,7 +207,7 @@ describe("GDD milestones and roads", () => {
     expect(upgrade(s)).toBeNull();
     expect(s.resources).toEqual(before);
     expect(s.level).toBe(2);
-    expect(levelGoal(s)!.current).toBe(2);
+    expect(levelGoal(s)!.current).toBe(5);
     expect(LEVEL_PRICES.map((p) => p.gold)).toEqual([
       0, 900, 1500, 2500, 4000, 9000, 20000, 35000,
     ]);
@@ -247,6 +253,7 @@ describe("GDD milestones and roads", () => {
     const v = getTile(s, 0, 4)!;
     const other = getTile(s, -3, 0)!;
     s.improvements.purse = 0;
+    s.resources.gold = 1800; // Isolate the three rank fees from campaign timing.
     const before = s.resources.gold;
     const taps = s.settlementTaps;
     for (const [rank, total, presses] of [
@@ -319,7 +326,6 @@ describe("GDD milestones and roads", () => {
     expect(build(s, getTile(s, -2, 2)!, "tower")).toBeNull();
     expect(scoutedTiles(s).size).toBe(0);
     for (const [x, y] of [
-      [-1, 0],
       [-2, 0],
       [-2, 1],
     ])
@@ -328,7 +334,7 @@ describe("GDD milestones and roads", () => {
     expect(scoutedTiles(s).has(far)).toBe(true);
     expect(scoutedTiles(s).has(getTile(s, -7, 2)!)).toBe(false);
     expect(far.revealed).toBe(false);
-    expect(s.explored).toBe(5);
+    expect(s.explored).toBe(7);
   });
   it("finishes all eight transitions with ordinary actions, resource ticks and no grants", () => {
     const { state, report } = playChapter(4);
@@ -338,9 +344,11 @@ describe("GDD milestones and roads", () => {
     expect(report[3].forests).toBe(25);
     expect(report[4].cells).toBe(80);
     expect(report[4].seconds).toBeLessThan(600);
-    expect(report[4].income).toBe(727);
+    expect(report[4].income).toBe(725);
     expect(report[5].fields).toBe(7);
+    expect(stats(state).fields.size).toBe(13);
     expect(report[7].fields).toBe(13);
+    expect(report[7].harvest).toBe(15);
     expect(getTile(state, 5, 0)?.building).toBe("bridge");
     expect(levelGoal(state)).toBeUndefined();
     expect(upgrade(state)).toBeTruthy();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type Tile,
-  newGame,
+  seedValley,
   getTile,
   build,
   clearTerrain,
@@ -22,7 +22,9 @@ import { parseSave, serialize } from "../src/save.ts";
 
 // Clear an area without moving either the manor or the villages.
 function fixture() {
-  const s = newGame(0);
+  // Geometry fixture for compact legacy settlements. Expanded layouts are
+  // covered separately by towns.test.ts and the full campaign route.
+  const s = seedValley(0);
   s.level = 9;
   s.resources.gold = 30000;
   s.resources.food = 13; // Normal supply for the initial 25 residents.

@@ -13,7 +13,7 @@ export function villagePaths(s: State): Tile[][] {
   network(s, previous);
   const routes: Tile[][] = [];
   for (const end of previous.keys()) {
-    if (end.building !== "village") continue;
+    if (end.building !== "village" || end.partOf !== undefined) continue;
     const path: Tile[] = [];
     for (let t: Tile | undefined = end; t; t = previous.get(t)) path.push(t);
     routes.push(path.reverse());
@@ -50,6 +50,14 @@ export function journeys(s: State) {
   return result;
 }
 
+// A tile starts halfway between road centres. Reach the deck before
+// crossing that seam and stay at full height across adjacent spans.
+export function bridgeLevel(a: Tile, b: Tile, t: number) {
+  const approach = b.building === "bridge" ? t : 0;
+  const exit = a.building === "bridge" ? 1 - t : 0;
+  return Math.min(1, 2 * (approach + exit));
+}
+
 // The time parameter counts tile lengths. A villager steps inside a settlement
 // at either end of the journey, rests briefly, then walks the route in reverse.
 export function travelAt(trip: Journey, ms: number) {
@@ -72,12 +80,14 @@ export function travelAt(trip: Journey, ms: number) {
     isSettlement(a) ? t : 1,
     isSettlement(b) ? 1 - t : 1,
   );
-  const deck =
-    (a.building === "bridge" ? 1 - t : 0) + (b.building === "bridge" ? t : 0);
+  const deck = bridgeLevel(a, b, t);
   return {
     x: a.x + dx * t,
     y: a.y + dy * t,
-    alpha: Math.min(1, Math.max(0, (doorway - 0.22) / 0.2)),
+    alpha:
+      isSettlement(a) && isSettlement(b)
+        ? 0
+        : Math.min(1, Math.max(0, (doorway - 0.22) / 0.2)),
     towardRight,
     deck,
     frame: Math.floor((ms + offset * 1000) / 135) % 4,

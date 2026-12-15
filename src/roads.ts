@@ -4,6 +4,12 @@ import {
   COSTS,
   UNLOCK,
   directions,
+  isConnected,
+  townCentre,
+  IMPROVEMENTS,
+  network,
+  key,
+  routeLink,
   getTile,
   carriesRoad,
   canReplaceWithRoad,
@@ -11,7 +17,9 @@ import {
   prepareGround,
 } from "./game.ts";
 
+export type Axis = "x" | "y";
 interface RoadOptions {
+  bend?: Axis;
   replace?: boolean;
   hire?: boolean;
 }
@@ -22,7 +30,8 @@ export interface RoadPlan {
   bridges: number;
   price: number;
   earthworks: ReturnType<typeof earthworksPlan>;
-  axis: "x" | "y";
+  axis: Axis;
+  turn?: Tile;
   error: string | null;
 }
 
@@ -41,46 +50,45 @@ export function endpointError(
   return null;
 }
 
-// A plan is read-only. Recompute it on the second tap, even if a preview was drawn.
-export function planRoad(
+// Price all cells once, including a shared corner. A span must be straight,
+// with a bank at each end. No quoted cost can modify a tile.
+function pricePath(
   s: State,
-  from: Tile,
-  to: Tile,
-  options: RoadOptions = {},
+  path: Tile[],
+  replace = false,
+  turn?: Tile,
 ): RoadPlan {
-  const dx = Math.sign(to.x - from.x),
-    dy = Math.sign(to.y - from.y);
   const plan: RoadPlan = {
-    path: [],
+    path,
     sites: [],
     bridges: 0,
     price: 0,
     earthworks: earthworksPlan(s, []),
-    axis: dx ? "x" : "y",
+    axis: path.length > 1 && path[0].x !== path[1].x ? "x" : "y",
+    turn,
     error: null,
   };
   const fail = (error: string) => ({ ...plan, error });
-  // Replacing a building is an explicit single-tile action only.
-  const replace = !!options.replace && from === to && canReplaceWithRoad(from);
-  const firstError = endpointError(s, from, replace);
-  if (firstError) return fail(firstError);
-  if (dx && dy)
-    return fail(
-      "Выберите клетку в том же ряду. Для поворота начните новый участок.",
-    );
-  const lastError = endpointError(s, to, replace);
-  if (lastError) return fail(lastError);
-  const length = Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
-  for (let i = 0; i <= length; i++) {
-    const t = getTile(s, from.x + i * dx, from.y + i * dy)!;
-    plan.path.push(t);
+  for (const endpoint of [path[0], path.at(-1)!]) {
+    const error = endpointError(s, endpoint, replace);
+    if (error) return fail(error);
+  }
+  for (const [i, t] of path.entries()) {
     if (!t.revealed)
       return fail("Впереди туман. Сначала исследуйте весь путь.");
-    if (carriesRoad(t)) {
-      if (t.bridgeAxis && t.bridgeAxis !== plan.axis)
-        return fail("Нельзя пересекать мост поперёк.");
-      continue;
-    }
+    const prev = path[i - 1],
+      next = path[i + 1];
+    if (
+      t.terrain === "water" &&
+      prev &&
+      next &&
+      prev.x !== next.x &&
+      prev.y !== next.y
+    )
+      return fail("Поворот возможен только на суше.");
+    if (prev && !routeLink(prev, t))
+      return fail("Нельзя пересекать мост поперёк.");
+    if (carriesRoad(t)) continue;
     if (t.building && !replace)
       return fail("Путь перекрыт постройкой. Выберите другую точку.");
     plan.sites.push(t);
@@ -96,6 +104,75 @@ export function planRoad(
   return plan;
 }
 
+function segments(
+  s: State,
+  from: Tile,
+  to: Tile,
+  bend: Axis,
+  replace: boolean,
+) {
+  // Validate caller-supplied references before looking up intermediate cells.
+  if (endpointError(s, from, replace) || endpointError(s, to, replace))
+    return pricePath(s, [from, to], replace);
+  const path = [from];
+  const turn =
+    from.x !== to.x && from.y !== to.y
+      ? getTile(s, bend === "x" ? to.x : from.x, bend === "x" ? from.y : to.y)
+      : undefined;
+  for (const end of turn ? [turn, to] : [to]) {
+    const start = path.at(-1)!;
+    const dx = Math.sign(end.x - start.x),
+      dy = Math.sign(end.y - start.y);
+    const length = Math.abs(end.x - start.x) + Math.abs(end.y - start.y);
+    for (let i = 1; i <= length; i++)
+      path.push(getTile(s, start.x + dx * i, start.y + dy * i)!);
+  }
+  return pricePath(s, path, replace, turn);
+}
+
+export function roadVariants(s: State, from: Tile, to: Tile) {
+  return (["x", "y"] as const).map((bend) =>
+    segments(s, from, to, bend, false),
+  );
+}
+
+export function planRoad(
+  s: State,
+  from: Tile,
+  to: Tile,
+  options: RoadOptions = {},
+): RoadPlan {
+  const replace = !!options.replace && from === to && canReplaceWithRoad(from);
+  if (options.bend || from.x === to.x || from.y === to.y)
+    return segments(s, from, to, options.bend ?? "x", replace);
+  // Suggest a usable, affordable route. The player chooses before anything is built.
+  return roadVariants(s, from, to).sort(
+    (a, b) =>
+      Number(!!a.error) - Number(!!b.error) ||
+      Number(!a.sites.length || !a.price) -
+        Number(!b.sites.length || !b.price) ||
+      a.earthworks.veins - b.earthworks.veins ||
+      a.price - b.price,
+  )[0];
+}
+
+function commit(s: State, plan: RoadPlan, hire = false) {
+  if (plan.error) return plan;
+  const error = prepareGround(s, plan.sites, hire);
+  if (error) return { ...plan, error };
+  s.resources.gold -= plan.price - plan.earthworks.price;
+  for (const [i, t] of plan.path.entries()) {
+    if (carriesRoad(t)) continue;
+    delete t.tier;
+    delete t.ruined;
+    if (t.terrain === "water") {
+      t.building = "bridge";
+      t.bridgeAxis = plan.path[i - 1].x === t.x ? "y" : "x";
+    } else t.building = "road";
+  }
+  return plan;
+}
+
 export function buildRoad(
   s: State,
   from: Tile,
@@ -103,19 +180,9 @@ export function buildRoad(
   options: RoadOptions = {},
 ): RoadPlan {
   const plan = planRoad(s, from, to, options);
-  if (plan.error) return plan;
-  const error = prepareGround(s, plan.sites, options.hire);
-  if (error) return { ...plan, error };
-  s.resources.gold -= plan.price - plan.earthworks.price;
-  for (const t of plan.sites) {
-    if (t.terrain === "water") {
-      t.building = "bridge";
-      t.bridgeAxis = plan.axis;
-    } else {
-      t.building = "road";
-    }
-  }
-  return plan;
+  if (plan.turn && !options.bend && !plan.error)
+    return { ...plan, error: "Выберите один из двух поворотов." };
+  return commit(s, plan, options.hire);
 }
 
 // Price labels on all unobstructed endpoints are also the touch preview.
@@ -133,4 +200,128 @@ export function roadChoices(s: State, from: Tile) {
     }
   }
   return choices;
+}
+
+// Search from the selected, disconnected place. Existing streets are free.
+// Traverse water all the way to the opposite bank in one step so the search
+// cannot turn in the middle or treat the side of a bridge as an entrance.
+function repairPath(
+  s: State,
+  origin: Tile,
+  roads: ReadonlySet<string>,
+  allowQuarry: boolean,
+) {
+  type Step = {
+    tile: Tile;
+    sites: number;
+    veins: number;
+    hills: number;
+    forests: number;
+    length: number;
+    via: Tile[];
+    parent?: Step;
+  };
+  // Each new site has the same fee. For equally priced routes, favour
+  // intact resources and finally the shorter walk.
+  const compare = (a: Step, b: Step) =>
+    a.sites - b.sites ||
+    a.veins - b.veins ||
+    a.hills - b.hills ||
+    a.forests - b.forests ||
+    a.length - b.length;
+  const first: Step = {
+    tile: origin,
+    sites: 0,
+    veins: 0,
+    hills: 0,
+    forests: 0,
+    length: 0,
+    via: [origin],
+  };
+  const best = new Map<Tile, Step>([[origin, first]]);
+  const queue = [first];
+  while (queue.length) {
+    // At most a thin frontier of the 50×50 board is pending.
+    queue.sort((a, b) => compare(b, a));
+    const step = queue.pop()!;
+    const a = step.tile;
+    if (best.get(a) !== step) continue;
+    if (roads.has(key(a.x, a.y))) {
+      const path: Tile[] = [];
+      for (let part: Step | undefined = step; part; part = part.parent)
+        path.push(...part.via.slice().reverse());
+      if (!carriesRoad(origin)) path.pop();
+      return pricePath(s, path);
+    }
+    for (const [dx, dy] of directions) {
+      let prev = a;
+      const via: Tile[] = [];
+      for (;;) {
+        const n = getTile(s, prev.x + dx, prev.y + dy);
+        if (
+          !n?.revealed ||
+          !routeLink(prev, n) ||
+          (n.building && !carriesRoad(n))
+        )
+          break;
+        if (!allowQuarry && (n.terrain === "vein" || n.terrain === "hill"))
+          break;
+        if (a === origin && !carriesRoad(origin)) {
+          if (n.terrain === "water") break;
+          if (
+            (origin.building === "farm" || origin.building === "lumber") &&
+            n.building === "manor" &&
+            !n.street
+          )
+            break;
+        }
+        via.push(n);
+        if (n.terrain === "water") {
+          prev = n;
+          continue;
+        }
+        const next: Step = {
+          tile: n,
+          via,
+          parent: step,
+          sites: step.sites + via.filter((t) => !carriesRoad(t)).length,
+          veins: step.veins + Number(n.terrain === "vein"),
+          hills: step.hills + Number(n.terrain === "hill"),
+          forests: step.forests + Number(n.terrain === "forest"),
+          length: step.length + via.length,
+        };
+        const old = best.get(n);
+        if (!old || compare(next, old) < 0) {
+          queue.push(next);
+          best.set(n, next);
+        }
+        break;
+      }
+    }
+  }
+}
+
+export function repairPlan(s: State, origin: Tile, roads = network(s)) {
+  if (
+    s.level < UNLOCK.road ||
+    getTile(s, origin.x, origin.y) !== origin ||
+    !origin.revealed ||
+    !origin.building ||
+    origin.building === "bridge" ||
+    isConnected(s, origin, roads) ||
+    (origin.building === "tower" && s.improvements.scouts)
+  )
+    return;
+  if (origin.ruined) return;
+  origin = townCentre(s, origin);
+  if (s.improvements.earthworks) return repairPath(s, origin, roads, true);
+  const easy = repairPath(s, origin, roads, false);
+  // Only an unusually long detour could justify a new crew.
+  if (easy && easy.price < IMPROVEMENTS.earthworks.price) return easy;
+  const direct = repairPath(s, origin, roads, true);
+  return direct && (!easy || direct.price < easy.price) ? direct : easy;
+}
+export function repairRoad(s: State, origin: Tile) {
+  const plan = repairPlan(s, origin);
+  return plan ? commit(s, plan, true) : undefined;
 }

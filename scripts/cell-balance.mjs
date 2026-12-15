@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import {
   advance,
   newGame,
+  isConnected,
+  isTownCentre,
+  reveal,
+  DISCOVERY_GOLD,
+  LEVEL_NAMES,
   stats,
   TICK_SECONDS,
   distance,
@@ -10,16 +15,25 @@ import {
   revealCost,
   MAP_SIZE,
 } from "../src/game.ts";
+import { repairRoad } from "../src/roads.ts";
+import { parseSave, serialize } from "../src/save.ts";
 import { demoFor } from "../src/demo.ts";
 import { playChapter } from "../tests/route.ts";
 
 const s = newGame(0);
 const hidden = s.tiles.filter((t) => !t.revealed);
-assert.equal(hidden.length + 1, MAP_SIZE ** 2);
+assert.equal(hidden.length + s.explored, MAP_SIZE ** 2);
+// All four tiles in a village are restored with a single shared payment.
+const projects = hidden.filter((t) => t.partOf === undefined);
+assert.equal(s.explored, 4);
+assert.equal(
+  projects.length + 3 * projects.filter((t) => t.building === "village").length,
+  hidden.length,
+);
 const levels = [1, 2, 4, 6, 9];
-const rings = Object.groupBy(hidden, distance);
+const rings = Object.groupBy(projects, distance);
 console.log(
-  "Карта %d × %d. Цена нажатия и число действий по уровням",
+  "Карта %d × %d. Цена нажатия и число действий по уровням. Каждая деревня 2×2 учитывается один раз.",
   MAP_SIZE,
   MAP_SIZE,
 );
@@ -30,7 +44,7 @@ console.table(
     const water = tiles.find((t) => t.terrain === "water");
     return {
       d,
-      tiles: tiles.length,
+      sites: tiles.length,
       gold: land ? revealCost(s, land).gold : "—",
       river: water ? revealCost(s, water).gold : "—",
       taps: levels
@@ -45,7 +59,7 @@ console.log(
 console.table(
   levels.map((level) => {
     const kingdom = { ...s, level };
-    const cells = hidden.map((t) => exploration(kingdom, t));
+    const cells = projects.map((t) => exploration(kingdom, t));
     return {
       level,
       taps: cells.reduce((n, c) => n + c.left, 0),
@@ -100,3 +114,51 @@ console.table(
     };
   }),
 );
+
+// Check that shared town costs match a real expansion along every frontier.
+// Give the test kingdom enough gold to isolate geography from idle earnings.
+const full = newGame(0);
+full.level = LEVEL_NAMES.length;
+const funds = 1_000_000_000;
+full.resources.gold = funds;
+const ordered = [...full.tiles].sort((a, b) => distance(a) - distance(b));
+const villages = ordered.filter(
+  (t) => isTownCentre(t) && t.building === "village",
+);
+const estimates = projects.map((t) =>
+  exploration({ ...s, level: full.level }, t),
+);
+let paidTaps = 0;
+for (const t of ordered) {
+  while (!t.revealed) {
+    assert.equal(reveal(full, t), null);
+    paidTaps++;
+  }
+}
+const cost = funds - full.resources.gold + villages.length * DISCOVERY_GOLD;
+assert.equal(
+  paidTaps,
+  estimates.reduce((n, t) => n + t.left, 0),
+);
+assert.equal(
+  cost,
+  estimates.reduce((n, t) => n + t.remaining, 0),
+);
+assert.equal(full.explored, MAP_SIZE ** 2);
+for (const t of villages) {
+  if (!isConnected(full, t)) assert.equal(repairRoad(full, t)?.error, null);
+}
+const info = stats(full);
+assert.equal(info.villages, villages.length);
+assert.deepEqual(parseSave(serialize(full)), full);
+console.log("Проверка полностью открытой карты на уровне %d", full.level);
+console.table([
+  {
+    cells: full.explored,
+    paidTaps,
+    cost,
+    villages: info.villages,
+    landmarks: ordered.filter((t) => t.ruined).length,
+    bridges: ordered.filter((t) => t.building === "bridge").length,
+  },
+]);

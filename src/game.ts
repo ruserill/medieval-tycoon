@@ -3,9 +3,13 @@ import {
   type Building,
   type Resource,
   type Resources,
+  type Specialty,
+  isLandmark,
+  DECORATIONS,
+  discoverSite,
+  tileIndex,
   type State,
   type Tile,
-  area,
   canDemolish,
   hasRoad,
   canReveal,
@@ -13,27 +17,36 @@ import {
   getTile,
   isConnected,
   isRoute,
-  network,
+  townCentre,
+  townCells,
 } from "./world.ts";
 import {
   CARTOGRAPHY,
   CLAY_PER_HILL,
   DISCOVERY_GOLD,
-  FARM_RADIUS,
   FIRST_TASK_TAPS,
   FOOD_DECAY,
   IMPROVEMENTS,
   type Improvement,
   landPrice,
   landWork,
-  MINE_INCOME,
   OFFLINE_CAP,
   OFFLINE_FACTOR,
   TEST_BALANCE as tuning,
   TICK_SECONDS,
-  VILLAGE_POPULATION,
 } from "./balance.ts";
 
+import {
+  economy,
+  marginal,
+  productionTiles,
+  type Producer,
+  RESTORATION,
+  SPECIALTIES,
+  isWorkshop,
+  workshopResource,
+} from "./economy.ts";
+export * from "./economy.ts";
 export * from "./world.ts";
 export * from "./balance.ts";
 
@@ -51,6 +64,9 @@ function collectGold(s: State, gold: number) {
 }
 
 export const COSTS: Record<Buildable, Resources> = {
+  well: coins(180),
+  garden: coins(140),
+  lantern: coins(90),
   road: coins(8),
   forest: coins(700),
   tower: coins(2000),
@@ -60,6 +76,9 @@ export const COSTS: Record<Buildable, Resources> = {
   house: { gold: 50, wood: 20, food: 0 },
 };
 export const UNLOCK: Record<Buildable, number> = {
+  well: 2,
+  garden: 2,
+  lantern: 2,
   road: 2,
   forest: 2,
   tower: 3,
@@ -72,6 +91,34 @@ export const BUILDINGS: Record<
   Building | "forest",
   { name: string; description: string }
 > = {
+  well: {
+    name: "Колодец",
+    description:
+      "Каменный колодец под черепичной крышей. Украшение для свободного луга.",
+  },
+  garden: {
+    name: "Цветник",
+    description: "Кусты роз и садовая изгородь. Украшение для свободного луга.",
+  },
+  lantern: {
+    name: "Фонарь",
+    description:
+      "Тёплый свет у дороги или дома. Украшение для свободного луга.",
+  },
+  orchard: {
+    name: "Яблоневый сад",
+    description: "После восстановления приносит 2 еды за 9 секунд у дороги.",
+  },
+  chapel: {
+    name: "Часовня",
+    description:
+      "После восстановления паломники приносят 24 золота за 9 секунд у дороги.",
+  },
+  windmill: {
+    name: "Ветряная мельница",
+    description:
+      "После восстановления приносит 16 золота и 2 еды за 9 секунд у дороги.",
+  },
   manor: {
     name: "Поместье",
     description:
@@ -146,7 +193,10 @@ export function buildError(
     return "Выберите луг рядом с открытым лесом.";
   if (b === "tower" && t.terrain !== "hill") return "Поставьте башню на холме.";
   if (b === "mine" && t.terrain !== "vein") return "Найдите золотую жилу.";
-  if ((b === "forest" || b === "house") && t.terrain !== "grass")
+  if (
+    (b === "forest" || b === "house" || DECORATIONS.some((d) => d === b)) &&
+    t.terrain !== "grass"
+  )
     return "Выберите свободный луг.";
   if (!canAfford(s, COSTS[b])) return "Не хватает ресурсов для строительства.";
   return null;
@@ -165,6 +215,8 @@ export function build(
   }
   pay(s, COSTS[b]);
   delete t.fallow;
+  delete t.tier;
+  delete t.ruined;
   if (b === "forest") {
     t.terrain = "forest";
     t.planted = true;
@@ -173,19 +225,6 @@ export function build(
     delete t.planted;
   }
   return null;
-}
-
-export type Producer = "farm" | "lumber";
-export function productionTiles(s: State, center: Tile, building: Producer) {
-  const terrain = building === "farm" ? "grass" : "forest";
-  return area(s, center, FARM_RADIUS).filter(
-    (t) =>
-      t !== center &&
-      t.revealed &&
-      !t.building &&
-      !t.fallow &&
-      t.terrain === terrain,
-  );
 }
 
 // The first farming level gives players time to sow their first fields.
@@ -216,97 +255,108 @@ function suppliedIncome(base: Resources, percent: number): Resources {
   };
 }
 
-// Each plot is worked just once even when several producers are in reach.
 export function stats(s: State) {
-  const roads = network(s);
-  const fields = new Set<Tile>();
-  const timber = new Set<Tile>();
-  const baseIncome = { gold: 0, wood: tuning.baseWood, food: 0 };
-  let settlementGold = tuning.baseGold;
-  let population = tuning.population;
-  let villages = 0,
-    forests = 0,
-    villages4 = 0,
-    villages5 = 0;
-  for (const t of s.tiles) {
-    if (!t.revealed) continue;
-    if (t.terrain === "forest" && !t.building) forests++;
-    if (t.planted) baseIncome.gold++;
-    if (!t.building || !isConnected(s, t, roads)) continue;
-    switch (t.building) {
-      case "village": {
-        const rank = t.rank ?? 1;
-        villages++;
-        if (rank >= 4) villages4++;
-        if (rank >= 5) villages5++;
-        population += VILLAGE_POPULATION;
-        settlementGold +=
-          tuning.villageGold + (rank - 1) * tuning.villageRankGold;
-        break;
-      }
-      case "house":
-        population += 8;
-        baseIncome.gold += 9;
-        break;
-      case "mine":
-        baseIncome.gold += MINE_INCOME;
-        break;
-      case "lumber":
-      case "farm": {
-        const plots = t.building === "farm" ? fields : timber;
-        for (const source of productionTiles(s, t, t.building))
-          plots.add(source);
-        break;
-      }
-    }
-  }
-  baseIncome.gold += Math.round(
-    settlementGold * (1 + 0.03 * s.improvements.ledger),
-  );
-  baseIncome.food = fields.size;
-  baseIncome.wood += timber.size * tuning.woodPerForest;
-  const supply = foodSupply(s.level, population, s.resources.food);
+  const base = economy(s);
+  const supply = foodSupply(s.level, base.population, s.resources.food);
   return {
-    baseIncome,
-    income: suppliedIncome(baseIncome, supply.percent),
+    ...base,
     supply,
-    population,
-    villages,
-    villages4,
-    villages5,
-    forests,
-    fields,
-    timber,
-    roads,
+    income: suppliedIncome(base.baseIncome, supply.percent),
   };
 }
-
-// Preview the marginal harvest, accounting for fields already served and for
-// the meadow consumed when a new building replaces a wheat field.
 export function productionPreview(
   s: State,
   t: Tile,
   b: Producer,
   info = stats(s),
 ) {
-  const sources = productionTiles(s, t, b);
-  const overlap = new Set<Tile>();
-  for (const n of area(s, t, 2 * FARM_RADIUS)) {
-    if (n === t || n.building !== b || !hasRoad(s, n, info.roads)) continue;
-    for (const source of productionTiles(s, n, b)) overlap.add(source);
-  }
-  const fresh = sources.filter((f) => !overlap.has(f));
-  const connected = hasRoad(s, t, info.roads);
+  const p = marginal(s, t, b, info);
+  return { ...p, wood: adjustedRate(p.wood, info.supply.percent) };
+}
+
+function forecast(s: State, t: Tile, changes: Partial<Tile>) {
+  const tiles = s.tiles.slice();
+  tiles[tileIndex(t.x, t.y)] = { ...t, ...changes };
+  const before = stats(s).income,
+    after = stats({ ...s, tiles }).income;
   return {
-    sources,
-    fresh,
-    connected,
-    food: (b === "farm" ? fresh.length : 0) - (info.fields.has(t) ? 1 : 0),
-    wood:
-      b === "lumber"
-        ? adjustedRate(fresh.length * tuning.woodPerForest, info.supply.percent)
-        : 0,
+    gold: roundStock(after.gold - before.gold),
+    wood: roundStock(after.wood - before.wood),
+    food: roundStock(after.food - before.food),
   };
+}
+export function workshopOffer(s: State, t: Tile) {
+  if (!isWorkshop(t) || !t.revealed || getTile(s, t.x, t.y) !== t) return;
+  const tier = t.tier ?? 1;
+  if (tier >= 3) return;
+  const next = tier + 1;
+  const cost = {
+    gold: { farm: 2400, lumber: 1500, mine: 11000 }[t.building] * tier,
+    wood: 20 * tier,
+    food: 0,
+  };
+  const resource = workshopResource[t.building];
+  const gain = forecast(s, t, { tier: next })[resource];
+  return {
+    cost,
+    next,
+    resource,
+    gain,
+    error: !isConnected(s, t)
+      ? "Сначала восстановите дорогу."
+      : !canAfford(s, cost)
+        ? "Не хватает ресурсов."
+        : null,
+  };
+}
+export function improveWorkshop(s: State, t: Tile) {
+  const o = workshopOffer(s, t);
+  if (!o || o.error) return o?.error ?? "Улучшение недоступно.";
+  pay(s, o.cost);
+  t.tier = o.next;
+  return null;
+}
+export function specialtyOffer(s: State, t: Tile, role: Specialty) {
+  if (
+    t.building !== "village" ||
+    getTile(s, t.x, t.y) !== t ||
+    !Object.hasOwn(SPECIALTIES, role)
+  )
+    return;
+  const village = townCentre(s, t);
+  const cost = coins(village.specialty ? 500 : 0);
+  const error = !isConnected(s, village)
+    ? "Нужна дорога."
+    : (village.rank ?? 1) < 2
+      ? "С уровня деревни 2"
+      : village.specialty === role
+        ? "Выбрано"
+        : !canAfford(s, cost)
+          ? "Мало золота"
+          : null;
+  return {
+    cost,
+    village,
+    error,
+    change: forecast(s, village, { specialty: role }),
+  };
+}
+export function specialize(s: State, t: Tile, role: Specialty) {
+  const o = specialtyOffer(s, t, role);
+  if (!o || o.error) return o?.error ?? "Выберите деревню.";
+  pay(s, o.cost);
+  o.village.specialty = role;
+  return null;
+}
+export function restoreLandmark(s: State, t: Tile) {
+  if (!t.revealed || !t.ruined || !isLandmark(t) || getTile(s, t.x, t.y) !== t)
+    return "Здесь нечего восстанавливать.";
+  const { gold, wood } = RESTORATION[t.building];
+  const cost = { gold, wood, food: 0 };
+  if (!canAfford(s, cost)) return "Не хватает ресурсов для восстановления.";
+  pay(s, cost);
+  delete t.ruined;
+  return null;
 }
 
 export function advance(s: State, seconds: number, offline = false): Resources {
@@ -348,13 +398,20 @@ export function advance(s: State, seconds: number, offline = false): Resources {
   return gained;
 }
 
-// Whole percentage points × 10% offline income needs three decimal places.
-const roundStock = (n: number) => Math.round(n * 1000) / 1000;
+// Quarter units × one percentage point × the 10% offline share.
+const roundStock = (n: number) => Math.round(n * 10000) / 10000;
 
 export const strength = (s: State) => s.level + s.improvements.strength;
 export const revealCost = (s: State, t: Tile) =>
-  coins(landPrice(distance(t), t.terrain === "water", s.improvements.discount));
+  coins(
+    landPrice(
+      distance(townCentre(s, t)),
+      t.terrain === "water",
+      s.improvements.discount,
+    ),
+  );
 export function exploration(s: State, t: Tile) {
+  t = townCentre(s, t);
   const total = landWork(distance(t));
   const done = t.revealed ? total : (t.work ?? 0);
   const left = Math.ceil((total - done) / strength(s));
@@ -362,7 +419,8 @@ export function exploration(s: State, t: Tile) {
   return { total, done, left, cost, remaining: cost.gold * left };
 }
 export function revealError(s: State, t: Tile): string | null {
-  if (!canReveal(s, t)) return "Начните с земли у границы ваших владений.";
+  if (getTile(s, t.x, t.y) !== t || !canReveal(s, t))
+    return "Начните с земли у границы ваших владений.";
   if (!canAfford(s, revealCost(s, t)))
     return "Не хватает золота. Нажмите на поместье, чтобы пополнить казну.";
   return null;
@@ -370,6 +428,7 @@ export function revealError(s: State, t: Tile): string | null {
 export function reveal(s: State, t: Tile): string | null {
   const error = revealError(s, t);
   if (error) return error;
+  t = townCentre(s, t);
   const { done, total, cost } = exploration(s, t);
   pay(s, cost);
   const work = done + strength(s);
@@ -378,9 +437,16 @@ export function reveal(s: State, t: Tile): string | null {
     return null;
   }
   delete t.work;
-  t.revealed = true;
-  s.explored++;
+  discoverSite(t);
+  for (const cell of townCells(s, t)) {
+    if (!cell.revealed) s.explored++;
+    cell.revealed = true;
+  }
   if (t.building === "village") collectGold(s, DISCOVERY_GOLD);
+  // A personally restored tile (including another village quarter) can
+  // finish a scouting order before the next departure.
+  const target = s.expedition?.target;
+  if (target !== undefined && s.tiles[target].revealed) delete s.expedition;
   return null;
 }
 
@@ -392,10 +458,11 @@ export const villageNeed = (s: State, t: Tile) =>
   Math.max(
     1,
     tuning.villageWork +
-      ((t.rank ?? 1) - 1) * tuning.villageWorkPerLevel -
+      ((townCentre(s, t).rank ?? 1) - 1) * tuning.villageWorkPerLevel -
       5 * s.improvements.guild,
   );
 export function villageProgress(s: State, t: Tile) {
+  t = townCentre(s, t);
   const total = villageNeed(s, t);
   const done = Math.min(total, t.taps ?? 0);
   return { total, done, left: Math.ceil((total - done) / strength(s)) };
@@ -407,6 +474,7 @@ export function tapSettlement(s: State, t: Tile): string | null {
   if (t.building !== "manor" && t.building !== "village")
     return "Выберите поселение.";
   if (!isConnected(s, t)) return "Сначала соедините деревню с поместьем.";
+  t = townCentre(s, t);
   collectGold(s, tapGold(s));
   // The chronicle counts actual presses. Only village development uses power.
   s.settlementTaps++;
@@ -418,6 +486,7 @@ export function tapSettlement(s: State, t: Tile): string | null {
 export function villageError(s: State, t: Tile): string | null {
   if (t.building !== "village" || !isConnected(s, t))
     return "Деревне нужна дорога.";
+  t = townCentre(s, t);
   if ((t.rank ?? 1) >= s.level) return "Сначала повысьте уровень поместья.";
   if ((t.taps ?? 0) < villageNeed(s, t))
     return "Нажимайте на деревню, чтобы развить её.";
@@ -427,6 +496,7 @@ export function villageError(s: State, t: Tile): string | null {
 export function upgradeVillage(s: State, t: Tile): string | null {
   const error = villageError(s, t);
   if (error) return error;
+  t = townCentre(s, t);
   pay(s, villageCost(t));
   t.rank = (t.rank ?? 1) + 1;
   t.taps = 0;
@@ -501,19 +571,9 @@ export function prepareGround(
 // Inspecting a proposed change must not mutate the map or buy an improvement.
 export function clearancePlan(s: State, t: Tile) {
   if (!canClear(t) || getTile(s, t.x, t.y) !== t) return;
-  const info = stats(s);
-  const becomesField = area(s, t, FARM_RADIUS).some(
-    (n) => n.building === "farm" && isConnected(s, n, info.roads),
-  );
   return {
     ...earthworksPlan(s, [t]),
-    income: {
-      gold: t.planted ? adjustedRate(-1, info.supply.percent) : 0,
-      wood: info.timber.has(t)
-        ? adjustedRate(-tuning.woodPerForest, info.supply.percent)
-        : 0,
-      food: becomesField ? 1 : 0,
-    },
+    income: forecast(s, t, { terrain: "grass", planted: undefined }),
   };
 }
 

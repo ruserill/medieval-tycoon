@@ -1,11 +1,24 @@
 import Phaser from "phaser";
+import { townTexture } from "./town-art";
+import { stageLabel, PLANS } from "./hamlet";
 import "./style.css";
 import { ValleyScene } from "./scene";
 import { ruinTexture } from "./ruins";
 import { demoFor } from "./demo";
 import {
   advance,
+  type Specialty,
+  type Banner,
+  BANNERS,
+  REGIONS,
+  regionAt,
+  SPECIALTIES,
+  improveWorkshop,
+  specialize,
+  restoreLandmark,
+  towerDiscovery,
   BUILDINGS,
+  lostSite,
   build,
   buildError,
   COSTS,
@@ -21,6 +34,9 @@ import {
   DISCOVERY_GOLD,
   IMPROVEMENTS,
   getTile,
+  townCentre,
+  townCells,
+  isTownCentre,
   isConnected,
   LEVEL_NAMES,
   MAP_SIZE,
@@ -44,11 +60,23 @@ import {
   type State,
   type Tile,
 } from "./game";
+import { commission, runExpedition } from "./expedition";
 import { restore, SAVE_KEY, serialize } from "./save";
 import { demolish, demolitionPlan, resumeFarming } from "./demolition";
-import { buildRoad, planRoad, endpointError } from "./roads";
+import {
+  buildRoad,
+  planRoad,
+  endpointError,
+  type Axis,
+  repairPlan,
+  repairRoad,
+} from "./roads";
 import {
   amount,
+  specialtyPanel,
+  workshopPanel,
+  expeditionPanel,
+  expeditionReport,
   buildingsMenu,
   clearancePanel,
   clearLabel,
@@ -86,10 +114,30 @@ try {
 }
 const restored = restore(raw);
 let state: State = demo?.state ?? restored.state;
+// Keep a byte-for-byte copy on this device before migrating a one-tile map.
+// Crowded settlements retain their original footprint so no building is lost.
+const beforeTownsKey = SAVE_KEY + ".before-towns";
+let previousMap: string | null = null;
+if (!demo && storageAvailable) {
+  try {
+    previousMap = localStorage.getItem(beforeTownsKey);
+    if (
+      raw &&
+      !restored.invalid &&
+      !previousMap &&
+      JSON.parse(raw).towns === undefined
+    ) {
+      localStorage.setItem(beforeTownsKey, raw);
+      previousMap = raw;
+    }
+  } catch {
+    /* The current game can still be exported if local storage is full. */
+  }
+}
 let selected = getTile(state, 0, 0)!;
 let tool: Tool = "inspect";
 let quick = false;
-type TapAction = "build" | "clear" | "sow" | "demolish" | "replace";
+type TapAction = "restore" | "build" | "clear" | "sow" | "demolish" | "replace";
 let pendingTap: { tile: Tile; tool: Tool; action: TapAction } | undefined;
 let lastTick = Date.now();
 let lastSave = 0;
@@ -101,6 +149,9 @@ let panel:
   | "clear"
   | "demolish"
   | "pave"
+  | "repair"
+  | "specialty"
+  | "workshop"
   | "strength"
   | keyof typeof resourceNames
   | undefined;
@@ -151,7 +202,7 @@ $("#app").innerHTML = `
     </section>
     <aside class="inspector" aria-label="Выбранная клетка">
       <button id="collapse-inspector" aria-label="Свернуть описание клетки">${icon("minus")}</button>
-      <div class="section-label">ВАШИ ВЛАДЕНИЯ <span id="coordinates">0 : 0</span></div>
+      <div class="section-label"><b id="region">ВАШИ ВЛАДЕНИЯ</b> <span id="coordinates">0 : 0</span></div>
       <div class="tile-art"><div class="art-halo"></div><img id="tile-image" alt=""/><span id="tile-tag">Сердце долины</span></div>
       <div class="inspector-body"><div class="eyebrow" id="tile-kicker">УРОВЕНЬ 1</div><h2 id="tile-title">Ваше поместье</h2><p id="tile-description"></p><div id="tile-detail"></div><div id="tile-action"></div><div id="tap-hint" aria-live="polite" hidden></div></div>
       <div class="inspector-foot">${icon("leaf")} У каждого места — своя история</div>
@@ -396,6 +447,7 @@ function tapAction(t: Tile): TapAction | undefined {
   if (isRoute(t)) return "demolish";
   if (tool !== "inspect")
     return !quick && !buildError(state, t, tool) ? "build" : undefined;
+  if (t.ruined) return "restore";
   if (canDemolish(t)) return "demolish";
   if (canClear(t)) return "clear";
   if (t.fallow) return "sow";
@@ -404,6 +456,8 @@ function tapAction(t: Tile): TapAction | undefined {
 
 function tapHint(t: Tile, action: TapAction) {
   const again = "Ещё раз по клетке — ";
+  if (action === "restore")
+    return again + "восстановить постройку за указанную цену";
   if (action === "build")
     return again + (tool === "forest" ? "посадить лес" : "построить");
   if (action === "sow") return again + "возобновить посев";
@@ -454,6 +508,15 @@ function performTap(action: TapAction) {
     return requestRoad(!plan.earthworks.price && !plan.earthworks.veins);
   }
   tick();
+  if (action === "restore") {
+    const e = restoreLandmark(state, selected);
+    if (e) return fail(e);
+    return changed(
+      isConnected(state, selected)
+        ? "Постройка восстановлена."
+        : "Постройка восстановлена. Подведите дорогу.",
+    );
+  }
   if (action === "sow") {
     const error = resumeFarming(state, selected);
     if (error) return fail(error);
@@ -526,9 +589,13 @@ function pickRoad(t: Tile) {
   requestRoad();
 }
 
+let pickedBend: Axis | undefined;
 function selectedRoadPlan() {
   const from = scene.roadStart;
-  return planRoad(state, from ?? selected, selected, { replace: !from });
+  return planRoad(state, from ?? selected, selected, {
+    replace: !from,
+    bend: pickedBend,
+  });
 }
 
 function requestRoad(confirmed = false) {
@@ -536,10 +603,11 @@ function requestRoad(confirmed = false) {
   tick();
   const from = scene.roadStart;
   const t = selected;
+  if (!confirmed) pickedBend = undefined;
   const quote = selectedRoadPlan();
   if (
     !confirmed &&
-    (!from || quote.earthworks.price || quote.earthworks.veins)
+    (!from || quote.turn || quote.earthworks.price || quote.earthworks.veins)
   ) {
     roadPreview(t);
     renderInspector();
@@ -551,6 +619,7 @@ function requestRoad(confirmed = false) {
   const plan = buildRoad(state, from ?? t, t, {
     replace: !from,
     hire: confirmed,
+    bend: quote.turn ? quote.axis : undefined,
   });
   if (plan.error) {
     roadPreview(t);
@@ -628,6 +697,7 @@ function doUpgrade() {
   changed(
     `${LEVEL_NAMES[state.level - 1]} · Уровень ${state.level}. Сила клика ${strength(state)}. +${tapGold(state)} золота за нажатие.`,
   );
+  scene.festival(selected);
 }
 
 const lastMarkup = new Map<string, string>();
@@ -716,6 +786,10 @@ function render() {
 function renderInspector(info = stats(state)) {
   const t = selected;
   $("#coordinates").textContent = t.x + " : " + t.y;
+  const landscape = REGIONS[regionAt(t)];
+  const known = t.revealed || scene.sightAt(t) !== undefined;
+  $("#region").textContent = known ? landscape.name : "За туманом";
+  $("#region").title = known ? landscape.hint : "";
   const view = tilePanel(
     state,
     t,
@@ -751,7 +825,7 @@ function mapHint(t: Tile, roads: Set<string>) {
   if (mouse && tool !== "inspect")
     return "Правая кнопка мыши или Esc отменяет строительство";
   if (tool === "road")
-    return "Выберите две точки по прямой · Дважды на одну клетку для одного участка";
+    return "Выберите две точки · Для поворота сравните два маршрута";
   if (!t.revealed)
     return canReveal(state, t)
       ? "Цена указана за одно нажатие · Перетаскивайте карту"
@@ -786,11 +860,28 @@ function fillArt() {
     });
 }
 function selectedArt(t: Tile) {
-  if (!t.revealed)
-    return scene.sightAt(t) === undefined ? "fog" : ruinTexture(t);
+  if (!t.revealed) {
+    if (scene.sightAt(t) === undefined) return "fog";
+    if (
+      t.building === "village" &&
+      townCells(state, t).length === 4 &&
+      townCells(state, t).every((n) => scene.sightAt(n) !== undefined)
+    )
+      return townTexture(scene, state, t);
+    const site = lostSite(t);
+    return site ? "ruined-" + site : ruinTexture(t);
+  }
+  if (
+    (t.building === "manor" || t.building === "village") &&
+    townCells(state, t).length === 4 &&
+    scene.textures
+  )
+    return townTexture(scene, state, t);
   if (t.building === "manor") return manorArt(state);
+  if (t.ruined) return "ruined-" + t.building;
   if (t.building === "bridge") return "bridge-" + t.bridgeAxis;
   if (t.building) return t.building;
+  if (t.terrain === "forest" && regionAt(t) === "pines") return "pines";
   if (t.terrain !== "grass") return t.terrain;
   if (tool === "farm" || tool === "lumber") return tool;
   return stats(state).fields.has(t) ? "field" : "grass0";
@@ -825,15 +916,36 @@ $("#tile-action").addEventListener("click", (e) => {
   if (action === "tap") gather(selected);
   if (action === "reveal") explore(selected);
   if (action === "clear" || action === "demolish") showMenu(action);
-  if (action === "sow" || action === "build") performTap(action);
+  if (action === "sow" || action === "build" || action === "restore")
+    performTap(action);
   if (action === "replace" && tool === "road") requestRoad();
 });
 $("#tile-detail").addEventListener("click", (e) => {
+  const id = (e.target as Element).closest("button")?.id;
+  if (id === "specialty" || id === "workshop") return showMenu(id);
+  if (id === "remove-ruins") return showMenu("demolish");
+  if (id === "tower-finding") {
+    const to = towerDiscovery(state, selected);
+    if (to) {
+      setTool("inspect");
+      scene.focusOn(to);
+    }
+    return;
+  }
+  if (id === "repair-link") return showMenu("repair");
   if (!(e.target as Element).closest("#village-upgrade")) return;
   tick();
   const error = upgradeVillage(state, selected);
   if (error) fail(error);
-  else changed("Деревня выросла до уровня " + selected.rank + ".");
+  else {
+    const town = townCentre(state, selected);
+    const stage =
+      townCells(state, town).length === 4
+        ? " · " + stageLabel(town.rank!, PLANS[0], town.specialty ?? "food")
+        : "";
+    changed("Деревня · Уровень " + town.rank + stage);
+    scene.festival(selected);
+  }
 });
 $("#quest-content").addEventListener("click", (e) => {
   const id = (e.target as Element).closest("button")?.id;
@@ -864,38 +976,48 @@ $("#help").addEventListener("click", () =>
   modal(`<span class="dialog-emblem">${icon("leaf")}</span><div class="eyebrow">ТИХАЯ ДОЛИНА</div><h2>Как играть</h2>
   <ol><li><strong>Соберите золото.</strong> Нажмите 40 раз на поместье. В летописи появится кнопка бесплатного повышения уровня. Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота за нажатие. Пробел собирает золото с выбранной подключённой деревни или с поместья.</li>
   <li><strong>Восстановите земли.</strong> Обзор от границы — ${sightRange(state)}. В «Улучшениях» изучите картографию, чтобы видеть дальше. Радиус дозорной башни — ${towerRadius(state)}. Дальние клетки можно осмотреть бесплатно. Исследовать можно соседние клетки с ценой. Вы платите за каждое нажатие. Сила клика показывает, сколько работы выполняет один щелчок. Нажмите на руку вверху, чтобы увидеть расчёт.</li>
-  <li><strong>Найдите соседей.</strong> За восстановление деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню в одном ряду. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. На открытой реке появится мост. Второе нажатие по той же свободной клетке строит один участок. Для отмены нажмите × или Esc. Подключённая деревня даёт 35 жителей и доход.</li>
-  <li><strong>Развивайте долину.</strong> Нажатие на подключённую деревню добавляет к её развитию столько очков, сколько у вас силы клика. Когда шкала заполнится, повысьте уровень деревни в карточке. В летописи каждое нажатие считается один раз.</li>
-  <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. Общие участки приносят доход один раз. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
+  <li><strong>Найдите соседей.</strong> На новой карте у поселения четыре клетки с общим уровнем. За восстановление всей деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню. Для дороги с поворотом выберите один из двух путей. На разорванной дороге выберите «Восстановить связь», чтобы увидеть цену ремонта. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. На открытой реке появится мост. Второе нажатие по той же свободной клетке строит один участок. Для отмены нажмите × или Esc. Подключённая деревня даёт 35 жителей и доход.</li>
+  <li><strong>Развивайте долину.</strong> Нажатие на подключённую деревню добавляет к её развитию столько очков, сколько у вас силы клика. Когда шкала заполнится, повысьте уровень деревни в карточке. В летописи каждое нажатие считается один раз. Со 2-го уровня деревни выберите занятие жителей. Хлебопашцы и лесники помогают соседним хозяйствам, торговцы приносят больше золота.</li>
+  <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. На речном лугу с цветами урожай вдвое выше. Ферму, лесопилку и шахту можно улучшить дважды. Общий участок приносит доход один раз по лучшей выработке. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
   <li><strong>Расчистите участок.</strong> В режиме «Исследовать» нажмите на открытый лес или камни и выберите действие в карточке. Вырубка бесплатна. Для камней один раз наймите землекопов за ${number(IMPROVEMENTS.earthworks.price)} золота, в том числе при прокладке дороги.</li>
   <li><strong>Подтвердите действие.</strong> Выберите клетку для стройки, расчистки или сноса. Нажмите на неё ещё раз для подтверждения или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем. Удаление золотой жилы требует отдельного подтверждения.</li>
   <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Поместье и деревни защищены.</li>
   <li><strong>Следите за запасами.</strong> Нажмите на еду вверху, чтобы увидеть норму для ваших жителей. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на 30%. Урожай и золото за клик сохраняются.</li>
-  <li><strong>Получайте доход.</strong> Выплаты приходят раз в 9 секунд. В отсутствие игрока зачисляется 10% дохода за первый час.</li></ol>
+  <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите сад, часовню или мельницу. Для дохода нужна дорога.</li>
+  <li><strong>Отправляйте разведчиков.</strong> С 3-го уровня нажмите на золото и выберите «Разведчики». Чтобы задать цель, сначала выберите закрытую клетку. Отряд тратит золото в пределах вашего лимита, пока вы в отъезде. По умолчанию разведчики остаются дома.</li>
+  <li><strong>Получайте доход.</strong> Нажмите на ресурс, чтобы увидеть его источники. Выплаты приходят раз в 9 секунд. В отсутствие игрока зачисляется 10% дохода за первый час.</li></ol>
   <p class="hint">Два пальца или колесо меняют масштаб. «Вся карта» позволяет переместиться без расходов. Стрелки выбирают клетку, Enter выполняет действие. Правая кнопка мыши или Esc отменяет строительство.</p>`),
 );
 $("#settings").addEventListener("click", () => {
+  const sound = `<label class="quick"><input id="bells" type="checkbox" ${state.bellsMuted ? "" : "checked"}/> Колокола при повышении уровня</label>`;
   if (demo) {
     modal(
-      `<h2>Пробная долина</h2><p>Это отдельная карта. При перезагрузке она вернётся в исходное состояние. Сохранение вашей игры останется прежним.</p><a class="primary" href="/">К моей игре ${icon("arrow")}</a><a href="?demo=${demo.name}" class="secondary">Начать проверку заново</a>`,
+      `<h2>Пробная долина</h2>${sound}<p>Это отдельная карта. При перезагрузке она вернётся в исходное состояние. Сохранение вашей игры останется прежним.</p><a class="primary" href="/">К моей игре ${icon("arrow")}</a><a class="secondary" href="?gallery=towns">Альбом посёлков</a><a href="?demo=${demo.name}" class="secondary">Начать проверку заново</a>`,
     );
     return;
   }
   modal(
-    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Карта ${MAP_SIZE}×${MAP_SIZE}. Открыто земель — ${state.explored}.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p><label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><hr><button id="reset" class="danger-button">Начать новую историю</button><p class="hint">Потребуется подтверждение. Текущий прогресс будет заменён.</p>`,
+    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Карта ${MAP_SIZE}×${MAP_SIZE}. Открыто земель — ${state.explored}.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?gallery=towns">Альбом посёлков · эскизы до 20-го уровня</a><hr><button id="reset" class="danger-button">Начать новую историю</button><p class="hint">Потребуется подтверждение. Текущий прогресс будет заменён.</p>`,
   );
-  $("#export").addEventListener("click", () => {
-    tick();
-    save();
+  function download(data: string, filename: string) {
     const url = URL.createObjectURL(
-      new Blob([serialize(state)], { type: "application/json" }),
+      new Blob([data], { type: "application/json" }),
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "quiet-valley-save.json";
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  $("#export").addEventListener("click", () => {
+    tick();
+    save();
+    download(serialize(state), "quiet-valley-save.json");
   });
+  if (previousMap)
+    $("#backup-map").addEventListener("click", () =>
+      download(previousMap!, "quiet-valley-before-towns.json"),
+    );
   $("#import").addEventListener("change", async (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
@@ -973,10 +1095,16 @@ function resetTools() {
   setTool("inspect");
 }
 function menuContent() {
+  if (panel === "specialty") return specialtyPanel(state, selected);
+  if (panel === "workshop") return workshopPanel(state, selected);
   if (panel === "strength") return strengthPanel(state, selected);
   if (panel === "clear") return clearancePanel(state, selected);
   if (panel === "demolish") return demolitionPanel(state, selected);
   if (panel === "pave") return roadPanel(state, selectedRoadPlan());
+  if (panel === "repair") {
+    const plan = repairPlan(state, selected);
+    return plan ? roadPanel(state, plan, true) : "<p>Нет доступного пути.</p>";
+  }
   if (panel === "build") return buildingsMenu(state, quick);
   if (panel === "improve") return improvementsMenu(state);
   return panel ? resourcePanel(state, panel, demo?.name === "food") : "";
@@ -1007,15 +1135,84 @@ function updateMenu() {
 $("#modal").addEventListener("close", () => {
   // A dialog can reopen before the previous asynchronous close event fires.
   // That event must not clear the action belonging to the new dialog.
-  if (!$<HTMLDialogElement>("#modal").open) panel = undefined;
+  if (!$<HTMLDialogElement>("#modal").open) {
+    if (panel === "pave") pickedBend = undefined;
+    panel = undefined;
+  }
+});
+$("#modal-body").addEventListener("submit", (e) => {
+  if ((e.target as HTMLElement).id !== "commission") return;
+  e.preventDefault();
+  tick();
+  const amount = $<HTMLInputElement>("#scout-budget").valueAsNumber;
+  const error = commission(
+    state,
+    amount,
+    selected.revealed ? undefined : selected,
+  );
+  if (error) {
+    $("#order-error").textContent = error;
+    return;
+  }
+  $<HTMLDialogElement>("#modal").close();
+  changed(
+    "Отряд выйдет в путь, когда вы покинете игру. Лимит — " +
+      number(amount) +
+      " золота.",
+  );
 });
 $("#modal-body").addEventListener("change", (e) => {
+  if ((e.target as Element).id === "bells") {
+    if ((e.target as HTMLInputElement).checked) delete state.bellsMuted;
+    else state.bellsMuted = true;
+    save();
+  }
   if ((e.target as Element).id === "quick")
     quick = (e.target as HTMLInputElement).checked;
 });
 $("#modal-body").addEventListener("click", (e) => {
   const button = (e.target as Element).closest("button");
   if (!button || button.disabled) return;
+  if (button.id === "scouts-menu") {
+    tick();
+    modal(expeditionPanel(state, selected));
+    return;
+  }
+  if (button.id === "scouts-stop") {
+    delete state.expedition;
+    $<HTMLDialogElement>("#modal").close();
+    changed("Разведчики отозваны.");
+    return;
+  }
+  if (
+    panel === "build" &&
+    button.dataset.banner &&
+    Object.hasOwn(BANNERS, button.dataset.banner)
+  ) {
+    state.banner = button.dataset.banner as Banner;
+    $<HTMLDialogElement>("#modal").close();
+    changed("Знамя королевства · " + BANNERS[state.banner][0]);
+    return;
+  }
+  if (panel === "specialty" && button.dataset.specialty) {
+    tick();
+    const id = button.dataset.specialty as Specialty;
+    const err = specialize(state, selected, id);
+    if (err) return fail(err);
+    $<HTMLDialogElement>("#modal").close();
+    changed("Занятие деревни · " + SPECIALTIES[id].name);
+    return;
+  }
+  if (panel === "workshop") {
+    if (button.id === "workshop-confirm") {
+      tick();
+      const err = improveWorkshop(state, selected);
+      if (err) return fail(err);
+      changed("Производство улучшено до уровня " + selected.tier + ".");
+    }
+    $<HTMLDialogElement>("#modal").close();
+    return;
+  }
   if (button.hasAttribute("data-granary")) {
     panel = "food";
     updateMenu();
@@ -1030,7 +1227,26 @@ $("#modal-body").addEventListener("click", (e) => {
     render();
     return;
   }
+  if (panel === "repair") {
+    $<HTMLDialogElement>("#modal").close();
+    if (button.id === "road-confirm") {
+      tick();
+      const p = repairRoad(state, selected);
+      if (!p || p.error) return fail(p?.error ?? "Путь недоступен.");
+      changed(`Связь восстановлена · −${number(p.price)} золота`);
+    }
+    return;
+  }
   if (panel === "pave") {
+    if (button.dataset.bend) {
+      pickedBend = button.dataset.bend === "x" ? "x" : "y";
+      scene.showPlan(selectedRoadPlan());
+      updateMenu();
+      $<HTMLButtonElement>(`[data-bend="${pickedBend}"]`).focus({
+        preventScroll: true,
+      });
+      return;
+    }
     $<HTMLDialogElement>("#modal").close();
     if (button.id === "road-confirm") requestRoad(true);
     return;
@@ -1127,11 +1343,23 @@ else if (restored.invalid)
   toast("Не удалось прочитать сохранение. Начата новая история.");
 else if (!storageAvailable)
   toast("Сохранение недоступно. Скачивайте копию прогресса через настройки.");
-else if (restored.seconds >= 60)
+else if (
+  restored.seconds >= 60 ||
+  restored.survey.steps ||
+  restored.survey.status
+)
   modal(`<span class="dialog-emblem">${icon("sun")}</span><div class="eyebrow">С ВОЗВРАЩЕНИЕМ</div>
-  <h2>Долина ждала вас.</h2><p>Доход за ${Math.floor(restored.seconds / 60)} мин. отсутствия</p>
-  <div class="offline-reward">${amount(restored.offline)}</div>
+  <h2>Долина ждала вас.</h2><p>Доход за ${restored.seconds < 60 ? Math.floor(restored.seconds) + " с" : Math.floor(restored.seconds / 60) + " мин."} отсутствия</p>
+  <div class="offline-reward">${amount(restored.offline)}</div>${expeditionReport(restored.survey)}
   <p class="hint">В отсутствие игрока зачисляется 10% дохода за первый час. Еда портится на 5% за цикл.</p>`);
+else if (
+  previousMap === raw &&
+  raw &&
+  state.tiles.some((t) => isTownCentre(t) && townCells(state, t).length === 1)
+)
+  toast(
+    "В тесных местах поселения остались на одной клетке. Копия старой карты в настройках.",
+  );
 const meter = $(".income-meter");
 const bar = $(".income-meter i");
 function updateTime() {
@@ -1166,8 +1394,18 @@ document.addEventListener("visibilitychange", () => {
     save();
   } else if (!document.hidden && hiddenSince !== null) {
     lastTick = Date.now();
-    advance(state, (lastTick - hiddenSince) / 1000, true);
+    const away = (lastTick - hiddenSince) / 1000;
+    advance(state, away, true);
+    const survey = runExpedition(state, away);
     hiddenSince = null;
+    if (survey.steps || survey.status) {
+      if ($<HTMLDialogElement>("#modal").open)
+        $<HTMLDialogElement>("#modal").close();
+      resetTools();
+      scene.redraw();
+      renderArt();
+      modal(`<h2>Отчёт разведчиков</h2>${expeditionReport(survey)}`);
+    }
     render();
     save();
   }

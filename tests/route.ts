@@ -37,7 +37,7 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
     ms += Math.round(seconds * 1000);
   }
   function snapshot() {
-    const { villages, income, population, forests } = stats(state);
+    const { villages, income, population, forests, fields } = stats(state);
     return {
       level: state.level,
       seconds: Math.round(ms / 1000),
@@ -50,7 +50,8 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
       gold: Math.floor(state.resources.gold),
       income: income.gold,
       food: Math.floor(state.resources.food),
-      fields: income.food,
+      fields: fields.size,
+      harvest: income.food,
       settlementTaps: state.settlementTaps,
     };
   }
@@ -119,6 +120,10 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
     [-1, 0],
     [-2, 0],
     [-3, 0],
+  ])
+    open(x, y);
+  grow();
+  for (const [x, y] of [
     [1, 0],
     [2, 0],
     [3, 0],
@@ -129,11 +134,10 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
     [-1, 2],
   ])
     open(x, y);
-  grow();
   route(0, 0, -3, 0);
   route(0, 0, 3, 0);
   grow();
-  expandTo(56);
+  expandTo(74);
   // Keep the gold vein at (-3, 3) for a mine. Approach from the south.
   for (let x = -1; x >= -4; x--) open(x, 4);
   open(-4, 3);
@@ -165,7 +169,7 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
   route(0, 0, 0, -3);
   place(0, -4, "farm");
   for (const t of state.tiles.filter(
-    (t) => t.revealed && t.building === "village",
+    (t) => t.revealed && t.building === "village" && t.partOf === undefined,
   )) {
     for (let rank = 1; rank < 4; rank++) {
       const n = villageProgress(state, t).left;

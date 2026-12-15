@@ -8,6 +8,7 @@ import {
   line,
   shadeEdges,
 } from "./drawing";
+import { countryTextures } from "./countryside-art";
 import { makeRuins } from "./ruins";
 
 export const TILE_HALF_WIDTH = 48;
@@ -30,10 +31,11 @@ const footings: Record<string, Point> = {
   tower: [77, 136],
   forest: [80, 146],
   meadow: [80, 148],
+  pines: [80, 140],
 };
 export function placeObject(image: Phaser.GameObjects.Image, texture: string) {
   const manor = texture.startsWith("manor");
-  const [x, y] = footings[manor ? "manor" : texture];
+  const [x, y] = footings[manor ? "manor" : texture] ?? [80, 140];
   return image
     .setOrigin(x / (manor ? 200 : 160), y / (manor ? 220 : 170))
     .setDisplaySize(manor ? 130 : 112, manor ? 143 : 119);
@@ -553,6 +555,7 @@ export function makeTextures(scene: Phaser.Scene) {
     1,
   );
   makeRuins(texture);
+  countryTextures(texture);
   texture("fog", 96, 48, (c) => mist(c, 96, 48));
   texture("forest", 160, 170, (c) => {
     tree(c, 62, 139, 0.85, 1);
@@ -832,58 +835,68 @@ export function makeTextures(scene: Phaser.Scene) {
       ellipse(c, x, y, 1.9, 1, "#ad9c72");
   });
   for (const axis of ["x", "y"]) {
-    texture("bridge-" + axis, 100, 80, (c) => {
-      c.translate(50, 40);
-      if (axis === "y") c.scale(-1, 1);
-      // The centre line runs from one tile midpoint to the opposite one.
-      const point = (u: number, v: number, h = 0): Point => [
-        24 * u - 11 * v,
-        12 * u + 5.5 * v - h,
-      ];
-      poly(
-        c,
-        [
-          point(-1, -1, -5),
-          point(1, -1, -5),
-          point(1, 1, -5),
-          point(-1, 1, -5),
-        ],
-        "#28465864",
-      );
-      for (const side of [-1, 1]) {
-        line(c, [point(-1, side, -1), point(1, side, -1)], "#57361f", 5);
-        for (const u of [-0.9, 0, 0.9])
-          line(c, [point(u, side, -4), point(u, side, 5)], "#805033", 4);
-      }
-      for (let i = 0; i < 10; i++) {
-        const u = (i - 5) / 5;
-        poly(
-          c,
-          [
-            point(u, -1, 2),
-            point(u + 0.19, -1, 2),
-            point(u + 0.19, 1, 2),
-            point(u, 1, 2),
-          ],
-          ["#d3995a", "#ecc283", "#ddaa70"][i % 3],
-          "#875332",
-        );
-      }
-      for (const side of [-1, 1]) {
-        for (const u of [-0.92, 0, 0.92]) {
-          line(c, [point(u, side, 1), point(u, side, 11)], "#825233", 4);
-          const [x, y] = point(u, side, 11);
-          ellipse(c, x, y, 2.4, 1.4, "#ffe2a1");
+    // The inspector uses the complete bridge. On the map the front rail
+    // and deck straddle the travellers in the display list.
+    for (const layer of ["", "-deck", "-rail"])
+      texture("bridge-" + axis + layer, 100, 80, (c) => {
+        c.translate(50, 40);
+        if (axis === "y") c.scale(-1, 1);
+        // The centre line runs from one tile midpoint to the opposite one.
+        const point = (u: number, v: number, h = 0): Point => [
+          24 * u - 11 * v,
+          12 * u + 5.5 * v - h,
+        ];
+        if (layer !== "-rail") {
+          poly(
+            c,
+            [
+              point(-1, -1, -5),
+              point(1, -1, -5),
+              point(1, 1, -5),
+              point(-1, 1, -5),
+            ],
+            "#28465864",
+          );
+          for (const side of [-1, 1]) {
+            line(c, [point(-1, side, -1), point(1, side, -1)], "#57361f", 5);
+            for (const u of [-0.9, 0, 0.9])
+              line(c, [point(u, side, -4), point(u, side, 5)], "#805033", 4);
+          }
+          for (let i = 0; i < 10; i++) {
+            const u = (i - 5) / 5;
+            poly(
+              c,
+              [
+                point(u, -1, 2),
+                point(u + 0.19, -1, 2),
+                point(u + 0.19, 1, 2),
+                point(u, 1, 2),
+              ],
+              ["#d3995a", "#ecc283", "#ddaa70"][i % 3],
+              "#875332",
+            );
+          }
         }
-        line(c, [point(-0.98, side, 8), point(0.98, side, 8)], "#724327", 3);
-        line(
-          c,
-          [point(-0.98, side, 9.3), point(0.98, side, 9.3)],
-          "#edbf7f",
-          1.3,
-        );
-      }
-    });
+        for (const side of [-1, 1]) {
+          if (
+            (layer === "-rail" && side === -1) ||
+            (layer === "-deck" && side === 1)
+          )
+            continue;
+          for (const u of [-0.92, 0, 0.92]) {
+            line(c, [point(u, side, 1), point(u, side, 11)], "#825233", 4);
+            const [x, y] = point(u, side, 11);
+            ellipse(c, x, y, 2.4, 1.4, "#ffe2a1");
+          }
+          line(c, [point(-0.98, side, 8), point(0.98, side, 8)], "#724327", 3);
+          line(
+            c,
+            [point(-0.98, side, 9.3), point(0.98, side, 9.3)],
+            "#edbf7f",
+            1.3,
+          );
+        }
+      });
   }
   texture("field", 100, 58, (c) => {
     // Match the exact ground origin of the 96×48 grid. Leave a grassy border

@@ -3,12 +3,17 @@ import {
   build,
   getTile,
   newGame,
+  seedValley,
   reveal,
   tapSettlement,
   upgrade,
 } from "../src/game";
 import { serialize, SAVE_KEY } from "../src/save";
 import { playChapter } from "../tests/route";
+import { demoTowns, demoFor } from "../src/demo";
+import { demolish } from "../src/demolition";
+import { readFile } from "node:fs/promises";
+import { unzipSync } from "fflate";
 
 async function load(page: Page, initial?: string) {
   await page.clock.setFixedTime(new Date("2026-01-01T12:00:00Z"));
@@ -90,7 +95,7 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   );
   await expect(page.locator("#goal-progress")).toHaveAttribute(
     "aria-valuenow",
-    "5",
+    "11",
   );
   expect(await gold(page)).toBe(8466);
   await page.locator("#zoom-in").click();
@@ -110,7 +115,7 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await click(-1, 4);
   await expect(page.locator("#goal-progress")).toHaveAttribute(
     "aria-valuenow",
-    "6",
+    "12",
   );
   expect(await gold(page)).toBe(8356);
   await click(-1, 4);
@@ -157,7 +162,7 @@ test("distant tiles, dragging and overview navigation are free, even at the edge
   await click(0, 1);
   await click(0, 1);
   expect(await gold(page)).toBe(start - 100);
-  await expect(page.locator("#map-info")).toContainText("Земли 2 /");
+  await expect(page.locator("#map-info")).toContainText("Земли 5 /");
 });
 
 test("keyboard and inspector select without charging and respect insufficient gold", async ({
@@ -175,7 +180,7 @@ test("keyboard and inspector select without charging and respect insufficient go
   await expect(page.locator("#do-action")).toBeDisabled();
   await page.keyboard.press("Enter");
   expect(await gold(page)).toBe(0);
-  expect((await saved(page)).explored).toBe(2);
+  expect((await saved(page)).explored).toBe(5);
 });
 
 test.describe("phone", () => {
@@ -304,7 +309,9 @@ test("two endpoints preview the price and buy one continuous road across the riv
   const start = await gold(page);
   await click(0, 0);
   await click(1, 1);
-  await expect(page.locator("#route-info")).toContainText("ряду");
+  await expect(page.locator("#modal")).toContainText("Выберите поворот");
+  await expect(page.locator("[data-bend]")).toHaveCount(2);
+  await page.locator("#road-cancel").click();
   expect(await gold(page)).toBe(start);
   await click(5, 0);
   await expect(page.locator("#route-info")).toContainText("берег");
@@ -345,7 +352,9 @@ test("two endpoints preview the price and buy one continuous road across the riv
 });
 
 function productiveValley() {
-  const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+  // A deliberately tight old valley. Keep one-tile settlements for these
+  // legacy construction checks. New town footprints are exercised separately.
+  const s = seedValley(Date.parse("2026-01-01T12:00:00Z"));
   s.level = 9;
   s.resources.food = 13;
   for (let x = -1; x <= 1; x++) {
@@ -383,7 +392,7 @@ test.describe("construction on touch screens", () => {
     expect(await gold(page)).toBe(4984);
     await page.locator("#cancel-road").tap();
     await menu.tap();
-    await expect(page.locator(".building-thumb")).toHaveCount(5);
+    await expect(page.locator(".building-thumb")).toHaveCount(8);
     await expect
       .poll(() =>
         page
@@ -583,7 +592,7 @@ test("cartography updates the selected fog tile, persists both ranks and never b
   delete legacy.improvements.cartography;
   await load(page, JSON.stringify(legacy));
   const { click } = await map(page);
-  await click(-3, 0);
+  await click(-4, 0);
   const art = page.locator("#tile-image");
   await expect(art).toHaveAttribute("data-art", "fog");
   await page.locator("[data-tool=improve]").click();
@@ -598,7 +607,7 @@ test("cartography updates the selected fog tile, persists both ranks and never b
   await rank.click();
   await expect(rank).toBeDisabled();
   await expect(rank).toContainText("Изучено");
-  await expect(art).toHaveAttribute("data-art", "ruin-village-0");
+  await expect(art).toHaveAttribute("data-art", "town-village-0-yard");
   await page.locator("#modal-close").click();
   await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
   await expect(page.locator("#do-action")).toBeDisabled();
@@ -609,12 +618,12 @@ test("cartography updates the selected fog tile, persists both ranks and never b
     /^data:image/,
   );
   await click(-3, 0, 2);
-  await expect(art).toHaveAttribute("data-art", "ruin-village-0");
+  await expect(art).toHaveAttribute("data-art", "town-village-0-yard");
   await expect(page.locator("#do-action")).toBeDisabled();
-  await click(-4, 0);
+  await click(-5, 0);
   await expect(art).toHaveAttribute("data-art", "fog");
   const persisted = await saved(page);
-  expect(persisted.explored).toBe(1);
+  expect(persisted.explored).toBe(4);
   expect(persisted.improvements.cartography).toBe(2);
 });
 
@@ -678,7 +687,7 @@ test("Space collects once per press, selects the village when connected and neve
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
   expect(await gold(page)).toBe(5050);
-  expect((await saved(page)).explored).toBe(1);
+  expect((await saved(page)).explored).toBe(4);
   await page.locator("#help").click();
   await page.keyboard.press("Space");
   expect(await gold(page)).toBe(5050);
@@ -691,7 +700,7 @@ test("Space collects once per press, selects the village when connected and neve
     "aria-valuenow",
     "2",
   );
-  expect(await gold(page)).toBe(7906);
+  expect(await gold(page)).toBe(7914);
 });
 
 test("village development uses the same power on the map, in the inspector and with Space", async ({
@@ -821,7 +830,10 @@ test("buying click strength updates the remaining price and the selected tile im
   const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
   s.level = 5;
   s.resources.gold = 34000;
-  for (let y = 1; y <= 7; y++) expect(reveal(s, getTile(s, 0, y)!)).toBeNull();
+  for (let y = 1; y <= 7; y++) {
+    const t = getTile(s, 0, y)!;
+    if (!t.revealed) expect(reveal(s, t)).toBeNull();
+  }
   await load(page, serialize(s));
   await page.locator("#game").focus();
   for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
@@ -901,7 +913,7 @@ test.describe("village crossing on a phone", () => {
     await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "data-art",
-      "ruin-village-0",
+      "town-village-0-yard",
     );
     const { point } = await map(page);
     const first = point(-3, 0),
@@ -910,7 +922,7 @@ test.describe("village crossing on a phone", () => {
     await expect(page.locator("#tile-title")).toHaveText("Деревня");
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "data-art",
-      "village",
+      /^town-village-1-/,
     );
     await expect(page.locator("#population")).toHaveText("60");
     await page.locator("[data-tool=road]").tap();
@@ -918,7 +930,7 @@ test.describe("village crossing on a phone", () => {
     await page.touchscreen.tap(last.x, last.y);
     await expect(page.locator("#population")).toHaveText("95");
     await expect(page.locator("#gold-rate")).toHaveText("+330 / 9 с");
-    expect(await gold(page)).toBe(7836);
+    expect(await gold(page)).toBe(7852);
     await page.screenshot({ path: "test-results/crossing.png" });
     await page.reload();
     await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
@@ -1308,6 +1320,8 @@ function castleQuest() {
   s.tickMs = 0;
   s.lastSaved = Date.parse("2026-01-01T12:00:00Z");
   s.resources = { gold: 35000, wood: 50, food: 240 };
+  // Rest one riverside plot to isolate an exact harvest of 13 food.
+  getTile(s, 6, -1)!.fallow = true;
   return s;
 }
 
@@ -1324,7 +1338,7 @@ test("a completed castle quest explains the last ten harvests, then enables the 
   await expect(upgrade).toBeDisabled();
   await expect(upgrade).toHaveAccessibleDescription(/Не хватает 10 еды/);
   await expect(needs).toContainText("В амбаре 240 из 250");
-  await expect(needs).toContainText("Полей хватает. Урожаев до цели — 10");
+  await expect(needs).toContainText("Урожая хватает. Урожаев до цели — 10");
   await expect(upgrade.locator(".short")).toHaveCount(1);
   await expect(upgrade.locator(".short")).toHaveText("250");
   await page.screenshot({ path: "test-results/castle-needs.png" });
@@ -1342,7 +1356,7 @@ test("a completed castle quest explains the last ten harvests, then enables the 
   expect((await saved(page)).level).toBe(9);
 });
 
-test("a compact castle quest lists every shortage and tells the player when 12 fields cannot fill the granary", async ({
+test("a compact castle quest lists every shortage and tells the player when 12 food per cycle cannot fill the granary", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -1355,7 +1369,7 @@ test("a compact castle quest lists every shortage and tells the player when 12 f
   await expect(needs).toContainText(
     "Не хватает 4 000 золота, 2,5 древесины, 10 еды",
   );
-  await expect(needs).toContainText("Засеяно 12 из 13 полей");
+  await expect(needs).toContainText("Урожай 12 из 13 еды");
   await expect(page.locator("#upgrade")).toBeDisabled();
   await expect(needs).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#upgrade")).toBeInViewport({ ratio: 1 });
@@ -1363,7 +1377,7 @@ test("a compact castle quest lists every shortage and tells the player when 12 f
   await page.clock.setFixedTime(new Date(s.lastSaved + 90000));
   await expect(needs.locator("strong")).toHaveText("Не хватает 10 еды");
   await expect(page.locator("#food")).toHaveText("240");
-  await expect(needs).toContainText("Засеяно 12 из 13 полей");
+  await expect(needs).toContainText("Урожай 12 из 13 еды");
   await expect(page.locator("#upgrade")).toBeDisabled();
 });
 
@@ -1558,7 +1572,7 @@ test("delivery demo moves carts over the bridge, supports reduced motion and sto
   const save = await saved(page);
   await page.goto("/?demo=delivery");
   await expect(page.locator("#tile-title")).toHaveText("Пшеничная ферма");
-  await expect(page.locator("#food-rate")).toHaveText("+11 / 9 с");
+  await expect(page.locator("#food-rate")).toHaveText("+13 / 9 с");
   await page.locator("[data-spot='3']").click();
   await expect(page.locator("#tile-title")).toHaveText("Деревянный мост");
   const { click, point } = await map(page);
@@ -1591,4 +1605,316 @@ test("delivery demo moves carts over the bridge, supports reduced motion and sto
   expect((await strip()).equals(unbridged)).toBe(true);
   expect(await saved(page)).toEqual(save);
   expect(errors).toEqual([]);
+});
+
+test.describe("growing hamlets", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z");
+  test("four quarters share one rank, tap reward, job and yield across a reload", async ({
+    page,
+  }) => {
+    const s = demoTowns();
+    s.lastSaved = now;
+    await load(page, serialize(s));
+    const { click } = await map(page);
+    for (const [x, y] of [
+      [3, -1],
+      [4, -1],
+      [4, -2],
+      [3, -2],
+    ]) {
+      await click(x, y);
+      await expect(page.locator("#coordinates")).toHaveText(x + " : " + y);
+      await expect(page.locator("#tile-image")).toHaveAttribute(
+        "data-art",
+        /^town-village-6-/,
+      );
+      await expect(page.locator("#village-progress")).toHaveAttribute(
+        "aria-valuenow",
+        "90",
+      );
+    }
+    expect(await gold(page)).toBe(s.resources.gold + 4 * 65);
+    await page.locator("#village-upgrade").click();
+    await expect(page.locator("#tile-image")).toHaveAttribute(
+      "data-art",
+      /^town-village-7-/,
+    );
+    await expect(page.locator("#village-progress")).toHaveAttribute(
+      "aria-valuenow",
+      "0",
+    );
+    await page.locator("#specialty").click();
+    await expect(page.locator("[data-specialty=food]")).toContainText("+1,25");
+    await page.locator("[data-specialty=food]").click();
+    await expect(page.locator("#food-rate")).toHaveText("+13,25 / 9 с");
+    await page.locator("[data-resource=food]").click();
+    for (const text of [
+      "Занятия жителей",
+      "Пшеничные поля",
+      "Плодородная почва",
+      "Мельницы",
+    ])
+      await expect(page.locator(".income-lines")).toContainText(text);
+    await page.locator("#modal-close").click();
+    await click(-3, -4);
+    await expect(page.locator("#tile-title")).toHaveText("Лесопилка");
+    await page.locator("#workshop").click();
+    await expect(page.locator("#modal-body")).toContainText("+6");
+    await page.locator("#workshop-confirm").click();
+    await expect(page.locator("#wood-rate")).toHaveText("+20 / 9 с");
+    await page.reload();
+    await expect(page.locator("#wood-rate")).toHaveText("+20 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+13,25 / 9 с");
+    await click(4, -2);
+    await expect(page.locator("#specialty")).toContainText("Хлебопашцы");
+    await expect(page.locator("#village-progress")).toHaveAttribute(
+      "aria-valuenow",
+      "9",
+    );
+  });
+  test("the riverside demo shows a small homestead, restoration, and a crossing without touching the campaign", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.clock.setFixedTime(new Date(now));
+    await page.goto("/?demo=towns");
+    const art = page.locator("#tile-image");
+    await expect(art).toHaveAttribute("data-art", /^town-village-6-/);
+    await page.locator("#village-upgrade").click();
+    await expect(art).toHaveAttribute("data-art", /^town-village-7-/);
+    await page.locator("[data-spot='3']").click();
+    await expect(art).toHaveAttribute("data-art", "ruined-orchard");
+    await page.locator("#do-action").click();
+    await expect(art).toHaveAttribute("data-art", "orchard");
+    await expect(page.locator("#food-rate")).toHaveText("+14 / 9 с");
+    await page.locator("[data-spot='1']").click();
+    await expect(art).toHaveAttribute("data-art", "bridge-x");
+    await page.goto("/?demo=bridge");
+    await expect(art).toHaveAttribute("data-art", "bridge-x");
+    expect(
+      await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY),
+    ).toBeNull();
+  });
+  test("a single turn is previewed with two paths, and builds only the chosen one", async ({
+    page,
+  }) => {
+    const s = newGame(now);
+    s.level = 2;
+    for (let x = 0; x <= 2; x++)
+      for (let y = 0; y <= 2; y++) {
+        const n = getTile(s, x, y)!;
+        if (!n.revealed) s.explored++;
+        n.revealed = true;
+        n.terrain = "grass";
+      }
+    await load(page, serialize(s));
+    const { click } = await map(page);
+    await page.locator("[data-tool=road]").click();
+    await click(0, 0);
+    await click(2, 2);
+    await expect(page.locator("[data-bend]")).toHaveCount(2);
+    await page.locator("[data-bend=y]").click();
+    await expect(page.locator("[data-bend=y]")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await gold(page)).toBe(s.resources.gold);
+    await page.locator("#road-confirm").click();
+    expect(await gold(page)).toBe(s.resources.gold - 32);
+    const routes = (await saved(page)).tiles.filter(
+      (t: { building?: string }) => t.building === "road",
+    );
+    expect(routes.map((t: { x: number; y: number }) => [t.x, t.y])).toEqual([
+      [0, 1],
+      [0, 2],
+      [1, 2],
+      [2, 2],
+    ]);
+  });
+  test("a severed town sees the price of repair and can reconnect through the missing link", async ({
+    page,
+  }) => {
+    const s = demoFor("roads")!.state;
+    s.lastSaved = now;
+    expect(demolish(s, getTile(s, 1, 0)!)).toBeNull();
+    await load(page, serialize(s));
+    const { click } = await map(page);
+    await click(3, -1);
+    await expect(page.locator("#repair-link")).toContainText("8");
+    await page.locator("#repair-link").click();
+    await expect(page.locator("#modal-body")).toContainText(
+      "Восстановить связь",
+    );
+    expect(await gold(page)).toBe(s.resources.gold);
+    await page.locator("#road-confirm").click();
+    await expect(page.locator("#repair-link")).toHaveCount(0);
+    await expect(page.locator("#village-progress")).toBeVisible();
+    expect(await gold(page)).toBe(s.resources.gold - 8);
+    await expect(page.locator("#population")).toHaveText("208");
+  });
+
+  test("a watchtower points to a chapel and the player can direct an expedition there", async ({
+    page,
+  }) => {
+    const s = demoFor("fog")!.state;
+    s.lastSaved = now;
+    await load(page, serialize(s));
+    const { click } = await map(page);
+    await click(-2, 2);
+    await expect(page.locator("#tower-finding")).toContainText("Часовня");
+    await page.locator("#tower-finding").click();
+    await expect(page.locator("#coordinates")).toHaveText("-4 : -2");
+    await expect(page.locator("#tile-title")).toContainText("Часовня");
+    await page.locator("[data-resource=gold]").click();
+    await page.locator("#scouts-menu").click();
+    await expect(page.locator(".scout-order")).toContainText("-4 / -2");
+    await page.locator("#scout-budget").fill("3");
+    await page.locator("#commission button").click();
+    await expect(page.locator("#order-error")).toContainText("не хватит");
+    await page.locator("#scout-budget").fill("900");
+    await page.locator("#commission button").click();
+    await expect(page.locator("#modal")).not.toBeVisible();
+    expect((await saved(page)).expedition.budget).toBe(900);
+    expect(await gold(page)).toBe(s.resources.gold);
+    // Suspend the game while looking at the separate, read-only album.
+    await page.goto("/?gallery=towns");
+    await expect(page.locator("#hero canvas")).toBeVisible();
+    await page.clock.setFixedTime(new Date(now + 5 * 60_000));
+    await page.goto("/");
+    await expect(page.locator("#modal .current-order")).toContainText(
+      "Цель достигнута",
+    );
+    expect((await saved(page)).expedition).toBeUndefined();
+    expect((await saved(page)).tiles).toContainEqual(
+      expect.objectContaining({
+        x: -4,
+        y: -2,
+        building: "chapel",
+        ruined: true,
+      }),
+    );
+    await page.reload();
+    await expect(page.locator("#tile-image")).toHaveAttribute(
+      "src",
+      /^data:image/,
+    );
+    await expect(page.locator("#modal")).not.toBeVisible();
+  });
+  test("keeps a legacy backup, new colours, sound preference and decorative plots", async ({
+    page,
+  }) => {
+    const s = seedValley(now);
+    s.level = 3;
+    getTile(s, 1, 0)!.revealed = true;
+    s.explored++;
+    const legacy = JSON.parse(serialize(s));
+    delete legacy.towns;
+    delete legacy.banner;
+    const before = JSON.stringify(legacy);
+    await load(page, before);
+    expect(
+      await page.evaluate(
+        (k) => localStorage.getItem(k + ".before-towns"),
+        SAVE_KEY,
+      ),
+    ).toBe(before);
+    await page.locator("#settings").click();
+    await expect(page.locator("#backup-map")).toBeVisible();
+    await page.locator("#bells").uncheck();
+    await page.locator("#modal-close").click();
+    await page.locator("[data-tool=build]").click();
+    await page.locator("[data-banner=azure]").click();
+    await expect(page.locator("#tile-image")).toHaveAttribute(
+      "data-art",
+      /^town-manor-3-azure/,
+    );
+    await page.locator("[data-tool=build]").click();
+    await page.locator("[data-build=lantern]").click();
+    const { click } = await map(page);
+    await click(1, 0);
+    await click(1, 0);
+    await page.reload();
+    await expect(page.locator("#tile-image")).toHaveAttribute(
+      "data-art",
+      /^town-manor-3-azure/,
+    );
+    await page.locator("#settings").click();
+    await expect(page.locator("#bells")).not.toBeChecked();
+    expect((await saved(page)).tiles).toContainEqual(
+      expect.objectContaining({ x: 1, y: 0, building: "lantern" }),
+    );
+    expect(
+      await page.evaluate(
+        (k) => localStorage.getItem(k + ".before-towns"),
+        SAVE_KEY,
+      ),
+    ).toBe(before);
+  });
+  test("compares unique levels, varies the occupation and downloads 100 distinct draft PNGs", async ({
+    page,
+  }) => {
+    test.setTimeout(80000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?gallery=towns&plan=0&role=wood&level=20");
+    await expect(page.locator("#detail")).toHaveText("Лесной двор");
+    await expect(page.locator(".collection canvas")).toHaveCount(63);
+    await expect(
+      page.locator(".collection [data-plan='0'][data-rank='7'] small"),
+    ).toHaveText("Колодец с ведром");
+    const sheet = page.waitForEvent("download");
+    await page.locator("#sheet").click();
+    const sheetFile = await sheet;
+    expect(sheetFile.suggestedFilename()).toBe("quiet-valley-01-wood-1-20.png");
+    const image = await readFile(await sheetFile.path());
+    expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([
+      3040, 2464,
+    ]);
+    for (const role of ["food", "gold", "wood"]) {
+      await page.locator("[data-cargo=" + role + "]").click();
+      expect(
+        await page
+          .locator(".collection .illustrations")
+          .evaluateAll((rows) =>
+            rows.map(
+              (row) =>
+                new Set(
+                  [...row.querySelectorAll("canvas")].map((c) => c.toDataURL()),
+                ).size,
+            ),
+          ),
+      ).toEqual([21, 21, 21]);
+    }
+    await page.locator(".styles [data-plan='1']").click();
+    await expect(page.locator("#detail")).toHaveText("Площадь для соседей");
+    await page.locator(".collection [data-rank='5'][data-plan='2']").click();
+    await expect(page.locator("#detail")).toHaveText("Первые инструменты");
+    await expect(page).toHaveURL(/plan=2&level=5/);
+    await page.locator("#next").click();
+    await page.reload();
+    await expect(page.locator("#level")).toHaveValue("6");
+    expect(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    ).toBe(true);
+    await page.locator("footer a").first().click();
+    await expect(page.locator(".collection canvas")).toHaveCount(100);
+    const download = page.waitForEvent("download");
+    await page.locator("#zip").click();
+    const archive = await download;
+    const images = Object.values(
+      unzipSync(await readFile(await archive.path())),
+    );
+    expect(images).toHaveLength(100);
+    expect(
+      images.every(
+        (bytes) => Buffer.from(bytes.subarray(1, 4)).toString() === "PNG",
+      ),
+    ).toBe(true);
+    expect(
+      new Set(images.map((bytes) => Buffer.from(bytes).toString("base64")))
+        .size,
+    ).toBe(100);
+    expect(
+      await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY),
+    ).toBeNull();
+  });
 });

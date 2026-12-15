@@ -1,4 +1,16 @@
-import { build, distance, getTile, newGame, reveal, stats } from "./game.ts";
+import {
+  build,
+  distance,
+  getTile,
+  newGame,
+  reveal,
+  stats,
+  townCentre,
+  restoreLandmark,
+  discoverSite,
+  villageNeed,
+  type State,
+} from "./game.ts";
 import { buildRoad } from "./roads.ts";
 
 const landmarks = [
@@ -38,6 +50,12 @@ function must(error: string | null) {
   if (error) throw Error(error);
 }
 
+function countLand(s: State) {
+  for (const t of s.tiles)
+    if (t.partOf !== undefined) t.revealed = townCentre(s, t).revealed;
+  s.explored = s.tiles.filter((t) => t.revealed).length;
+}
+
 // A separate, disposable playtest on the normal terrain. Use the same costs,
 // placement checks, road network and production rules as the campaign.
 export function demoValley(now = Date.now(), withCrew = true) {
@@ -49,7 +67,7 @@ export function demoValley(now = Date.now(), withCrew = true) {
     t.revealed =
       distance(t) <= 9 || (t.x >= 4 && t.x <= 8 && Math.abs(t.y) <= 4);
   }
-  s.explored = s.tiles.filter((t) => t.revealed).length;
+  countLand(s);
   const tile = (x: number, y: number) => getTile(s, x, y)!;
   for (const [x, y] of [
     [0, -3],
@@ -88,13 +106,74 @@ function demoCrossing() {
     if (t.x >= 0 && t.x <= 10 && Math.abs(t.y + 1) <= 1 && t !== ruins)
       t.revealed = true;
   }
-  s.explored = s.tiles.filter((t) => t.revealed).length;
-  must(buildRoad(s, tile(0, 0), tile(0, -1)).error);
+  countLand(s);
   must(buildRoad(s, tile(0, -1), tile(2, -1)).error);
   return s;
 }
 
+const townSites = [
+  { title: "Посёлок", icon: "house", x: 3, y: -1 },
+  { title: "Мост", icon: "road", x: 5, y: 0 },
+  { title: "Мельница", icon: "wheat", x: 2, y: -4 },
+  { title: "Сад", icon: "leaf", x: 3, y: 2 },
+] as const;
+
+export function demoTowns() {
+  const s = demoValley();
+  const at = (x: number, y: number) => getTile(s, x, y)!;
+  s.resources.gold = 80000;
+  s.resources.wood = 650;
+  must(reveal(s, at(9, -1)));
+  must(buildRoad(s, at(7, 0), at(8, 0)).error);
+  must(buildRoad(s, at(8, 0), at(8, -1)).error);
+  must(buildRoad(s, at(-3, 0), at(-3, 3)).error);
+  must(buildRoad(s, at(0, -3), at(1, -4), { bend: "x" }).error);
+  must(buildRoad(s, at(3, 0), at(3, 1)).error);
+  must(build(s, at(6, -1), "farm"));
+  must(build(s, at(2, -3), "farm"));
+  for (const [x, y] of [
+    [-4, -2],
+    [2, -4],
+    [3, 2],
+  ]) {
+    const t = at(x, y);
+    t.revealed = false;
+    discoverSite(t);
+    t.revealed = true;
+    if (y !== 2) must(restoreLandmark(s, t));
+  }
+  must(build(s, at(1, 2), "lantern"));
+  must(build(s, at(-2, 1), "garden"));
+  must(build(s, at(2, 2), "well"));
+  at(-3, 0).rank = 4;
+  at(0, 4).rank = 9;
+  at(9, -1).rank = 2;
+  at(-4, 3).rank = 8;
+  const village = at(3, -1);
+  village.rank = 6;
+  village.taps = villageNeed(s, village);
+  s.resources.food = stats(s).supply.normal;
+  return s;
+}
+
 export function demoFor(name: string | null) {
+  if (name === "towns" || name === "bridge") {
+    const state = demoTowns();
+    const site = townSites[name === "towns" ? 0 : 1];
+    return {
+      name,
+      state,
+      title: "Посёлки у реки",
+      intro:
+        "Поднимите посёлок до 7-го уровня и выберите занятие. У моста встречаются возчики и жители. У дороги можно восстановить старый сад.",
+      sites: townSites,
+      view: {
+        selected: site,
+        center: site,
+        zoom: name === "towns" ? 1.24 : 1.75,
+      },
+    };
+  }
   if (name === "delivery") {
     const state = demoValley();
     must(build(state, getTile(state, 7, 1)!, "farm"));
@@ -118,7 +197,7 @@ export function demoFor(name: string | null) {
     for (const t of state.tiles)
       t.revealed = distance(t) <= 2 || (t.x === -2 && (t.y === 1 || t.y === 2));
     tile(-3, 1).revealed = true;
-    state.explored = state.tiles.filter((t) => t.revealed).length;
+    countLand(state);
     must(buildRoad(state, tile(0, 0), tile(-2, 0)).error);
     must(buildRoad(state, tile(-2, 0), tile(-2, 1)).error);
     must(build(state, tile(-2, 2), "tower"));

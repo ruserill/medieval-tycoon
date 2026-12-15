@@ -54,18 +54,21 @@ describe("goods to the nearest connected village", () => {
 
   it("chooses the shortest traversable route, re-routes around a cut and returns to a shortcut", () => {
     const { s, tile, from } = valley();
-    const mine = tile(2, -2);
+    const mine = tile(3, 1);
+    Object.assign(mine, { building: "mine", terrain: "vein" });
     const near = tile(3, -1),
       far = tile(-3, 0);
-    expect(from(mine)?.path).toEqual([mine, tile(2, -1), near]);
-    expect(demolish(s, tile(2, -1))).toBeNull();
+    expect(from(mine)?.path).toEqual([mine, tile(3, 0), near]);
+    expect(demolish(s, tile(3, 0))).toBeNull();
     expect(from(mine)).toBeUndefined();
     expect(stats(s).villages).toBe(3);
-    expect(buildRoad(s, tile(1, -2), tile(0, -2)).error).toBeNull();
-    // The village two squares away now requires eight steps. The other takes seven.
+    expect(demolish(s, tile(2, -1))).toBeNull();
+    expect(demolish(s, tile(2, 1))).toBeNull();
+    expect(build(s, tile(2, 1), "road")).toBeNull();
+    // Cutting both eastern entrances sends the cart through the manor.
     expect(from(mine)?.path.at(-1)).toBe(far);
     expect(from(mine)?.path).toHaveLength(8);
-    expect(build(s, tile(2, -1), "road")).toBeNull();
+    expect(build(s, tile(3, 0), "road")).toBeNull();
     expect(from(mine)?.path.at(-1)).toBe(near);
     expect(demolish(s, mine)).toBeNull();
     expect(from(mine)).toBeUndefined();
@@ -87,7 +90,7 @@ describe("goods to the nearest connected village", () => {
     const empty = newGame();
     const v = getTile(empty, -3, 0)!;
     v.revealed = true;
-    const mine = getTile(empty, -1, 0)!;
+    const mine = getTile(empty, 1, 0)!;
     Object.assign(mine, { revealed: true, terrain: "vein", building: "mine" });
     expect(deliveries(empty)).toEqual([]);
   });
@@ -104,13 +107,13 @@ describe("goods to the nearest connected village", () => {
 
   it("can deliver directly to a neighbouring village without a separate road segment", () => {
     const { s, tile, from } = valley();
-    const mine = tile(4, -1);
+    const mine = tile(4, -3);
     Object.assign(mine, { terrain: "vein", building: "mine" });
     const trip = { ...from(mine)!, offset: 0 };
-    expect(trip.path).toEqual([mine, tile(3, -1)]);
+    expect(trip.path).toEqual([mine, tile(4, -2)]);
     expect(deliveryAt(trip, trip.stepMs / 2)).toMatchObject({
-      x: 3.5,
-      y: -1,
+      x: 4,
+      y: -2.5,
       loaded: true,
       alpha: 1,
     });
@@ -136,7 +139,7 @@ describe("handcart movement", () => {
     });
     expect(deliveryAt(trip, arrival + 100).alpha).toBe(0);
     const startBack = arrival + 430;
-    const returning = deliveryAt(trip, startBack + (3 * step) / 1.2);
+    const returning = deliveryAt(trip, startBack + ((length - 3) * step) / 1.2);
     expect(returning.loaded).toBe(false);
     expect(returning.deck).toBeCloseTo(1);
     expect(returning.x).toBeCloseTo(5);

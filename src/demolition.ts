@@ -38,6 +38,8 @@ function remove(t: Tile) {
     return;
   }
   delete t.building;
+  delete t.tier;
+  delete t.ruined;
   delete t.bridgeAxis;
 }
 
