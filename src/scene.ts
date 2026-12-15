@@ -714,13 +714,14 @@ export class ValleyScene extends Phaser.Scene {
     for (const t of [start, ...choices.keys()]) {
       const p = position(t);
       const plan = choices.get(t);
-      const size = plan ? 37 : 24;
+      const size = plan ? Math.max(37, 21 + 7 * String(plan.price).length) : 24;
       labels
         .fillStyle(0x243f32, 0.97)
         .fillRoundedRect(p.x - size / 2, p.y - 10, size, 20, 10);
       if (plan) {
-        labels.fillStyle(0xe59a25).fillCircle(p.x - 10, p.y, 5.5);
-        labels.fillStyle(0xffde69).fillCircle(p.x - 10, p.y - 1, 4.4);
+        const coinX = p.x - size / 2 + 9;
+        labels.fillStyle(0xe59a25).fillCircle(coinX, p.y, 5.5);
+        labels.fillStyle(0xffde69).fillCircle(coinX, p.y - 1, 4.4);
       }
       const label = this.add
         .text(p.x + (plan ? 6 : 0), p.y, plan ? String(plan.price) : "А", {

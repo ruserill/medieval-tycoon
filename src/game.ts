@@ -6,11 +6,13 @@ import {
   type State,
   type Tile,
   area,
+  canDemolish,
   hasRoad,
   canReveal,
   distance,
   getTile,
   isConnected,
+  isRoute,
   network,
 } from "./world.ts";
 import {
@@ -119,10 +121,7 @@ export const BUILDINGS: Record<
       "На лугу у дороги. Даёт 8 жителей. Базовый доход — 9 золота за 9 секунд.",
   },
 };
-export const canReplaceWithRoad = (t: Tile) =>
-  t.revealed &&
-  !!t.building &&
-  !["manor", "village", "road", "bridge"].includes(t.building);
+export const canReplaceWithRoad = (t: Tile) => canDemolish(t) && !isRoute(t);
 export function buildError(
   s: State,
   t: Tile,
@@ -130,11 +129,14 @@ export function buildError(
   replace = false,
 ): string | null {
   if (s.level < UNLOCK[b]) return `Откроется на уровне ${UNLOCK[b]}.`;
-  if (!t.revealed) return "Сначала исследуйте землю.";
+  if (!t.revealed || getTile(s, t.x, t.y) !== t)
+    return "Сначала исследуйте землю.";
   if (t.building && !(replace && b === "road" && canReplaceWithRoad(t)))
     return "На этой клетке уже есть постройка.";
   if (t.terrain === "water")
     return "Для моста выберите два берега в режиме дороги.";
+  if (b === "road" && earthworksPlan(s, [t]).price)
+    return "Для камней нужны землекопы.";
   if ((b === "lumber" || b === "farm") && t.terrain !== "grass")
     return "Выберите свободный луг.";
   if ((b === "lumber" || b === "farm") && !hasRoad(s, t))
@@ -156,13 +158,17 @@ export function build(
 ): string | null {
   const error = buildError(s, t, b, replace);
   if (error) return error;
+  if (b === "road") {
+    const blocked = prepareGround(s, [t]);
+    if (blocked) return blocked;
+  }
   pay(s, COSTS[b]);
+  delete t.fallow;
   if (b === "forest") {
     t.terrain = "forest";
     t.planted = true;
   } else {
     t.building = b;
-    if (b === "road") t.terrain = "grass";
     delete t.planted;
   }
   return null;
@@ -172,7 +178,12 @@ export type Producer = "farm" | "lumber";
 export function productionTiles(s: State, center: Tile, building: Producer) {
   const terrain = building === "farm" ? "grass" : "forest";
   return area(s, center, FARM_RADIUS).filter(
-    (t) => t !== center && t.revealed && !t.building && t.terrain === terrain,
+    (t) =>
+      t !== center &&
+      t.revealed &&
+      !t.building &&
+      !t.fallow &&
+      t.terrain === terrain,
   );
 }
 
@@ -319,7 +330,7 @@ export function advance(s: State, seconds: number, offline = false): Resources {
     const income = suppliedIncome(baseIncome, percent);
     const next = Math.min(
       capacity(s, "food"),
-      roundStock(stock - Math.floor(stock * FOOD_DECAY) + income.food * factor),
+      afterHarvest(stock, income.food * factor),
     );
     const count = next === stock ? ticks - i : 1;
     for (const r of ["gold", "wood"] as const) {
@@ -379,10 +390,15 @@ export const tapGold = (s: State, level = s.level) =>
 export const villageNeed = (s: State, t: Tile) =>
   Math.max(
     1,
-    tuning.villageTaps +
-      ((t.rank ?? 1) - 1) * tuning.villageTapsPerLevel -
+    tuning.villageWork +
+      ((t.rank ?? 1) - 1) * tuning.villageWorkPerLevel -
       5 * s.improvements.guild,
   );
+export function villageProgress(s: State, t: Tile) {
+  const total = villageNeed(s, t);
+  const done = Math.min(total, t.taps ?? 0);
+  return { total, done, left: Math.ceil((total - done) / strength(s)) };
+}
 export const villageCost = (t: Tile) =>
   coins(tuning.villageUpgrade * (t.rank ?? 1));
 
@@ -391,9 +407,11 @@ export function tapSettlement(s: State, t: Tile): string | null {
     return "Выберите поселение.";
   if (!isConnected(s, t)) return "Сначала соедините деревню с поместьем.";
   collectGold(s, tapGold(s));
+  // The chronicle counts actual presses. Only village development uses power.
   s.settlementTaps++;
-  const goal = t.building === "manor" ? FIRST_TASK_TAPS : villageNeed(s, t);
-  t.taps = Math.min(goal, (t.taps ?? 0) + 1);
+  const village = t.building === "village";
+  const goal = village ? villageNeed(s, t) : FIRST_TASK_TAPS;
+  t.taps = Math.min(goal, (t.taps ?? 0) + (village ? strength(s) : 1));
   return null;
 }
 export function villageError(s: State, t: Tile): string | null {
@@ -436,17 +454,52 @@ export function canClear(t: Tile) {
   );
 }
 
+// All sites in a project share one permanent crew. Water stays under bridges.
+export function earthworksPlan(s: State, sites: readonly Tile[]) {
+  const hills = sites.filter((t) => t.terrain === "hill").length;
+  const veins = sites.filter((t) => t.terrain === "vein").length;
+  return {
+    hills,
+    veins,
+    price:
+      (hills || veins) && !s.improvements.earthworks
+        ? IMPROVEMENTS.earthworks.price
+        : 0,
+    clay: hills * CLAY_PER_HILL,
+  };
+}
+
+// Call only after validating the entire route (including its construction cost)
+// or the individual clearance. A declined hire leaves all plots untouched.
+export function prepareGround(
+  s: State,
+  sites: readonly Tile[],
+  hire = false,
+): string | null {
+  const job = earthworksPlan(s, sites);
+  if (job.price) {
+    if (!hire) return "Для камней нужны землекопы.";
+    const error = buyImprovement(s, "earthworks");
+    if (error) return error;
+  }
+  for (const t of sites) {
+    if (t.terrain !== "water") t.terrain = "grass";
+    delete t.planted;
+    delete t.fallow;
+  }
+  s.clay += job.clay;
+  return null;
+}
+
 // Inspecting a proposed change must not mutate the map or buy an improvement.
 export function clearancePlan(s: State, t: Tile) {
   if (!canClear(t) || getTile(s, t.x, t.y) !== t) return;
-  const hire = t.terrain !== "forest" && !s.improvements.earthworks;
   const info = stats(s);
   const becomesField = area(s, t, FARM_RADIUS).some(
     (n) => n.building === "farm" && isConnected(s, n, info.roads),
   );
   return {
-    price: hire ? IMPROVEMENTS.earthworks.price : 0,
-    clay: t.terrain === "hill" ? CLAY_PER_HILL : 0,
+    ...earthworksPlan(s, [t]),
     income: {
       gold: t.planted ? adjustedRate(-1, info.supply.percent) : 0,
       wood: info.timber.has(t)
@@ -458,18 +511,9 @@ export function clearancePlan(s: State, t: Tile) {
 }
 
 export function clearTerrain(s: State, t: Tile, hire = false): string | null {
-  const plan = clearancePlan(s, t);
-  if (!plan)
+  if (!canClear(t) || getTile(s, t.x, t.y) !== t)
     return "Можно расчистить только открытый лес или камни без построек.";
-  if (plan.price) {
-    if (!hire) return "Для камней нужны землекопы.";
-    const error = buyImprovement(s, "earthworks");
-    if (error) return error;
-  }
-  t.terrain = "grass";
-  delete t.planted;
-  s.clay += plan.clay;
-  return null;
+  return prepareGround(s, [t], hire);
 }
 
 export const LEVEL_NAMES = [
@@ -593,6 +637,26 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         unlock: "Лесопилка",
       };
   }
+}
+
+const afterHarvest = (stock: number, harvest: number) =>
+  roundStock(stock - Math.floor(stock * FOOD_DECAY) + harvest);
+
+// Active harvests until an upgrade can be paid for, assuming no changes to
+// the fields. The next tick spoils existing food before adding the harvest.
+export function harvestsToStock(
+  stock: number,
+  harvest: number,
+  target: number,
+) {
+  let count = 0;
+  while (stock < target) {
+    const next = afterHarvest(stock, harvest);
+    if (next <= stock) return null;
+    stock = next;
+    count++;
+  }
+  return count;
 }
 
 // With integer spoilage, the last harvest before reaching the price must still be positive.

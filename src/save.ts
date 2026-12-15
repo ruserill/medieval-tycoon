@@ -71,6 +71,11 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
   if (t.building && !t.revealed && t.building !== "village") return false;
   if (t.building === "tower" && t.terrain !== "hill") return false;
   if (t.building === "mine" && t.terrain !== "vein") return false;
+  if (
+    t.fallow !== undefined &&
+    (t.fallow !== true || t.terrain !== "grass" || !t.revealed || t.building)
+  )
+    return false;
   if (t.building === "lumber" && !["grass", "forest"].includes(t.terrain))
     return false;
   if (
@@ -91,8 +96,8 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     const max =
       t.building === "manor"
         ? FIRST_TASK_TAPS
-        : TEST_BALANCE.villageTaps +
-          ((t.rank ?? 1) - 1) * TEST_BALANCE.villageTapsPerLevel;
+        : TEST_BALANCE.villageWork +
+          ((t.rank ?? 1) - 1) * TEST_BALANCE.villageWorkPerLevel;
     if (!integer(t.taps, 0, max)) return false;
   }
   if (

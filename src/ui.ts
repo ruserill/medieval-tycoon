@@ -13,6 +13,8 @@ import {
   coins,
   COSTS,
   fieldsForStock,
+  harvestsToStock,
+  RESOURCE_KEYS,
   foodSupply,
   FOOD_DECAY,
   LEVEL_NAMES,
@@ -26,6 +28,7 @@ import {
   TEST_BALANCE,
   tapGold,
   productionPreview,
+  canDemolish,
   canReplaceWithRoad,
   canClear,
   clearancePlan,
@@ -40,12 +43,13 @@ import {
   revealError,
   buildError,
   isConnected,
-  villageNeed,
+  villageProgress,
   villageCost,
   villageError,
   TICK_SECONDS,
 } from "./game";
-import { endpointError, planRoad } from "./roads";
+import { endpointError, planRoad, type RoadPlan } from "./roads";
+import { demolitionPlan } from "./demolition";
 
 const paths: Record<string, string> = {
   crown: '<path d="m3 8 4 3 5-7 5 7 4-3-2 12H5L3 8Z"/><path d="M6 17h12"/>',
@@ -56,6 +60,8 @@ const paths: Record<string, string> = {
   people:
     '<circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6 6-2Z"/>',
+  remove:
+    '<path d="M4 6h16M9 6V3h6v3m3 0-1 14a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 6m4 4v7m4-7v7"/>',
   road: '<path d="m5 21 3-18m11 18L16 3M12 4v3m0 4v3m0 4v3"/>',
   farm: '<path d="M4 20V10l8-6 8 6v10H4Zm5 0v-7h6v7M2 10l10-8 10 8"/>',
   axe: '<path d="m6 21 9-17m-3 2 6-3 4 7-7 1-3-5Z"/>',
@@ -118,12 +124,31 @@ export function firstRoute(s: State, info: Info) {
   if (gap) return { tile: gap, road: true };
 }
 
+function upgradeNeeds(s: State, cost: Resources, fields: number) {
+  const units = { gold: "золота", wood: "древесины", food: "еды" };
+  const shortages = RESOURCE_KEYS.filter((r) => cost[r] > s.resources[r]).map(
+    (r) => `${(cost[r] - s.resources[r]).toLocaleString("ru-RU")} ${units[r]}`,
+  );
+  let advice = "";
+  if (s.resources.food < cost.food) {
+    const remaining = harvestsToStock(s.resources.food, fields, cost.food);
+    const needed = fieldsForStock(cost.food);
+    advice =
+      `<span>В амбаре ${number(s.resources.food)} из ${cost.food}.</span> ` +
+      (remaining === null
+        ? `<span>Засеяно ${fields} из ${needed} полей. Расширьте угодья.</span>`
+        : `<span>Полей хватает. Урожаев до цели — ${remaining}.</span>`);
+  }
+  return `<div id="upgrade-needs" role="status"><strong>Не хватает ${shortages.join(", ")}</strong>${advice}</div>`;
+}
+
 export function journal(s: State, info: Info) {
   const goal = levelGoal(s, info);
   if (!goal)
     return `<span class="quest-symbol">${icon("crown")}</span><h2>Королевство расцвело</h2><p>Замок построен. В ваших владениях уже ${s.explored} клеток и ${number(info.population)} жителей.</p><div class="completed">${icon("check")} Первая глава завершена</div>`;
   const ready = goalMet(goal);
   const cost = upgradeCost(s);
+  const affordable = canAfford(s, cost);
   const guide = !ready && firstRoute(s, info);
   let title = goal.title,
     description = goal.description;
@@ -136,11 +161,11 @@ export function journal(s: State, info: Info) {
   const alt = goal.alternate;
   const needFields = fieldsForStock(cost.food);
   const fieldWarning =
-    cost.food > s.resources.food && needFields > info.fields.size
+    !ready && cost.food > s.resources.food && needFields > info.fields.size
       ? `<p class="field-warning">Для ${cost.food} еды нужны поля. Засеяно ${info.fields.size} из ${needFields}. Расширьте угодья ферм.</p>`
       : "";
   const after =
-    ready && cost.food && canAfford(s, cost)
+    ready && cost.food && affordable
       ? foodSupply(s.level + 1, info.population, s.resources.food - cost.food)
       : undefined;
   const forecast =
@@ -163,7 +188,8 @@ export function journal(s: State, info: Info) {
     ${ready ? `<div class="tap-reward">За нажатие <strong>${tapGold(s)} → ${tapGold(s, s.level + 1)} ${resourceImage("gold")}</strong></div>` : ""}
     ${goal.unlock ? `<div class="reward-row"><span>ОТКРОЕТСЯ</span><strong>${goal.unlock}</strong></div>` : ""}
     ${!ready && cost.gold ? `<div class="next-price">Уровень ${s.level + 1} <span>${amount(cost, s)}</span></div>` : ""}
-    ${ready ? `<button class="primary ${cost.food ? "multi-cost" : ""}" id="upgrade" ${canAfford(s, cost) ? "" : "disabled"}><span>Уровень ${s.level + 1} ${icon("arrow")}</span><span>${amount(cost, s) || "Бесплатно"}</span></button>` : ""}`;
+    ${ready && !affordable ? upgradeNeeds(s, cost, info.fields.size) : ""}
+    ${ready ? `<button class="primary ${cost.food ? "multi-cost" : ""}" id="upgrade" ${affordable ? "" : 'disabled aria-describedby="upgrade-needs"'}><span>Уровень ${s.level + 1} ${icon("arrow")}</span><span>${amount(cost, s) || "Бесплатно"}</span></button>` : ""}`;
 }
 
 export const terrainNames = {
@@ -268,7 +294,15 @@ export function tilePanel(
   let label = "",
     error: string | null = null,
     cost: Resources | undefined;
-  let action: "tap" | "build" | "reveal" | "replace" | "clear" | undefined;
+  let action:
+    | "tap"
+    | "build"
+    | "reveal"
+    | "replace"
+    | "clear"
+    | "demolish"
+    | "sow"
+    | undefined;
   if (tool === "road" && (start || !canReplaceWithRoad(t))) {
     const plan = start ? planRoad(s, start, t) : undefined;
     const same = !!start && start === t;
@@ -293,7 +327,11 @@ export function tilePanel(
         "Выберите две точки в одном ряду. Через поселения дорога проходит бесплатно. На открытой реке появится мост.",
       tag: "По прямой",
       kicker: start ? `ТОЧКА А · ${start.x} / ${start.y}` : "СТРОИТЕЛЬСТВО",
-      detail: `<div class="build-cost"><span>ЗА УЧАСТОК</span>${amount(COSTS.road)}</div>`,
+      detail:
+        `<div class="build-cost"><span>ЗА УЧАСТОК</span>${amount(COSTS.road)}</div>` +
+        (plan?.earthworks.price
+          ? `<div class="build-cost"><span>ЗЕМЛЕКОПЫ · РАЗОВО</span>${amount(coins(plan.earthworks.price))}</div>`
+          : ""),
       actions,
     };
   }
@@ -342,10 +380,13 @@ export function tilePanel(
     kicker = "ПЕРЕСТРОЙКА";
     description =
       "Здесь можно провести дорогу. Существующая постройка будет снесена без возврата ресурсов.";
-    cost = COSTS.road;
+    const plan = planRoad(s, t, t, { replace: true });
+    cost = coins(plan.price);
     action = "replace";
     label = "Заменить дорогой";
-    error = buildError(s, t, "road", true);
+    error = plan.error;
+    if (plan.earthworks.price)
+      description += ` В цену входит разовый наём землекопов за ${number(plan.earthworks.price)} золота.`;
   } else if (t.building) {
     const b = t.building;
     const main = b === "manor";
@@ -363,24 +404,32 @@ export function tilePanel(
       detail = `<div class="connection">${icon("road")}Нет дороги к поместью</div>`;
     } else if (main || b === "village") {
       if (main) {
-        detail = `<div class="manor-benefit">${icon("compass")}Сила исследования ${strength(s)}<br>Открыто земель — ${number(s.explored)}</div>`;
+        detail = `<div class="manor-benefit">${icon("compass")}Сила клика ${strength(s)}<br>Открыто земель — ${number(s.explored)}</div>`;
       } else {
+        const { done, total, left } = villageProgress(s, t);
         description =
-          "Собирайте золото нажатиями. Отсюда можно продолжить дорогу в любую сторону.";
+          "Каждый клик приносит золото и развивает деревню. Отсюда можно продолжить дорогу в любую сторону.";
         detail = meter(
-          "Развитие деревни",
-          t.taps ?? 0,
-          villageNeed(s, t),
+          left ? `Развитие · +${strength(s)} за клик` : "Шкала заполнена",
+          done,
+          total,
           "village-progress",
         );
-        const blocked = villageError(s, t);
-        if ((t.taps ?? 0) >= villageNeed(s, t))
+        if (left) {
+          detail += `<div class="remaining"><strong>Осталось нажатий — ${left}</strong></div>`;
+        } else {
+          const blocked = villageError(s, t);
           detail += `<button id="village-upgrade" class="secondary" ${blocked ? "disabled" : ""}>Повысить уровень ${amount(villageCost(t), s)}</button>${blocked ? `<p class="hint">${blocked}</p>` : ""}`;
+        }
       }
       action = "tap";
       label = `Собрать золото <span>+${tapGold(s)}${resourceImage("gold")}</span>`;
     } else {
       detail = `<div class="connection connected">${icon("check")}${connected ? "Связано с поместьем" : "Обзор без дороги"}</div>`;
+    }
+    if (tool === "inspect" && canDemolish(t)) {
+      action = "demolish";
+      label = demolitionLabel(t);
     }
   } else {
     title = t.planted ? BUILDINGS.forest.name : terrainNames[t.terrain];
@@ -398,7 +447,15 @@ export function tilePanel(
       description =
         "Эта клетка даёт 1 еду за цикл. Если застроить её, урожай уменьшится.";
     }
-    if (tool === "inspect" && canClear(t)) {
+    if (tool === "inspect" && info.fields.has(t)) {
+      action = "demolish";
+      label = demolitionLabel(t);
+    } else if (tool === "inspect" && t.fallow) {
+      description =
+        "Посев пшеницы на этом лугу приостановлен. Можно строить или снова разрешить посев.";
+      action = "sow";
+      label = "Возобновить посев";
+    } else if (tool === "inspect" && canClear(t)) {
       action = "clear";
       label = clearLabel(t);
     } else if (tool !== "inspect") {
@@ -420,12 +477,15 @@ export function tilePanel(
         detail += '<p class="hint">Для работы понадобится дорога.</p>';
     }
   }
-  const actions = action
-    ? `
+  const actions =
+    action === "demolish"
+      ? `<button id="do-action" class="secondary demolish" data-action="demolish">${icon("remove")}${label}</button>`
+      : action
+        ? `
     ${cost ? `<div class="build-cost"><span>${action === "reveal" ? "ЗА НАЖАТИЕ" : "ЦЕНА"}</span><div>${amount(cost, s)}</div></div>` : ""}
     <button id="do-action" class="primary" data-action="${action}" ${error ? "disabled" : ""}>${label}${action !== "tap" ? icon("arrow") : ""}</button>
     ${error ? `<p class="action-hint">${error}</p>` : ""}`
-    : "";
+        : "";
   const clearOption =
     action === "build" && error && canClear(t)
       ? `<button class="secondary" data-action="clear">${clearLabel(t)}</button>`
@@ -438,6 +498,100 @@ export function tilePanel(
     detail,
     actions: actions + clearOption,
   };
+}
+
+function incomeChange(income: Resources) {
+  const change = Object.entries(income)
+    .filter(([, n]) => n !== 0)
+    .map(
+      ([r, n]) =>
+        `<span>${resourceImage(r)} ${resourceNames[r as keyof Resources]} <b>${n > 0 ? "+" : ""}${rateNumber(n)}</b></span>`,
+    )
+    .join("");
+  return change
+    ? `<div class="clear-yield">Изменение дохода за ${TICK_SECONDS} с${change}</div>`
+    : "";
+}
+
+function demolitionLabel(t: Tile) {
+  switch (t.building) {
+    case "road":
+      return "Убрать дорогу";
+    case "bridge":
+      return "Разобрать мост";
+    case "house":
+      return "Снести дом";
+    case "lumber":
+      return "Снести лесопилку";
+    case "farm":
+      return "Снести ферму";
+    case "tower":
+      return "Снести башню";
+    case "mine":
+      return "Снести шахту";
+    default:
+      return "Убрать пшеницу";
+  }
+}
+
+export function demolitionPanel(s: State, t: Tile) {
+  const plan = demolitionPlan(s, t);
+  if (!plan) return "";
+  const from =
+    t.building === "bridge"
+      ? "bridge-" + t.bridgeAxis
+      : (t.building ?? "field");
+  const to = plan.field
+    ? "field"
+    : t.terrain === "grass"
+      ? "grass0"
+      : t.terrain;
+  const effect = !t.building
+    ? "Ферма оставит этот луг свободным. Посев можно возобновить в карточке луга."
+    : t.building === "bridge"
+      ? "Чтобы вернуть мост, снова соедините берега дорогой."
+      : t.building === "tower"
+        ? "Холм останется. Обзор с этой башни исчезнет."
+        : t.building === "mine"
+          ? "Золотая жила останется. Здесь можно будет снова построить шахту."
+          : plan.field
+            ? "На месте постройки ферма сразу засеет поле."
+            : "На клетке останется свободный луг.";
+  return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
+    <h2>${demolitionLabel(t)}?</h2>
+    <div class="clear-preview"><img data-art="${from}" alt=""/>${icon("arrow")}<img data-art="${to}" alt=""/></div>
+    <p>${effect}${t.building ? " Снос бесплатный, без возврата ресурсов." : ""}</p>
+    ${plan.bridges && t.building === "road" ? `<p class="short"><strong>Дорога служит опорой моста. Вместе с ней разберём настил. Секций — ${plan.bridges}.</strong></p>` : ""}
+    ${plan.bridges > 1 && t.building === "bridge" ? `<p class="short">Мост разберём целиком. Секций — ${plan.bridges}.</p>` : ""}
+    ${plan.disconnected ? `<p class="short">${plan.disconnected === 1 ? "Деревня потеряет связь с поместьем." : `Потеряют связь с поместьем сразу несколько деревень (${plan.disconnected}).`} Уровни и прогресс сохранятся.</p>` : ""}
+    ${plan.population ? `<p class="population-change">${resourceImage("population")} Жители <b>${plan.previousPopulation} → ${plan.previousPopulation + plan.population}</b></p>` : ""}
+    ${incomeChange(plan.income)}
+    <div class="clear-buttons">
+      <button id="demolish-cancel" class="secondary">Отмена</button>
+      <button id="demolish-confirm" class="primary">${demolitionLabel(t).split(" ")[0]}</button>
+    </div>`;
+}
+
+export function roadPanel(s: State, plan: RoadPlan) {
+  const { price, earthworks, sites } = plan;
+  const removed = sites.length === 1 ? sites[0].building : undefined;
+  const difference = price - s.resources.gold;
+  return `<div class="eyebrow">ДОРОГИ И МОСТЫ</div>
+    <h2>${removed ? "Заменить дорогой?" : "Проложить дорогу?"}</h2>
+    ${removed ? `<p class="short">Постройка «${BUILDINGS[removed].name}» будет снесена без возврата ресурсов.</p>` : ""}
+    ${earthworks.price ? "<p>Камни уберут землекопы. Вы нанимаете их один раз на всю долину.</p>" : ""}
+    ${earthworks.veins ? `<p class="short"><strong>Золотые жилы на пути исчезнут навсегда.</strong> Мест под шахты станет меньше на ${earthworks.veins}.</p>` : ""}
+    ${earthworks.clay ? `<p>За расчистку холмов вы получите <strong>${earthworks.clay} глины</strong>.</p>` : ""}
+    <div class="clear-yield road-price">
+      <span>Участки × ${sites.length} <b>${amount(coins(price - earthworks.price))}</b></span>
+      ${earthworks.price ? `<span>Землекопы <b>${amount(coins(earthworks.price))}</b></span>` : ""}
+      <span>Итого <b>${amount(coins(price), s)}</b></span>
+    </div>
+    ${difference > 0 ? `<p class="short">Не хватает ${number(Math.ceil(difference))} золота.</p>` : ""}
+    <div class="clear-buttons">
+      <button id="road-cancel" class="secondary">Отмена</button>
+      <button id="road-confirm" class="primary" ${plan.error ? "disabled" : ""}>${earthworks.price ? "Нанять и построить" : "Построить"}</button>
+    </div>`;
 }
 
 function clearLabel(t: Tile) {
@@ -458,20 +612,13 @@ export function clearancePanel(s: State, t: Tile) {
       : t.terrain === "hill"
         ? `Вы получите ${clay} глины. На этом участке больше нельзя будет поставить дозорную башню.`
         : "Жила исчезнет навсегда. Построить здесь золотую шахту будет невозможно.";
-  const change = Object.entries(income)
-    .filter(([, n]) => n !== 0)
-    .map(
-      ([r, n]) =>
-        `<span>${resourceImage(r)} ${resourceNames[r as keyof Resources]} <b>${n > 0 ? "+" : ""}${rateNumber(n)}</b></span>`,
-    )
-    .join("");
   return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
     <h2>${clearLabel(t)}?</h2>
     <div class="clear-preview"><img data-art="${t.terrain}" alt=""/>${icon("arrow")}<img data-art="${income.food ? "field" : "grass0"}" alt=""/></div>
     <p>${effect} ${income.food ? "Ферма сразу засеет поле пшеницей." : "Здесь появится свободный луг."}</p>
-    ${change ? `<div class="clear-yield">Изменение дохода за ${TICK_SECONDS} с${change}</div>` : ""}
+    ${incomeChange(income)}
     ${price ? `<p>Для работы нужны землекопы. Наём стоит <strong>${number(price)} золота</strong> один раз на всю долину. Дальше расчистка бесплатна.</p>` : ""}
-    ${s.resources.gold < price ? `<p class="short">Не хватает ${number(price - s.resources.gold)} золота.</p>` : ""}
+    ${s.resources.gold < price ? `<p class="short">Не хватает ${number(Math.ceil(price - s.resources.gold))} золота.</p>` : ""}
     <div class="clear-buttons">
       <button id="clear-cancel" class="secondary">Отмена</button>
       <button id="clear-confirm" class="primary" ${s.resources.gold < price ? "disabled" : ""}>${price ? "Нанять и расчистить" : "Расчистить"}</button>
@@ -514,22 +661,33 @@ function improvementRow(s: State, id: Improvement) {
 }
 export function strengthPanel(s: State, t: Tile) {
   const power = strength(s);
-  const nearby = canReveal(s, t);
-  const work = nearby ? exploration(s, t) : undefined;
+  const land = canReveal(s, t) ? exploration(s, t) : undefined;
+  const village =
+    t.building === "village" && isConnected(s, t)
+      ? villageProgress(s, t)
+      : undefined;
+  const work = village ?? land;
   const remaining = work ? work.total - work.done : Math.max(5, 2 * power + 1);
   const clicks = Math.ceil(remaining / power);
   const next = Math.ceil(remaining / (power + 1));
   const max =
     s.level === LEVEL_NAMES.length &&
     s.improvements.strength === IMPROVEMENTS.strength.max;
-  return `<div class="resource-heading">${resourceImage("strength")}<div><div class="eyebrow">ИССЛЕДОВАНИЕ ЗЕМЕЛЬ</div><h2>Сила клика · ${power}</h2></div></div>
+  const subject = village
+    ? "Развитие деревни"
+    : land
+      ? "Выбранная клетка"
+      : "Пример";
+  const example = remaining
+    ? `
+      <strong>${subject} · ${remaining} ед. работы</strong>
+      <span>При силе ${power} <b>Нажатий — ${clicks}</b>${land ? amount(coins(land.remaining)) : ""}</span>
+      ${max ? "" : `<span>При силе ${power + 1} <b>Нажатий — ${next}</b>${land ? amount(coins(land.cost.gold * next)) : ""}</span>`}`
+    : "<strong>Шкала развития деревни заполнена.</strong>";
+  return `<div class="resource-heading">${resourceImage("strength")}<div><div class="eyebrow">ЗЕМЛИ И ДЕРЕВНИ</div><h2>Сила клика · ${power}</h2></div></div>
     <div class="production"><strong>Уровень поместья ${s.level}</strong> Артель разведчиков +${s.improvements.strength}</div>
-    <p>Одно нажатие выполняет ${power} ед. работы. Вы платите за каждое нажатие. Сила растёт с уровнем поместья и улучшением артели.</p>
-    <div class="power-example">
-      <strong>${nearby ? "Выбранная клетка" : "Пример"} · ${remaining} ед. работы</strong>
-      <span>При силе ${power} <b>Нажатий — ${clicks}</b>${work ? amount(coins(work.remaining)) : ""}</span>
-      ${max ? "" : `<span>При силе ${power + 1} <b>Нажатий — ${next}</b>${work ? amount(coins(work.cost.gold * next)) : ""}</span>`}
-    </div>
+    <p>Одно нажатие добавляет ${power} ед. к исследованию земли или развитию подключённой деревни. За исследование вы платите золотом, а за клик по деревне получаете ${tapGold(s)} золота.</p>
+    <div class="power-example">${example}</div>
     <div class="menu-list">${improvementRow(s, "strength")}</div>`;
 }
 export const foodPresets = [0, 50, 100, 150] as const;
@@ -607,7 +765,7 @@ export function resourcePanel(
     gold: `Нажатие на поместье или подключённую деревню приносит ${tapGold(s)} золота. Каждый уровень поместья добавляет ${TEST_BALANCE.tapGoldPerLevel} золота за нажатие. Бонус «Поясного кошеля» прибавляется отдельно.`,
     wood: `Базовая выработка поместья — ${TEST_BALANCE.baseWood} древесины за 9 секунд. Лесопилки добавляют по ${TEST_BALANCE.woodPerForest} за каждую соседнюю клетку с лесом. Сейчас таких клеток — ${timber.size}.`,
     food: `С уровня ${UNLOCK.farm} можно строить фермы. Пшеница растёт на свободных лугах вокруг фермы в квадрате 3×3. Большой запас еды даёт до +${TEST_BALANCE.surplusBonus}% к доходу золота и древесины. До уровня ${UNLOCK.farm + 1} нехватка еды на доход не влияет.`,
-    population: `Деревень у дороги — ${villages}. Каждая даёт 35 жителей, каждый подключённый дом — ещё 8. При нехватке еды жители остаются в долине.`,
+    population: `В поместье живут ${TEST_BALANCE.population} человек. Подключено деревень — ${villages}. Каждая добавляет 35 жителей, каждый подключённый дом — ещё 8. Золото приносят сами постройки. Число жителей определяет норму запаса еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}. Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды.`,
   };
   return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2>${number(id === "population" ? population : s.resources[id])}</h2></div></div>
     ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за 9 секунд</strong> ${id !== "gold" ? `Запас до ${number(capacity(s, id))}` : ""}</div>`}

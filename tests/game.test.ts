@@ -25,6 +25,7 @@ import {
   tapSettlement,
   upgrade,
   upgradeVillage,
+  villageProgress,
 } from "../src/game";
 import { parseSave, restore, serialize } from "../src/save";
 import { playChapter } from "./route";
@@ -229,13 +230,63 @@ describe("GDD milestones and roads", () => {
       population: old + 35,
       villages: 1,
     });
-    for (let i = 0; i < 39; i++) expect(tapSettlement(s, v)).toBeNull();
+    for (let i = 0; i < 19; i++) expect(tapSettlement(s, v)).toBeNull();
+    expect(v.taps).toBe(38);
+    expect(s.settlementTaps).toBe(59);
     expect(upgradeVillage(s, v)).toBeTruthy();
     tapSettlement(s, v);
+    expect(v.taps).toBe(40);
+    expect(s.settlementTaps).toBe(60);
     expect(upgradeVillage(s, v)).toBeNull();
     expect(v.rank).toBe(2);
     expect(v.taps).toBe(0);
     expect(upgradeVillage(s, v)).toBeTruthy();
+  });
+  it("uses the current strength for each village press, with one gold reward per press and no overflow", () => {
+    const { state: s } = playChapter(4, 6);
+    const v = getTile(s, 0, 4)!;
+    const other = getTile(s, -3, 0)!;
+    s.improvements.purse = 0;
+    const before = s.resources.gold;
+    const taps = s.settlementTaps;
+    for (const [rank, total, presses] of [
+      [1, 40, 7],
+      [2, 50, 9],
+      [3, 60, 10],
+    ]) {
+      expect(villageProgress(s, v)).toEqual({ done: 0, total, left: presses });
+      for (let i = 1; i < presses; i++) expect(tapSettlement(s, v)).toBeNull();
+      expect(v.taps).toBe(6 * (presses - 1));
+      expect(upgradeVillage(s, v)).toBeTruthy();
+      expect(tapSettlement(s, v)).toBeNull();
+      expect(villageProgress(s, v)).toEqual({ done: total, total, left: 0 });
+      expect(upgradeVillage(s, v)).toBeNull();
+      expect(v.rank).toBe(rank + 1);
+      expect(v.taps).toBe(0);
+    }
+    expect(s.settlementTaps - taps).toBe(26);
+    expect(s.resources.gold - before).toBe(26 * 50 - 1800);
+    expect(villageProgress(s, other).done).toBe(0);
+  });
+  it("preserves partial development and applies new strength and guild ranks only to remaining work", () => {
+    const { state: original } = playChapter(4, 6);
+    getTile(original, 0, 4)!.taps = 17;
+    const s = parseSave(serialize(original))!;
+    const t = getTile(s, 0, 4)!;
+    s.resources.gold = 40000;
+    expect(villageProgress(s, t)).toEqual({ total: 40, done: 17, left: 4 });
+    expect(buyImprovement(s, "strength")).toBeNull();
+    expect(buyImprovement(s, "guild")).toBeNull();
+    expect(villageProgress(s, t)).toEqual({ total: 35, done: 17, left: 3 });
+    const start = s.resources.gold;
+    expect(tapSettlement(s, t)).toBeNull();
+    expect(villageProgress(s, t)).toEqual({ total: 35, done: 24, left: 2 });
+    expect(s.resources.gold - start).toBe(65);
+    expect(parseSave(serialize(s))).toEqual(s);
+    for (let i = 0; i < 3; i++) expect(tapSettlement(s, t)).toBeNull();
+    expect(t.taps).toBe(35);
+    expect(s.resources.gold - start).toBe(4 * 65);
+    expect(s.settlementTaps - original.settlementTaps).toBe(4);
   });
   it("does not use houses as through roads and enforces terrain and research gates", () => {
     const s = levelTwo();

@@ -26,7 +26,11 @@ export interface Tile {
   bridgeAxis?: "x" | "y";
   work?: number;
   planted?: boolean;
+  // Only an explicit choice to leave an otherwise farmable plot empty.
+  fallow?: true;
   rank?: number;
+  // Saved as "taps" for compatibility. Villages store development points,
+  // while the manor tracks actual taps for the introductory quest.
   taps?: number;
 }
 export interface State {
@@ -143,6 +147,8 @@ export const isRoute = (t: Tile) =>
   t.building === "road" || t.building === "bridge";
 export const isSettlement = (t: Tile) =>
   t.building === "manor" || t.building === "village";
+export const canDemolish = (t: Tile) =>
+  t.revealed && !!t.building && !isSettlement(t);
 // The street through a settlement can join several roads at no extra cost.
 export const carriesRoad = (t: Tile) => isRoute(t) || isSettlement(t);
 // Bridges have two ends. A road on the bank beside the deck cannot enter sideways.

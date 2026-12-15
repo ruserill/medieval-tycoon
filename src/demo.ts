@@ -11,9 +11,14 @@ const crossing = [
   { title: "Переправа", icon: "road", x: 6, y: -1 },
   { title: "За рекой", icon: "house", x: 9, y: -1 },
 ] as const;
+const rebuilding = [
+  { title: "Дом", icon: "house", x: 2, y: 1 },
+  { title: "Камни", icon: "axe", x: -2, y: 2 },
+  { title: "Мост", icon: "road", x: 5, y: 0 },
+] as const;
 const routes = [
   { title: "Замок", icon: "crown", x: 0, y: 0 },
-  { title: "Деревни", icon: "house", x: -3, y: 1 },
+  { title: "Деревни", icon: "house", x: -3, y: 0 },
   { title: "За рекой", icon: "road", x: 6, y: 0 },
 ] as const;
 
@@ -23,9 +28,9 @@ function must(error: string | null) {
 
 // A separate, disposable playtest on the normal terrain. Use the same costs,
 // placement checks, road network and production rules as the campaign.
-export function demoValley(now = Date.now()) {
+export function demoValley(now = Date.now(), withCrew = true) {
   const s = newGame(now);
-  s.improvements.earthworks = 1;
+  if (withCrew) s.improvements.earthworks = 1;
   s.level = 9;
   s.resources.gold = 25000;
   for (const t of s.tiles) {
@@ -78,12 +83,25 @@ function demoCrossing() {
 }
 
 export function demoFor(name: string | null) {
-  if (name === "roads" || name === "food") {
-    const state = demoValley();
+  if (name === "roads" || name === "food" || name === "build") {
+    const state = demoValley(Date.now(), name !== "build");
     const tile = (x: number, y: number) => getTile(state, x, y)!;
     must(reveal(state, tile(9, -1)));
     must(buildRoad(state, tile(7, 0), tile(8, 0)).error);
     must(buildRoad(state, tile(8, 0), tile(8, -1)).error);
+    if (name === "build") {
+      state.resources.gold = 30000;
+      state.resources.food = stats(state).supply.normal;
+      return {
+        name,
+        state,
+        title: "Перестройка",
+        intro:
+          "Попробуйте снести дом или разобрать мост. Чтобы проверить цену расчистки, выберите «Камни», затем «Дорога» и дважды нажмите на холм. Основная игра сохранится.",
+        sites: rebuilding,
+        view: { selected: rebuilding[0], center: rebuilding[0] },
+      };
+    }
     must(buildRoad(state, tile(-3, 0), tile(-3, 3)).error);
     state.resources.food = stats(state).supply.normal;
     if (name === "food") {

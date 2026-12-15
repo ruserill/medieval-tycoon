@@ -29,8 +29,8 @@ export const TEST_BALANCE = {
   tutorialDistance: 4,
   distanceFactor: 1.1,
   workOffset: 2,
-  villageTaps: 40,
-  villageTapsPerLevel: 10,
+  villageWork: 40,
+  villageWorkPerLevel: 10,
   villageUpgrade: 300,
   storagePerLevel: 5000,
   woodPerForest: 2,
@@ -51,7 +51,7 @@ export const IMPROVEMENTS = {
   },
   guild: {
     name: "Гильдия строителей",
-    detail: "На 5 нажатий меньше для роста деревни",
+    detail: "Для роста деревни нужно на 5 очков развития меньше",
     level: 4,
     price: 7300,
     max: 15,
@@ -79,7 +79,7 @@ export const IMPROVEMENTS = {
   },
   strength: {
     name: "Артель разведчиков",
-    detail: "+1 к силе исследования",
+    detail: "+1 к силе клика при исследовании земель и развитии деревень",
     level: 5,
     price: 30000,
     max: 10,

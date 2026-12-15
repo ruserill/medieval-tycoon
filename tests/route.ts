@@ -6,6 +6,7 @@ import {
   distance,
   exploration,
   getTile,
+  levelGoal,
   newGame,
   reveal,
   stats,
@@ -13,7 +14,7 @@ import {
   upgrade,
   upgradeCost,
   upgradeVillage,
-  villageNeed,
+  villageProgress,
   villageCost,
   COSTS,
 } from "../src/game.ts";
@@ -132,10 +133,11 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
   route(0, 0, -3, 0);
   route(0, 0, 3, 0);
   grow();
-  expandTo(61);
-  open(-3, 3);
+  expandTo(56);
+  // Keep the gold vein at (-3, 3) for a mine. Approach from the south.
+  for (let x = -1; x >= -4; x--) open(x, 4);
   open(-4, 3);
-  route(0, 3, -4, 3);
+  route(0, 4, -4, 4);
   place(-2, 1, "road");
   place(-2, 2, "tower");
   place(2, -1, "road");
@@ -166,7 +168,7 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
     (t) => t.revealed && t.building === "village",
   )) {
     for (let rank = 1; rank < 4; rank++) {
-      const n = villageNeed(state, t);
+      const n = villageProgress(state, t).left;
       for (let i = 0; i < n; i++) {
         check(tapSettlement(state, t));
         wait(0.35);
@@ -186,6 +188,13 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
     open(x, -1);
   }
   place(7, 0, "farm");
+  // Faster village development can leave the chapter's alternative tap
+  // objective unfinished. Complete it while the second harvest accumulates.
+  const tapGoal = levelGoal(state)!.alternate!;
+  for (let i = tapGoal.current; i < tapGoal.target; i++) {
+    check(tapSettlement(state, home));
+    wait(0.35);
+  }
   grow();
   return { state, report };
 }

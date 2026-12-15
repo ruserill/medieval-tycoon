@@ -6,6 +6,8 @@ import {
   clearancePlan,
   clearTerrain,
   foodSupply,
+  harvestsToStock,
+  upgradeError,
   getTile,
   newGame,
   productionPreview,
@@ -159,6 +161,43 @@ describe("food reserves and the nine-second payment", () => {
     expect(p.wood).toBe(8.5);
     expect(build(s, mill, "lumber")).toBeNull();
     expect(stats(s).income.wood - base).toBeCloseTo(p.wood);
+  });
+  it("forecasts harvests including spoilage and distinguishes insufficient fields from waiting", () => {
+    expect(harvestsToStock(250, 0, 250)).toBe(0);
+    expect(harvestsToStock(0, 12, 250)).toBeNull();
+    expect(harvestsToStock(240, 12, 250)).toBeNull();
+    expect(harvestsToStock(240, 13, 250)).toBe(10);
+    expect(harvestsToStock(249.8, 13, 250)).toBe(1);
+    expect(harvestsToStock(120, 5, 120)).toBe(0);
+    expect(harvestsToStock(119, 5, 120)).toBeNull();
+    const s = valley();
+    s.resources.food = 15.3;
+    const harvests = harvestsToStock(
+      s.resources.food,
+      stats(s).fields.size,
+      120,
+    )!;
+    advance(s, (harvests - 1) * TICK_SECONDS);
+    expect(s.resources.food).toBeLessThan(120);
+    advance(s, TICK_SECONDS);
+    expect(s.resources.food).toBeGreaterThanOrEqual(120);
+  });
+  it("requires the full cost even after 300 taps and accepts that objective by itself with funding", () => {
+    const s = valley();
+    s.level = 8;
+    s.settlementTaps = 300;
+    s.resources = { gold: 35000, wood: 50, food: 250 };
+    for (const resource of ["gold", "wood", "food"] as const) {
+      s.resources[resource] -= 0.1;
+      const before = serialize(s);
+      expect(upgradeError(s)).toMatch(/ресурсы/);
+      expect(upgrade(s)).toBeTruthy();
+      expect(serialize(s)).toBe(before);
+      s.resources[resource] += 0.1;
+    }
+    expect(upgrade(s)).toBeNull();
+    expect(s.level).toBe(9);
+    expect(s.resources).toEqual({ gold: 0, wood: 0, food: 0 });
   });
   it("recalculates immediately after the final upgrade spends the reserve", () => {
     const s = valley();
