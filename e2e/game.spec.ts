@@ -1,22 +1,17 @@
 import { test, expect, type Page } from "@playwright/test";
+import { getTile, newGame, reveal, tapSettlement, upgrade } from "../src/game";
+import { serialize, SAVE_KEY } from "../src/save";
+import { playChapter } from "../tests/route";
 
-function navigator(page: Page) {
-  let x = 0,
-    y = 0;
-  return async (nextX: number, nextY: number) => {
-    await page.locator("#game").focus();
-    while (x !== nextX) {
-      await page.keyboard.press(nextX > x ? "ArrowRight" : "ArrowLeft");
-      x += nextX > x ? 1 : -1;
-    }
-    while (y !== nextY) {
-      await page.keyboard.press(nextY > y ? "ArrowDown" : "ArrowUp");
-      y += nextY > y ? 1 : -1;
-    }
-    await expect(page.locator("#coordinates")).toHaveText(`${x} : ${y}`);
-  };
-}
-async function load(page: Page) {
+async function load(page: Page, initial?: string) {
+  await page.clock.setFixedTime(new Date("2026-01-01T12:00:00Z"));
+  if (initial)
+    await page.addInitScript(
+      ([key, value]) => {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+      },
+      [SAVE_KEY, initial],
+    );
   await page.goto("/");
   await expect(page.locator("canvas")).toBeVisible();
   await expect(page.locator("#tile-image")).toHaveAttribute(
@@ -24,201 +19,255 @@ async function load(page: Page) {
     /^data:image/,
   );
 }
+async function map(page: Page) {
+  const box = (await page.locator("canvas").boundingBox())!;
+  const zoom = parseFloat(await page.locator("#zoom").innerText()) / 100;
+  const point = (x: number, y: number) => ({
+    x: box.x + box.width / 2 + (x - y) * 48 * zoom,
+    y: box.y + box.height / 2 + (15 + (x + y) * 24) * zoom,
+  });
+  const click = async (x: number, y: number, n = 1) => {
+    const p = point(x, y);
+    await page.mouse.click(p.x, p.y, { clickCount: n });
+  };
+  return { point, click, box, zoom };
+}
+const gold = async (page: Page) =>
+  Number((await page.locator("#gold").innerText()).replace(/\s/g, ""));
+const saved = async (page: Page) =>
+  page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), SAVE_KEY);
+test.use({ viewport: { width: 1440, height: 900 } });
 
-test("one map click explores a frontier tile without buying it twice", async ({
+test("40 taps, a free manor, discovering and connecting a village, then saving partial work", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.clock.setFixedTime(new Date("2026-01-01T12:00:00Z"));
+  test.setTimeout(80000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   await load(page);
-  const box = (await page.locator("canvas").boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2 + (15 + 4 * 24) * 1.15;
-  const progress = page.locator(".progress-label strong");
-  await page.mouse.click(x, y + 48 * 1.15);
-  await expect(page.locator("#do-action")).toBeDisabled();
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 35, y, { steps: 4 });
-  await page.mouse.up();
-  await expect(progress).toHaveText("0 / 3");
-  await page.locator("#center").click();
-  const gold = Number(await page.locator("#gold").innerText());
-  await page.mouse.click(x, y);
-  await expect(progress).toHaveText("1 / 3");
-  await expect(page.locator("#coordinates")).toHaveText("2 : 2");
-  await page.mouse.click(x, y);
-  await expect(progress).toHaveText("1 / 3");
-  const spent = gold - Number(await page.locator("#gold").innerText());
-  expect(spent).toBe(38);
+  const { click } = await map(page);
+  await expect(page.locator("[data-tool=road]")).toBeDisabled();
+  await click(0, 0, 39);
+  await expect(page.locator("#goal-progress")).toHaveAttribute(
+    "aria-valuenow",
+    "39",
+  );
+  await expect(page.locator("#upgrade")).toHaveCount(0);
+  await click(0, 0);
+  await expect(page.locator("#upgrade")).toContainText("Бесплатно");
+  await page.locator("#upgrade").click();
+  expect(await gold(page)).toBe(6000);
+  await expect(page.locator("#gold-rate")).toHaveText("+112 / 9 с");
+  for (let y = 1; y <= 4; y++) await click(0, y);
+  await expect(page.locator("#tile-title")).toHaveText("Деревня");
+  expect(await gold(page)).toBe(8600);
+  await page.locator("[data-tool=road]").click();
+  for (let y = 1; y <= 3; y++) await click(0, y);
+  await expect(page.locator("#population")).toHaveText("60");
+  await expect(page.locator("#gold-rate")).toHaveText("+221 / 9 с");
+  await click(-1, 4);
+  await expect(page.locator("#tile-title")).toHaveText("Разведка идёт");
+  await expect(page.locator("#tile-progress")).toHaveAttribute(
+    "aria-valuenow",
+    "2",
+  );
+  await expect(page.locator("#tile-progress")).toHaveAttribute(
+    "aria-valuemax",
+    "3",
+  );
+  await expect(page.locator("#goal-progress")).toHaveAttribute(
+    "aria-valuenow",
+    "5",
+  );
+  expect(await gold(page)).toBe(8466);
+  await page.locator("#zoom-in").click();
+  await page.locator("#zoom-out").click();
   await page.reload();
-  await expect(progress).toHaveText("1 / 3");
+  await expect(page.locator("#gold-rate")).toHaveText("+221 / 9 с");
+  await expect(page.locator("#tile-image")).toHaveAttribute(
+    "src",
+    /^data:image/,
+  );
+  const persisted = await saved(page);
+  expect(
+    persisted.tiles.find(
+      (t: { x: number; y: number }) => t.x === -1 && t.y === 4,
+    ).work,
+  ).toBe(2);
+  await click(-1, 4);
+  await expect(page.locator("#goal-progress")).toHaveAttribute(
+    "aria-valuenow",
+    "6",
+  );
+  expect(await gold(page)).toBe(8356);
+  await click(-1, 4);
+  expect(await gold(page)).toBe(8356);
+  await page.locator("[data-tool=improve]").click();
+  await page.locator("[data-improve=purse]").click();
+  await expect(page.locator("[data-improve=purse]")).toContainText("1 / 8");
+  await page.locator("#modal-close").click();
+  await click(0, 0);
+  expect(await gold(page)).toBe(7636);
+  expect(errors).toEqual([]);
+  await page.screenshot({ path: "test-results/kingdom-desktop.png" });
 });
 
-test.describe("touch exploration", () => {
+test("distant tiles, dragging and overview navigation are free, even at the edge", async ({
+  page,
+}) => {
+  await load(page);
+  const { point, click, box } = await map(page);
+  const start = await gold(page);
+  await click(3, 3);
+  await expect(page.locator("#do-action")).toBeDisabled();
+  const p = point(0, 1);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x + 60, p.y + 5, { steps: 4 });
+  await page.mouse.up();
+  expect(await gold(page)).toBe(start);
+  await page.locator("#overview").click();
+  await expect(page.locator("#overview")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.screenshot({ path: "test-results/overview.png" });
+  const zoom = Math.min((box.width - 24) / 4800, (box.height - 155) / 2400);
+  await page.mouse.click(
+    box.x + box.width / 2,
+    box.y + box.height / 2 + 49 * 24 * zoom,
+  );
+  await expect(page.locator("#coordinates")).toHaveText("24 : 24");
+  await expect(page.locator("#do-action")).toBeDisabled();
+  expect(await gold(page)).toBe(start);
+  await page.locator("#center").click();
+  await click(0, 1);
+  await click(0, 1);
+  expect(await gold(page)).toBe(start - 100);
+  await expect(page.locator("#map-info")).toContainText("Земли 2 /");
+});
+
+test("keyboard and inspector select without charging and respect insufficient gold", async ({
+  page,
+}) => {
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+  s.resources.gold = 100;
+  await load(page, serialize(s));
+  await page.locator("#game").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#coordinates")).toHaveText("1 : 0");
+  expect(await gold(page)).toBe(100);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#do-action")).toBeDisabled();
+  await page.keyboard.press("Enter");
+  expect(await gold(page)).toBe(0);
+  expect((await saved(page)).explored).toBe(2);
+});
+
+test.describe("phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  test("pinching is free and a tap on a price opens the tile", async ({
+  test("pinching is free, a tap buys one step and the inspector stays folded", async ({
     page,
   }) => {
-    await load(page);
+    const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+    for (let i = 1; i <= 3; i++) reveal(s, getTile(s, 0, i)!);
+    await load(page, serialize(s));
     await page.locator("#collapse-inspector").tap();
-    const box = (await page.locator("canvas").boundingBox())!;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2 + (15 + 4 * 24) * 0.92;
+    const start = await gold(page);
+    const { point } = await map(page);
+    const center = point(0, 0);
     const session = await page.context().newCDPSession(page);
     for (const [type, spread] of [
-      ["touchStart", 18],
-      ["touchMove", 22],
+      ["touchStart", 20],
+      ["touchMove", 15],
       ["touchEnd", 0],
     ] as const) {
       await session.send("Input.dispatchTouchEvent", {
         type,
         touchPoints: spread
           ? [
-              { x: x - spread, y },
-              { x: x + spread, y },
+              { x: center.x - spread, y: center.y },
+              { x: center.x + spread, y: center.y },
             ]
           : [],
       });
     }
-    await expect(page.locator(".progress-label strong")).toHaveText("0 / 3");
     await expect(page.locator("#zoom")).not.toHaveText("92%");
-    const zoom = parseFloat(await page.locator("#zoom").innerText()) / 100;
-    await page.touchscreen.tap(
-      x,
-      box.y + box.height / 2 + (15 + 4 * 24) * zoom,
+    expect(await gold(page)).toBe(start);
+    const v = (await map(page)).point(0, 4);
+    await page.touchscreen.tap(v.x, v.y);
+    await expect(page.locator("#tile-progress")).toHaveAttribute(
+      "aria-valuenow",
+      "1",
     );
-    await expect(page.locator(".progress-label strong")).toHaveText("1 / 3");
-    await expect(page.locator("#coordinates")).toHaveText("2 : 2");
+    await expect(page.locator("#tile-title")).toHaveText("Разведка идёт");
     await expect(page.locator(".inspector")).toHaveClass(/collapsed/);
+    expect(await gold(page)).toBe(start - 100);
+    await page.screenshot({ path: "test-results/kingdom-mobile.png" });
+    await page.touchscreen.tap(v.x, v.y);
+    await expect(page.locator("#tile-title")).toHaveText("Деревня");
+    expect(await gold(page)).toBe(start - 200 + 3000);
+  });
+
+  test("resource cards, construction menu, help, settings and exported save work on touch", async ({
+    page,
+  }) => {
+    const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+    for (let n = 0; n < 40; n++) tapSettlement(s, getTile(s, 0, 0)!);
+    upgrade(s);
+    reveal(s, getTile(s, 0, 1)!);
+    await load(page, serialize(s));
+    for (const id of ["gold", "food", "wood", "population"]) {
+      await page.locator(".resource." + id).tap();
+      await expect(page.locator(".resource-heading img")).toBeVisible();
+      await page.locator("#modal-close").tap();
+    }
+    await page.locator("[data-tool=build]").tap();
+    await expect(page.locator("[data-build=farm]")).toBeDisabled();
+    await page.locator("[data-build=house]").tap();
+    const pos = (await map(page)).point(0, 1);
+    await page.touchscreen.tap(pos.x, pos.y);
+    await expect(page.locator("#do-action")).toBeEnabled();
+    await page.locator("#do-action").tap();
+    await expect(page.locator("#population")).toHaveText("33");
+    await page.locator("#help").tap();
+    await expect(page.locator("dialog")).toBeVisible();
+    await page.locator("#modal-close").tap();
+    await page.locator("#settings").tap();
+    const download = page.waitForEvent("download");
+    await page.locator("#export").tap();
+    expect((await download).suggestedFilename()).toBe("quiet-valley-save.json");
+    await page.locator("#modal-close").tap();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
   });
 });
 
-test("a player completes the first chapter, sees production, and reloads the same kingdom", async ({
+test("offline reward is limited to 10% for an hour, never claimed twice", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await load(page);
-  const select = navigator(page);
-  for (const [x, y] of [
-    [0, 4],
-    [1, 3],
-    [-1, 3],
-  ]) {
-    await select(x, y);
-    await page
-      .getByRole("button", { name: "Исследовать", exact: true })
-      .click();
-  }
-  await page.locator("#claim").click();
-  await page.locator('[data-tool="road"]').click();
-  for (const x of [-1, -2]) {
-    await select(x, 0);
-    await page.locator("#do-action").click();
-  }
-  await expect(page.locator("#population")).toHaveText("20");
-  await page.locator("#claim").click();
-  await page.locator('[data-tool="farm"]').click();
-  await select(1, 1);
-  await page.locator("#do-action").click();
-  await expect(page.locator("#food-rate")).toHaveText("+45 / мин");
-  await page.locator("#claim").click();
-  await page.locator('[data-tool="lumber"]').click();
-  await select(-1, 1);
-  await page.locator("#do-action").click();
-  await expect(page.locator("#wood-rate")).toHaveText("+54 / мин");
-  await page.locator("#claim").click();
-  await select(0, 0);
-  await page.getByRole("button", { name: "Улучшить до усадьбы" }).click();
-  await expect(page.locator("#level-name")).toHaveText("Усадьба");
-  await page.locator("#claim").click();
-  await page.locator('[data-tool="house"]').click();
-  for (const [x, y] of [
-    [1, 0],
-    [-1, 2],
-    [1, 2],
-  ]) {
-    await select(x, y);
-    await page.locator("#do-action").click();
-  }
-  await expect(page.locator("#population")).toHaveText("52");
-  await page.locator("#claim").click();
-  await expect(page.getByText("Первая глава завершена")).toBeVisible();
+  const s = newGame(Date.parse("2026-01-01T10:00:00Z"));
+  await load(page, serialize(s));
+  await expect(page.getByText("Долина ждала вас.")).toBeVisible();
+  expect(await gold(page)).toBe(9480);
   await page.reload();
-  await expect(page.locator("#level-name")).toHaveText("Усадьба");
-  await expect(page.locator("#population")).toHaveText("52");
+  await expect(page.locator("dialog")).not.toBeVisible();
+  expect(await gold(page)).toBe(9480);
+});
+
+test("a completed playthrough loads with the expanded board and 9th-level castle", async ({
+  page,
+}) => {
+  const { state } = playChapter(4);
+  state.lastSaved = Date.parse("2026-01-01T12:00:00Z");
+  await load(page, serialize(state));
   await expect(page.getByText("Первая глава завершена")).toBeVisible();
-  expect(errors).toEqual([]);
-  await page.screenshot({ path: "test-results/kingdom-desktop.png" });
-});
-
-test("mouse selection, zoom, help, settings and mobile controls work", async ({
-  page,
-}) => {
+  await expect(page.locator("#tile-title")).toHaveText("Замок");
+  await page.screenshot({ path: "test-results/castle.png" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await load(page);
-  await expect(page.locator("#zoom")).toHaveText("92%");
-  const before = await page.locator("#zoom").innerText();
-  await page.getByRole("button", { name: "Приблизить карту" }).click();
-  expect(await page.locator("#zoom").innerText()).not.toBe(before);
-  await page.getByRole("button", { name: "Отдалить карту" }).click();
-  await page.getByRole("button", { name: "Свернуть описание клетки" }).click();
-  await expect(page.locator(".inspector")).toHaveClass(/collapsed/);
-  // The rendered canvas is centered on (0,-15). Click the grass at (1,1).
-  const canvas = (await page.locator("canvas").boundingBox())!;
-  await page.mouse.click(
-    canvas.x + canvas.width / 2,
-    canvas.y + canvas.height / 2 + 63 * 0.92,
-  );
-  await expect(page.locator("#coordinates")).toHaveText("1 : 1");
-  await page.locator('[data-tool="farm"]').click();
-  await expect(page.locator("#do-action")).toBeVisible();
-  await page.locator("#do-action").click();
-  await expect(page.locator("#tile-title")).toHaveText("Пшеничная ферма");
-  await expect(page.locator("#food-rate")).toHaveText("+45 / мин");
-  await page.getByRole("button", { name: "Как играть" }).click();
-  await expect(page.locator("dialog")).toBeVisible();
-  await page.getByRole("button", { name: "Закрыть", exact: true }).click();
-  await page.getByRole("button", { name: "Настройки и сохранение" }).click();
-  await expect(page.getByText("Сохранение и настройки")).toBeVisible();
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Скачать сохранение" }).click();
-  expect((await download).suggestedFilename()).toBe("quiet-valley-save.json");
-  await page.getByRole("button", { name: "Закрыть", exact: true }).click();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
-  await page.screenshot({ path: "test-results/kingdom-mobile.png" });
-});
-
-test("offline reward survives reload without being awarded twice", async ({
-  page,
-}) => {
-  await load(page);
-  await page.evaluate(() => {
-    const saved = JSON.parse(localStorage.getItem("quiet-valley.v1")!);
-    saved.lastSaved = Date.now() - 3_600_000;
-    saved.resources = { gold: 0, wood: 0, food: 0 };
-    localStorage.setItem("quiet-valley.v1", JSON.stringify(saved));
-  });
-  // A second tab reads the same browser save without triggering the first tab's pagehide save.
-  const second = await page.context().newPage();
-  await second.goto("/");
-  await expect(second.getByText("Долина ждала вас.")).toBeVisible();
-  await expect(second.locator("#gold")).toHaveText("5 000");
-  const wood = Number(
-    (await second.locator("#wood").innerText()).replace(/\s/g, ""),
-  );
-  expect(wood).toBeGreaterThanOrEqual(720);
-  await second.reload();
-  await expect(second.locator("dialog")).not.toBeVisible();
-  const woodAfter = Number(
-    (await second.locator("#wood").innerText()).replace(/\s/g, ""),
-  );
-  expect(woodAfter - wood).toBeLessThan(3);
-  await second.close();
+  await page.screenshot({ path: "test-results/castle-phone.png" });
 });

@@ -1,0 +1,87 @@
+// Source and confidence for the first chapter: docs/gdd-progression.md, pp. 3–10, 15–16.
+export const TICK_SECONDS = 9;
+export const OFFLINE_CAP = 60 * 60;
+export const OFFLINE_FACTOR = 0.1;
+export const DISCOVERY_GOLD = 3000;
+export const VILLAGE_POPULATION = 35;
+export const TUTORIAL_PRICE = 100;
+export const WATER_FACTOR = 2;
+export const FIRST_TASK_TAPS = 40;
+export const MINE_INCOME = 165;
+export const FARM_RADIUS = 2;
+export const SCOUT_RADIUS = 4;
+export const FOOD_DECAY = 0.05;
+
+// Test parameters for gaps in the reverse GDD. These are not measurements of the reference game.
+export const TEST_BALANCE = {
+  start: { gold: 5000, wood: 95, food: 0 },
+  population: 25,
+  baseGold: 112,
+  villageRankGold: 12,
+  villageGold: 109,
+  tapGold: 25,
+  tutorialDistance: 4,
+  distanceFactor: 1.1,
+  workOffset: 2,
+  villageTaps: 40,
+  villageTapsPerLevel: 10,
+  villageUpgrade: 300,
+  storagePerLevel: 5000,
+};
+
+export const IMPROVEMENTS = {
+  purse: {
+    name: "Поясной кошель",
+    detail: "+5 золота за нажатие по поселению",
+    level: 2,
+    price: 750,
+    max: 8,
+  },
+  guild: {
+    name: "Гильдия строителей",
+    detail: "На 5 нажатий меньше для роста деревни",
+    level: 4,
+    price: 7300,
+    max: 15,
+  },
+  ledger: {
+    name: "Книга сборщика",
+    detail: "+3% к доходу поселений",
+    level: 4,
+    price: 12000,
+    max: 10,
+  },
+  discount: {
+    name: "Землемеры",
+    detail: "Земля обходится на 2% дешевле",
+    level: 5,
+    price: 15000,
+    max: 5,
+  },
+  strength: {
+    name: "Артель разведчиков",
+    detail: "+1 к силе исследования",
+    level: 5,
+    price: 30000,
+    max: 10,
+  },
+  scouts: {
+    name: "Зоркий глаз",
+    detail: "+1 к обзору башен. Дорога больше не нужна",
+    level: 5,
+    price: 35000,
+    max: 1,
+  },
+} as const;
+export type Improvement = keyof typeof IMPROVEMENTS;
+
+export function landPrice(distance: number, water: boolean, discount: number) {
+  const d = Math.max(0, distance - TEST_BALANCE.tutorialDistance);
+  const gold = TUTORIAL_PRICE * TEST_BALANCE.distanceFactor ** d;
+  const land = Math.round(gold * (1 - 0.02 * discount));
+  return land * (water ? WATER_FACTOR : 1);
+}
+
+export function landWork(distance: number) {
+  return Math.max(1, distance - TEST_BALANCE.workOffset);
+}

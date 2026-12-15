@@ -1,253 +1,481 @@
-export type Resource = "gold" | "wood" | "food";
-export type Resources = Record<Resource, number>;
-export type Terrain = "grass" | "forest" | "water";
-export type Building =
-  | "manor"
-  | "village"
-  | "road"
-  | "farm"
-  | "lumber"
-  | "house";
-export type Buildable = Exclude<Building, "manor" | "village">;
-export interface Tile {
-  x: number;
-  y: number;
-  terrain: Terrain;
-  revealed: boolean;
-  building?: Building;
+import {
+  type Buildable,
+  type Building,
+  type Resource,
+  type Resources,
+  type State,
+  type Tile,
+  area,
+  canReveal,
+  distance,
+  getTile,
+  isConnected,
+  network,
+} from "./world.ts";
+import {
+  DISCOVERY_GOLD,
+  FARM_RADIUS,
+  FIRST_TASK_TAPS,
+  FOOD_DECAY,
+  IMPROVEMENTS,
+  type Improvement,
+  landPrice,
+  landWork,
+  MINE_INCOME,
+  OFFLINE_CAP,
+  OFFLINE_FACTOR,
+  TEST_BALANCE as tuning,
+  TICK_SECONDS,
+  VILLAGE_POPULATION,
+} from "./balance.ts";
+
+export * from "./world.ts";
+export * from "./balance.ts";
+
+export const coins = (gold: number): Resources => ({ gold, wood: 0, food: 0 });
+export const RESOURCE_KEYS = ["gold", "wood", "food"] as const;
+export const capacity = (s: State, r: Resource) =>
+  r === "gold" ? Number.MAX_SAFE_INTEGER : tuning.storagePerLevel * s.level;
+export const canAfford = (s: State, cost: Resources) =>
+  RESOURCE_KEYS.every((r) => s.resources[r] >= cost[r]);
+function pay(s: State, cost: Resources) {
+  for (const r of RESOURCE_KEYS) s.resources[r] -= cost[r];
 }
-export interface State {
-  version: 1;
-  resources: Resources;
-  level: number;
-  tiles: Tile[];
-  claimed: string[];
-  explored: number;
-  lastSaved: number;
+function collectGold(s: State, gold: number) {
+  s.resources.gold = Math.min(capacity(s, "gold"), s.resources.gold + gold);
 }
-export const SAVE_KEY = "quiet-valley.v1";
-export const MAP_RADIUS = 6;
-export const OFFLINE_CAP = 8 * 60 * 60;
+
 export const COSTS: Record<Buildable, Resources> = {
-  road: { gold: 8, wood: 2, food: 0 },
-  farm: { gold: 65, wood: 15, food: 0 },
+  road: coins(8),
+  forest: coins(700),
+  tower: coins(2000),
+  mine: coins(8000),
+  farm: coins(3000),
   lumber: { gold: 80, wood: 25, food: 0 },
   house: { gold: 50, wood: 20, food: 0 },
 };
+export const UNLOCK: Record<Buildable, number> = {
+  road: 2,
+  forest: 2,
+  tower: 3,
+  mine: 5,
+  farm: 6,
+  lumber: 9,
+  house: 2,
+};
 export const BUILDINGS: Record<
-  Building,
+  Building | "forest",
   { name: string; description: string }
 > = {
   manor: {
-    name: "Ваше поместье",
-    description: "Сердце будущего королевства. Здесь начинается каждая дорога.",
+    name: "Поместье",
+    description:
+      "Нажимайте на поместье, чтобы собирать золото и развивать королевство.",
   },
   village: {
-    name: "Старая деревня",
+    name: "Деревня",
     description:
-      "Жители ждут дорогу к поместью. Подключите деревню — и здесь снова закипит жизнь.",
+      "Проведите дорогу от поместья до соседней клетки. Деревня даст 35 жителей и доход.",
   },
   road: {
-    name: "Просёлочная дорога",
+    name: "Грунтовая дорога",
     description:
-      "Соединяет жителей и мастерские с поместьем. Проложите путь к новым деревням.",
+      "Соединяет поселения и мастерские с поместьем по сторонам клеток.",
+  },
+  forest: {
+    name: "Малый лес",
+    description:
+      "Растёт на лугу. Приносит 1 золото каждые 9 секунд и учитывается в задании на леса.",
+  },
+  tower: {
+    name: "Дозорная башня",
+    description:
+      "На холме у дороги. Показывает земли и деревни в радиусе четырёх клеток.",
+  },
+  mine: {
+    name: "Золотая шахта",
+    description:
+      "На золотой жиле у дороги. Приносит 165 золота каждые 9 секунд.",
   },
   farm: {
     name: "Пшеничная ферма",
     description:
-      "Золотые поля кормят долину. Производит 36 еды в минуту при подключении к дороге.",
+      "На лугу у дороги. Каждое свободное поле в радиусе двух клеток даёт 1 еду за 9 секунд.",
   },
   lumber: {
     name: "Лесопилка",
     description:
-      "Местные мастера заготавливают древесину. Производит 42 дерева в минуту при подключении к дороге.",
+      "На лесной клетке у дороги. Производит 6 древесины каждые 9 секунд.",
   },
   house: {
     name: "Дом поселенца",
-    description:
-      "Уютный дом для новой семьи. Даёт 8 жителей и 60 монет в минуту при подключении к дороге.",
+    description: "На лугу у дороги. Даёт 8 жителей и 9 золота каждые 9 секунд.",
   },
 };
-export const key = (x: number, y: number) => `${x},${y}`;
-export const getTile = (s: State, x: number, y: number) =>
-  s.tiles.find((t) => t.x === x && t.y === y);
-export const adjacent = (a: Tile, b: Tile) =>
-  Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
-export const capacity = (s: State) => 5000 * s.level;
-
-export function newGame(now = Date.now()): State {
-  const tiles: Tile[] = [];
-  for (let y = -MAP_RADIUS; y <= MAP_RADIUS; y++) {
-    for (let x = -MAP_RADIUS; x <= MAP_RADIUS; x++) {
-      const n = Math.abs((x * 73 + y * 137 + x * y * 31 + 401) % 17);
-      const river = x === 5 || (x === 4 && y <= -3) || (x === 6 && y >= 3);
-      const terrain: Terrain = river ? "water" : n < 6 ? "forest" : "grass";
-      tiles.push({ x, y, terrain, revealed: Math.abs(x) + Math.abs(y) <= 3 });
-    }
+export const canReplaceWithRoad = (t: Tile) =>
+  t.revealed &&
+  !!t.building &&
+  !["manor", "village", "road"].includes(t.building);
+export function buildError(
+  s: State,
+  t: Tile,
+  b: Buildable,
+  replace = false,
+): string | null {
+  if (s.level < UNLOCK[b]) return `Откроется на уровне ${UNLOCK[b]}.`;
+  if (!t.revealed) return "Сначала исследуйте землю.";
+  if (t.building && !(replace && b === "road" && canReplaceWithRoad(t)))
+    return "На этой клетке уже есть постройка.";
+  if (t.terrain === "water") return "На реке строить нельзя.";
+  if (b === "lumber" && t.terrain !== "forest")
+    return "Для лесопилки нужен лес.";
+  if (b === "tower" && t.terrain !== "hill") return "Поставьте башню на холме.";
+  if (b === "mine" && t.terrain !== "vein") return "Найдите золотую жилу.";
+  if (["farm", "forest", "house"].includes(b) && t.terrain !== "grass")
+    return "Выберите свободный луг.";
+  if (!canAfford(s, COSTS[b])) return "Не хватает ресурсов для строительства.";
+  return null;
+}
+export function build(
+  s: State,
+  t: Tile,
+  b: Buildable,
+  replace = false,
+): string | null {
+  const error = buildError(s, t, b, replace);
+  if (error) return error;
+  pay(s, COSTS[b]);
+  if (b === "forest") {
+    t.terrain = "forest";
+    t.planted = true;
+  } else {
+    t.building = b;
+    if (b === "road") t.terrain = "grass";
+    delete t.planted;
   }
-  const s: State = {
-    version: 1,
-    resources: { gold: 360, wood: 95, food: 45 },
-    level: 1,
-    tiles,
-    claimed: [],
-    explored: 0,
-    lastSaved: now,
-  };
-  const place = (x: number, y: number, building: Building) =>
-    Object.assign(getTile(s, x, y)!, { terrain: "grass", building });
-  place(0, 0, "manor");
-  place(0, 1, "road");
-  place(0, 2, "road");
-  place(-3, 0, "village");
-  place(3, -1, "village");
-  place(0, 4, "village");
-  place(-4, 3, "village");
-  getTile(s, 1, 1)!.terrain = "grass";
-  getTile(s, -1, 1)!.terrain = "forest";
-  return s;
+  return null;
 }
 
-// Roads carry connectivity; a house or workshop never carries a road through itself.
-export function network(s: State): Set<string> {
-  const connected = new Set<string>(["0,0"]);
-  const queue = [getTile(s, 0, 0)!];
-  const byKey = new Map(s.tiles.map((t) => [key(t.x, t.y), t]));
-  while (queue.length) {
-    const tile = queue.shift()!;
-    for (const [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      const k = key(tile.x + dx, tile.y + dy);
-      const next = byKey.get(k);
-      if (next?.revealed && next.building === "road" && !connected.has(k)) {
-        connected.add(k);
-        queue.push(next);
-      }
-    }
-  }
-  return connected;
-}
-
-export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
-  if (!t.revealed) return false;
-  return (
-    roads.has(key(t.x, t.y)) ||
-    [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ].some(([dx, dy]) => roads.has(key(t.x + dx, t.y + dy)))
-  );
-}
-
+// Rates are per completed nine-second tick. Overlapping farms share a field.
 export function stats(s: State) {
   const roads = network(s);
-  const income: Resources = {
-    gold: 1.4 * s.level,
-    wood: 0.2 * s.level,
-    food: 0.15 * s.level,
-  };
-  let population = 8 * s.level;
-  let villages = 0;
+  const fields = new Set<Tile>();
+  const income = { gold: 0, wood: 2, food: 0 };
+  let settlementGold = tuning.baseGold;
+  let population = tuning.population;
+  let villages = 0,
+    forests = 0,
+    villages4 = 0,
+    villages5 = 0;
   for (const t of s.tiles) {
-    if (!isConnected(s, t, roads)) continue;
-    if (t.building === "village") {
-      population += 12;
-      income.gold += 1.5;
-      villages++;
+    if (!t.revealed) continue;
+    if (t.terrain === "forest" && !t.building) forests++;
+    if (t.planted) income.gold++;
+    if (!t.building || !isConnected(s, t, roads)) continue;
+    switch (t.building) {
+      case "village": {
+        const rank = t.rank ?? 1;
+        villages++;
+        if (rank >= 4) villages4++;
+        if (rank >= 5) villages5++;
+        population += VILLAGE_POPULATION;
+        settlementGold +=
+          tuning.villageGold + (rank - 1) * tuning.villageRankGold;
+        break;
+      }
+      case "house":
+        population += 8;
+        income.gold += 9;
+        break;
+      case "mine":
+        income.gold += MINE_INCOME;
+        break;
+      case "lumber":
+        income.wood += 6;
+        break;
+      case "farm":
+        for (const f of area(s, t, FARM_RADIUS)) {
+          if (f.revealed && f.terrain === "grass" && !f.building) fields.add(f);
+        }
+        break;
     }
-    if (t.building === "house") {
-      population += 8;
-      income.gold += 1;
-    }
-    if (t.building === "farm") income.food += 0.6;
-    if (t.building === "lumber") income.wood += 0.7;
   }
-  return { income, population, villages, roads };
+  income.gold += Math.round(
+    settlementGold * (1 + 0.03 * s.improvements.ledger),
+  );
+  income.food = fields.size;
+  return {
+    income,
+    population,
+    villages,
+    villages4,
+    villages5,
+    forests,
+    fields,
+    roads,
+  };
 }
 
-export function advance(s: State, seconds: number): Resources {
-  const elapsed = Math.min(
-    OFFLINE_CAP,
-    Math.max(0, Number.isFinite(seconds) ? seconds : 0),
-  );
+export function advance(s: State, seconds: number, offline = false): Resources {
+  const gained = coins(0);
+  if (!Number.isFinite(seconds) || seconds <= 0) return gained;
+  const time = offline ? Math.min(seconds, OFFLINE_CAP) : seconds;
+  const clock = offline ? "idleMs" : "tickMs";
+  const elapsed = s[clock] + Math.round(time * 1000);
+  if (!Number.isSafeInteger(elapsed)) return gained;
+  const ticks = Math.floor(elapsed / (1000 * TICK_SECONDS));
+  s[clock] = elapsed % (1000 * TICK_SECONDS);
+  if (!ticks) return gained;
   const { income } = stats(s);
-  const gained = { gold: 0, wood: 0, food: 0 };
-  for (const r of ["gold", "wood", "food"] as const) {
-    gained[r] = Math.min(
-      income[r] * elapsed,
-      Math.max(0, capacity(s) - s.resources[r]),
-    );
-    s.resources[r] += gained[r];
+  const factor = offline ? OFFLINE_FACTOR : 1;
+  for (const r of RESOURCE_KEYS) {
+    const before = s.resources[r];
+    const rate = income[r] * factor;
+    if (r === "food") {
+      // Apply spoilage to existing stock before each harvest, including when catching up.
+      let amount = before;
+      for (let i = 0; i < ticks; i++) {
+        const next = Math.min(
+          capacity(s, r),
+          amount - Math.floor(amount * FOOD_DECAY) + rate,
+        );
+        if (next === amount) break;
+        amount = next;
+      }
+      s.resources.food = amount;
+    } else {
+      s.resources[r] = Math.min(capacity(s, r), before + ticks * rate);
+    }
+    gained[r] = s.resources[r] - before;
   }
   return gained;
 }
 
-export const canAfford = (s: State, cost: Resources) =>
-  (Object.keys(cost) as Resource[]).every((r) => s.resources[r] >= cost[r]);
-function pay(s: State, cost: Resources) {
-  for (const r of Object.keys(cost) as Resource[]) s.resources[r] -= cost[r];
+export const strength = (s: State) => s.level + s.improvements.strength;
+export const revealCost = (s: State, t: Tile) =>
+  coins(landPrice(distance(t), t.terrain === "water", s.improvements.discount));
+export function exploration(s: State, t: Tile) {
+  const total = landWork(distance(t));
+  const done = t.revealed ? total : (t.work ?? 0);
+  const left = Math.ceil((total - done) / strength(s));
+  const cost = revealCost(s, t);
+  return { total, done, left, cost, remaining: cost.gold * left };
 }
-export const revealCost = (t: Tile): Resources => ({
-  gold: 18 + (Math.abs(t.x) + Math.abs(t.y)) * 5,
-  wood: 0,
-  food: 0,
-});
-export function canReveal(s: State, t: Tile) {
-  return !t.revealed && s.tiles.some((n) => n.revealed && adjacent(t, n));
+export function revealError(s: State, t: Tile): string | null {
+  if (!canReveal(s, t)) return "Начните с земли у границы ваших владений.";
+  if (!canAfford(s, revealCost(s, t)))
+    return "Не хватает золота. Нажмите на поместье, чтобы пополнить казну.";
+  return null;
 }
 export function reveal(s: State, t: Tile): string | null {
-  if (!canReveal(s, t)) return "Начните с земли у границы ваших владений.";
-  if (!canAfford(s, revealCost(t)))
-    return "Нужно немного больше монет. Поместье продолжает приносить доход.";
-  pay(s, revealCost(t));
+  const error = revealError(s, t);
+  if (error) return error;
+  const { done, total, cost } = exploration(s, t);
+  pay(s, cost);
+  const work = done + strength(s);
+  if (work < total) {
+    t.work = work;
+    return null;
+  }
+  delete t.work;
   t.revealed = true;
   s.explored++;
+  if (t.building === "village") collectGold(s, DISCOVERY_GOLD);
   return null;
 }
 
-export function buildError(
-  s: State,
-  t: Tile,
-  building: Buildable,
-): string | null {
-  if (!t.revealed) return "Сначала исследуйте эту землю.";
-  if (t.building) return "На этой клетке уже есть постройка.";
-  if (t.terrain === "water") return "Река остаётся свободной. Стройте на суше.";
-  if (building === "lumber" && t.terrain !== "forest")
-    return "Для лесопилки выберите клетку с лесом.";
-  if ((building === "farm" || building === "house") && t.terrain !== "grass")
-    return "Для этой постройки нужен свободный луг.";
-  if (!canAfford(s, COSTS[building]))
-    return "Пока не хватает ресурсов. Они накапливаются даже в ваше отсутствие.";
+export const tapGold = (s: State) => tuning.tapGold + 5 * s.improvements.purse;
+export const villageNeed = (s: State, t: Tile) =>
+  Math.max(
+    1,
+    tuning.villageTaps +
+      ((t.rank ?? 1) - 1) * tuning.villageTapsPerLevel -
+      5 * s.improvements.guild,
+  );
+export const villageCost = (t: Tile) =>
+  coins(tuning.villageUpgrade * (t.rank ?? 1));
+
+export function tapSettlement(s: State, t: Tile): string | null {
+  if (t.building !== "manor" && t.building !== "village")
+    return "Выберите поселение.";
+  if (!isConnected(s, t)) return "Сначала соедините деревню с поместьем.";
+  collectGold(s, tapGold(s));
+  s.settlementTaps++;
+  const goal = t.building === "manor" ? FIRST_TASK_TAPS : villageNeed(s, t);
+  t.taps = Math.min(goal, (t.taps ?? 0) + 1);
   return null;
 }
-export function build(s: State, t: Tile, building: Buildable): string | null {
-  const error = buildError(s, t, building);
+export function villageError(s: State, t: Tile): string | null {
+  if (t.building !== "village" || !isConnected(s, t))
+    return "Деревне нужна дорога.";
+  if ((t.rank ?? 1) >= s.level) return "Сначала повысьте уровень поместья.";
+  if ((t.taps ?? 0) < villageNeed(s, t))
+    return "Нажимайте на деревню, чтобы развить её.";
+  if (!canAfford(s, villageCost(t))) return "Накопите золото для улучшения.";
+  return null;
+}
+export function upgradeVillage(s: State, t: Tile): string | null {
+  const error = villageError(s, t);
   if (error) return error;
-  pay(s, COSTS[building]);
-  t.building = building;
-  if (building === "road") t.terrain = "grass";
+  pay(s, villageCost(t));
+  t.rank = (t.rank ?? 1) + 1;
+  t.taps = 0;
+  return null;
+}
+export function improvementError(s: State, id: Improvement): string | null {
+  const data = IMPROVEMENTS[id];
+  if (s.level < data.level) return `С уровня ${data.level}`;
+  if (s.improvements[id] >= data.max) return "Изучено";
+  if (s.resources.gold < data.price) return "Мало золота";
+  return null;
+}
+export function buyImprovement(s: State, id: Improvement): string | null {
+  const error = improvementError(s, id);
+  if (error) return error;
+  s.resources.gold -= IMPROVEMENTS[id].price;
+  s.improvements[id]++;
   return null;
 }
 
-export const upgradeCost = (s: State): Resources => ({
-  gold: 200 * s.level ** 2,
-  wood: 80 * s.level ** 2,
-  food: 40 * s.level ** 2,
-});
+export const LEVEL_NAMES = [
+  "Поместье",
+  "Усадьба",
+  "Двор",
+  "Слобода",
+  "Посад",
+  "Городок",
+  "Город",
+  "Крепость",
+  "Замок",
+];
+export const LEVEL_PRICES = [
+  coins(0),
+  coins(900),
+  coins(1500),
+  coins(2500),
+  coins(4000),
+  { gold: 9000, wood: 0, food: 50 },
+  { gold: 20000, wood: 0, food: 120 },
+  { gold: 35000, wood: 50, food: 250 },
+] as const;
+
+export interface Goal {
+  title: string;
+  description: string;
+  label: string;
+  current: number;
+  target: number;
+  alternate?: { label: string; current: number; target: number };
+  unlock?: string;
+}
+
+export function levelGoal(s: State, info = stats(s)): Goal | undefined {
+  const ranks = Object.values(s.improvements).reduce((a, b) => a + b, 0);
+  switch (s.level) {
+    case 1:
+      return {
+        title: "Казна поместья",
+        description:
+          "Нажмите на поместье 40 раз. Каждое нажатие приносит золото.",
+        label: "Нажатия",
+        current: getTile(s, 0, 0)!.taps ?? 0,
+        target: FIRST_TASK_TAPS,
+        unlock: "Дороги, малый лес и кошель",
+      };
+    case 2:
+      return {
+        title: "Земли за туманом",
+        description:
+          "Откройте 16 клеток или купите 6 улучшений. В счёт идут все открытые земли.",
+        label: "Земли",
+        current: s.explored,
+        target: 16,
+        alternate: { label: "Улучшения", current: ranks, target: 6 },
+        unlock: "Дозорная башня",
+      };
+    case 3:
+      return {
+        title: "Торговый тракт",
+        description:
+          "Соедините дорогами четыре поселения, включая поместье. Соседи дадут новых жителей и золото.",
+        label: "Поселения",
+        current: info.villages + 1,
+        target: 4,
+        unlock: "Гильдия и быстрая стройка",
+      };
+    case 4:
+      return {
+        title: "Зелёный пояс",
+        description:
+          "Откройте леса в тумане или посадите их на свободных лугах.",
+        label: "Леса",
+        current: info.forests,
+        target: 25,
+        unlock: "Шахта и землемеры",
+      };
+    case 5:
+      return {
+        title: "Широкие владения",
+        description:
+          "Доведите число открытых земель до 80. Для дальней разведки улучшайте силу.",
+        label: "Земли",
+        current: s.explored,
+        target: 80,
+        unlock: "Пшеничная ферма",
+      };
+    case 6:
+      return {
+        title: "Баронские земли",
+        description:
+          "Доведите пять поселений до 4-го уровня. Поместье входит в число пяти. Фермы дадут еду.",
+        label: "Поселения ур. 4",
+        current: info.villages4 + 1,
+        target: 5,
+      };
+    case 7:
+      return {
+        title: "Сердце долины",
+        description:
+          "Откройте все земли в радиусе четырёх клеток от поместья или купите 10 улучшений.",
+        label: "Улучшения",
+        current: ranks,
+        target: 10,
+        alternate: {
+          label: "Радиус 4",
+          current: s.tiles.filter((t) => t.revealed && distance(t) <= 4).length,
+          target: 41,
+        },
+      };
+    case 8:
+      return {
+        title: "Королевский замок",
+        description:
+          "Повысьте семь поселений до 5-го уровня или нажмите на поселения 300 раз.",
+        label: "Поселения ур. 5",
+        current: info.villages5 + 1,
+        target: 7,
+        alternate: { label: "Нажатия", current: s.settlementTaps, target: 300 },
+        unlock: "Лесопилка",
+      };
+  }
+}
+
+// With integer spoilage, the last harvest before reaching the price must still be positive.
+export const fieldsForStock = (food: number) =>
+  food > 0 ? Math.floor((food - 1) * FOOD_DECAY) + 1 : 0;
+
+export function goalMet(goal: Goal) {
+  return (
+    goal.current >= goal.target ||
+    !!(goal.alternate && goal.alternate.current >= goal.alternate.target)
+  );
+}
+export const upgradeCost = (s: State): Resources =>
+  LEVEL_PRICES[s.level - 1] ?? coins(0);
 export function upgradeError(s: State): string | null {
-  if (s.level >= 4)
-    return "Ваш замок достиг вершины развития в этой версии. Продолжайте обустраивать долину!";
-  if (stats(s).villages < s.level)
-    return `Соедините с поместьем деревни: ${stats(s).villages} / ${s.level}.`;
-  if (!s.tiles.some((t) => t.building === "farm" && isConnected(s, t)))
-    return "Постройте ферму рядом с дорогой к поместью.";
+  const goal = levelGoal(s);
+  if (!goal) return "В этой главе замок уже достиг высшего уровня.";
+  if (!goalMet(goal)) return "Завершите задание летописи.";
   if (!canAfford(s, upgradeCost(s)))
     return "Накопите ресурсы для следующего уровня.";
   return null;
@@ -260,172 +488,4 @@ export function upgrade(s: State): string | null {
   return null;
 }
 
-export const LEVEL_NAMES = ["Поместье", "Усадьба", "Крепость", "Замок"];
-export interface Quest {
-  id: string;
-  title: string;
-  description: string;
-  goal: number;
-  progress: (s: State) => number;
-  reward: Resources;
-}
-export const QUESTS: Quest[] = [
-  {
-    id: "explore",
-    title: "За знакомым горизонтом",
-    description: "Исследуйте 3 клетки на краю открытой земли.",
-    goal: 3,
-    progress: (s) => s.explored,
-    reward: { gold: 90, wood: 20, food: 0 },
-  },
-  {
-    id: "village",
-    title: "Дорога к соседям",
-    description:
-      "Проложите дорогу к старой деревне слева от поместья. Соединения идут по сторонам клеток.",
-    goal: 1,
-    progress: (s) => stats(s).villages,
-    reward: { gold: 120, wood: 30, food: 20 },
-  },
-  {
-    id: "farm",
-    title: "Первый урожай",
-    description: "Постройте ферму на лугу рядом с подключённой дорогой.",
-    goal: 1,
-    progress: (s) =>
-      s.tiles.filter((t) => t.building === "farm" && isConnected(s, t)).length,
-    reward: { gold: 100, wood: 25, food: 40 },
-  },
-  {
-    id: "lumber",
-    title: "Дело мастера",
-    description: "Постройте лесопилку в лесу рядом с подключённой дорогой.",
-    goal: 1,
-    progress: (s) =>
-      s.tiles.filter((t) => t.building === "lumber" && isConnected(s, t))
-        .length,
-    reward: { gold: 100, wood: 50, food: 20 },
-  },
-  {
-    id: "upgrade",
-    title: "Дом для большой мечты",
-    description: "Улучшите поместье до усадьбы. Выберите его в центре карты.",
-    goal: 2,
-    progress: (s) => s.level,
-    reward: { gold: 180, wood: 60, food: 50 },
-  },
-  {
-    id: "people",
-    title: "Долина оживает",
-    description: "Достигните населения 50: стройте дома и подключайте деревни.",
-    goal: 50,
-    progress: (s) => stats(s).population,
-    reward: { gold: 250, wood: 100, food: 100 },
-  },
-];
-export const activeQuest = (s: State) =>
-  QUESTS.find((q) => !s.claimed.includes(q.id));
-export function claimQuest(s: State): boolean {
-  const q = activeQuest(s);
-  if (!q || q.progress(s) < q.goal) return false;
-  s.claimed.push(q.id);
-  for (const r of Object.keys(q.reward) as Resource[])
-    s.resources[r] = Math.min(capacity(s), s.resources[r] + q.reward[r]);
-  return true;
-}
-
-// Validate untrusted browser storage before letting it reach the economy or renderer.
-export function parseSave(raw: string): State | null {
-  try {
-    const s = JSON.parse(raw) as State;
-    const base = newGame(0);
-    if (
-      !s ||
-      s.version !== 1 ||
-      !Number.isInteger(s.level) ||
-      s.level < 1 ||
-      s.level > 4
-    )
-      return null;
-    if (
-      !s.resources ||
-      !(["gold", "wood", "food"] as const).every(
-        (r) =>
-          Number.isFinite(s.resources[r]) &&
-          s.resources[r] >= 0 &&
-          s.resources[r] <= capacity(s),
-      )
-    )
-      return null;
-    if (
-      !Number.isFinite(s.lastSaved) ||
-      s.lastSaved < 0 ||
-      !Number.isInteger(s.explored) ||
-      s.explored < 0 ||
-      s.explored > base.tiles.length
-    )
-      return null;
-    if (
-      !Array.isArray(s.claimed) ||
-      new Set(s.claimed).size !== s.claimed.length ||
-      !s.claimed.every((id) => QUESTS.some((q) => q.id === id))
-    )
-      return null;
-    if (!Array.isArray(s.tiles) || s.tiles.length !== base.tiles.length)
-      return null;
-    const seen = new Set<string>();
-    for (const t of s.tiles) {
-      if (
-        !t ||
-        !Number.isInteger(t.x) ||
-        !Number.isInteger(t.y) ||
-        Math.abs(t.x) > MAP_RADIUS ||
-        Math.abs(t.y) > MAP_RADIUS ||
-        typeof t.revealed !== "boolean"
-      )
-        return null;
-      const k = key(t.x, t.y);
-      if (seen.has(k)) return null;
-      seen.add(k);
-      if (
-        !["grass", "forest", "water"].includes(t.terrain) ||
-        (t.building !== undefined && !Object.hasOwn(BUILDINGS, t.building))
-      )
-        return null;
-      const original = getTile(base, t.x, t.y)!;
-      if (
-        (original.building === "manor" || original.building === "village") &&
-        t.building !== original.building
-      )
-        return null;
-      if (t.building === "manor" && k !== "0,0") return null;
-      if (t.building === "village" && original.building !== "village")
-        return null;
-      if (t.building && t.terrain === "water") return null;
-      if (
-        t.building &&
-        !["manor", "village"].includes(t.building) &&
-        !t.revealed
-      )
-        return null;
-      if (original.revealed && !t.revealed) return null;
-    }
-    return s;
-  } catch {
-    return null;
-  }
-}
-
-export function restore(
-  raw: string | null,
-  now = Date.now(),
-): { state: State; offline: Resources; seconds: number; invalid: boolean } {
-  const saved = raw ? parseSave(raw) : null;
-  const state = saved ?? newGame(now);
-  const seconds = saved
-    ? Math.min(OFFLINE_CAP, Math.max(0, (now - state.lastSaved) / 1000))
-    : 0;
-  const offline = advance(state, seconds);
-  state.lastSaved = now;
-  return { state, offline, seconds, invalid: !!raw && !saved };
-}
+export const manorArt = (s: State) => `manor${s.level}`;

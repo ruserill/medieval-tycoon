@@ -1,0 +1,184 @@
+import type { Improvement } from "./balance.ts";
+import { TEST_BALANCE, SCOUT_RADIUS } from "./balance.ts";
+
+export type Resource = "gold" | "wood" | "food";
+export type Resources = Record<Resource, number>;
+export type Terrain = "grass" | "forest" | "water" | "hill" | "vein";
+export type Building =
+  | "manor"
+  | "village"
+  | "road"
+  | "farm"
+  | "lumber"
+  | "house"
+  | "tower"
+  | "mine";
+export type Buildable = Exclude<Building, "manor" | "village"> | "forest";
+export interface Tile {
+  x: number;
+  y: number;
+  terrain: Terrain;
+  revealed: boolean;
+  building?: Building;
+  work?: number;
+  planted?: boolean;
+  rank?: number;
+  taps?: number;
+}
+export interface State {
+  version: 2;
+  resources: Resources;
+  level: number;
+  tiles: Tile[];
+  explored: number;
+  settlementTaps: number;
+  improvements: Record<Improvement, number>;
+  tickMs: number;
+  idleMs: number;
+  lastSaved: number;
+}
+
+// The even-sided playtest board has its manor at (0,0), one of the four central squares.
+export const MAP_SIZE = 50;
+export const MAP_MIN = -Math.floor(MAP_SIZE / 2);
+export const MAP_MAX = MAP_MIN + MAP_SIZE - 1;
+export const OLD_RADIUS = 6;
+export const key = (x: number, y: number) => `${x},${y}`;
+const inBounds = (n: number) =>
+  Number.isInteger(n) && n >= MAP_MIN && n <= MAP_MAX;
+export const tileIndex = (x: number, y: number) =>
+  (y - MAP_MIN) * MAP_SIZE + x - MAP_MIN;
+export const getTile = (s: State, x: number, y: number): Tile | undefined =>
+  inBounds(x) && inBounds(y) ? s.tiles[tileIndex(x, y)] : undefined;
+const directions = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+export const distance = (t: Tile) => Math.abs(t.x) + Math.abs(t.y);
+export const canReveal = (s: State, t: Tile) =>
+  !t.revealed &&
+  directions.some(([dx, dy]) => getTile(s, t.x + dx, t.y + dy)?.revealed);
+
+function terrainAt(x: number, y: number): Terrain {
+  const bank = 5 + Math.round(2 * Math.sin(y / 4));
+  const river =
+    Math.abs(y) <= OLD_RADIUS
+      ? x === 5 || (x === 4 && y <= -3) || (x === 6 && y >= 3)
+      : (x === bank || x === bank + 1) && Math.abs(y) % 12 !== 8;
+  if (river) return "water";
+  if (x === 0 && Math.abs(y) <= 4) return "grass";
+  if (x === 1 && y === 1) return "grass";
+  if (x === -1 && y === 1) return "forest";
+  if (x === -2 && y === 2) return "hill";
+  if (x === 2 && y === -2) return "vein";
+  const n = Math.abs((x * 73 + y * 137 + x * y * 31 + 401) % 17);
+  if (Math.abs(x) + Math.abs(y) > 4) {
+    const stone = Math.abs((x * 337 + y * 43 + x * y * 13 + 19) % 89);
+    if (stone < 3) return "vein";
+    if (stone < 11) return "hill";
+  }
+  return n < 6 ? "forest" : "grass";
+}
+export function newGame(now = Date.now()): State {
+  const tiles: Tile[] = [];
+  for (let y = MAP_MIN; y <= MAP_MAX; y++) {
+    for (let x = MAP_MIN; x <= MAP_MAX; x++) {
+      tiles.push({
+        x,
+        y,
+        terrain: terrainAt(x, y),
+        revealed: x === 0 && y === 0,
+      });
+    }
+  }
+  const s: State = {
+    version: 2,
+    resources: { ...TEST_BALANCE.start },
+    level: 1,
+    tiles,
+    explored: 1,
+    settlementTaps: 0,
+    improvements: {
+      purse: 0,
+      guild: 0,
+      ledger: 0,
+      discount: 0,
+      strength: 0,
+      scouts: 0,
+    },
+    tickMs: 0,
+    idleMs: 0,
+    lastSaved: now,
+  };
+  const place = (x: number, y: number, building: "manor" | "village") =>
+    Object.assign(getTile(s, x, y)!, { terrain: "grass", building });
+  // Keep the four villages of the old map and distribute others across the new land.
+  for (let row = -3; row <= 3; row++) {
+    for (let col = -3; col <= 3; col++) {
+      const x = col * 7 + ((row * 13 + col * 17) % 3);
+      const y = row * 7 + ((row * 17 - col * 13) % 3);
+      if (Math.max(Math.abs(x), Math.abs(y)) <= OLD_RADIUS) continue;
+      if (getTile(s, x, y)?.terrain !== "water") place(x, y, "village");
+    }
+  }
+  place(0, 0, "manor");
+  place(-3, 0, "village");
+  place(3, -1, "village");
+  place(0, 4, "village");
+  place(-4, 3, "village");
+  return s;
+}
+
+// Only the manor and roads carry a route. A production building never extends it.
+export function network(s: State): Set<string> {
+  const connected = new Set<string>(["0,0"]);
+  const queue = [getTile(s, 0, 0)!];
+  for (let i = 0; i < queue.length; i++) {
+    const t = queue[i];
+    for (const [dx, dy] of directions) {
+      const next = getTile(s, t.x + dx, t.y + dy);
+      if (!next?.revealed || next.building !== "road") continue;
+      const k = key(next.x, next.y);
+      if (connected.has(k)) continue;
+      connected.add(k);
+      queue.push(next);
+    }
+  }
+  return connected;
+}
+
+export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
+  if (!t.revealed) return false;
+  return (
+    roads.has(key(t.x, t.y)) ||
+    directions.some(([dx, dy]) => roads.has(key(t.x + dx, t.y + dy)))
+  );
+}
+
+export function area(s: State, center: Tile, radius: number) {
+  const tiles: Tile[] = [];
+  for (let x = center.x - radius; x <= center.x + radius; x++) {
+    for (let y = center.y - radius; y <= center.y + radius; y++) {
+      const tile = getTile(s, x, y);
+      if (tile) tiles.push(tile);
+    }
+  }
+  return tiles;
+}
+
+export function scoutedTiles(s: State, roads = network(s)) {
+  const visible = new Set<Tile>();
+  for (const t of s.tiles) {
+    if (
+      t.building !== "tower" ||
+      (!s.improvements.scouts && !isConnected(s, t, roads))
+    )
+      continue;
+    for (const n of area(s, t, SCOUT_RADIUS + s.improvements.scouts)) {
+      if (!n.revealed) visible.add(n);
+    }
+  }
+  return visible;
+}

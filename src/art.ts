@@ -1,10 +1,11 @@
 import Phaser from "phaser";
-import { MAP_RADIUS } from "./game";
+import { LEVEL_NAMES } from "./game";
 
 export const TILE_HALF_WIDTH = 48;
 export const TILE_HALF_HEIGHT = 24;
-export const FOG_WIDTH = (2 * MAP_RADIUS + 1) * 2 * TILE_HALF_WIDTH;
-export const FOG_HEIGHT = (2 * MAP_RADIUS + 1) * 2 * TILE_HALF_HEIGHT;
+export const FOG_BLOCK = 10;
+export const FOG_WIDTH = FOG_BLOCK * 2 * TILE_HALF_WIDTH;
+export const FOG_HEIGHT = FOG_BLOCK * 2 * TILE_HALF_HEIGHT;
 
 type Point = [number, number];
 type Ctx = CanvasRenderingContext2D;
@@ -289,7 +290,7 @@ function fence(c: Ctx, x: number, y: number, length: number) {
   );
 }
 
-// Draw a continuous bank of mist so clouds cross the grid without repeating.
+// One bank of mist covers multiple tiles. Keep the texture small on mobile GPUs.
 function mist(c: Ctx, width: number, height: number) {
   let seed = 41;
   const random = () => {
@@ -473,14 +474,38 @@ export function makeTextures(scene: Phaser.Scene) {
       "#6e9c98",
     );
   });
+  texture("fogShade", 100, 58, (c) => shadeEdges(c, "#263e5a43"));
+  const shade = scene.textures
+    .get("fogShade")
+    .getSourceImage() as HTMLCanvasElement;
   texture(
     "mist",
     FOG_WIDTH,
     FOG_HEIGHT,
-    (c) => mist(c, FOG_WIDTH, FOG_HEIGHT),
+    (c) => {
+      mist(c, FOG_WIDTH, FOG_HEIGHT);
+      for (let a = 0; a < FOG_BLOCK; a++) {
+        for (let b = 0; b < FOG_BLOCK; b++) {
+          const x = FOG_WIDTH / 2 + (a - b) * TILE_HALF_WIDTH;
+          const y = (a + b + 1) * TILE_HALF_HEIGHT;
+          c.drawImage(shade, x - 50, y - 26, 100, 58);
+          line(
+            c,
+            [
+              [x - 48, y],
+              [x, y - 24],
+              [x + 48, y],
+              [x, y + 24],
+              [x - 48, y],
+            ],
+            "#3d536c58",
+            1.15,
+          );
+        }
+      }
+    },
     1,
   );
-  texture("fogShade", 100, 58, (c) => shadeEdges(c, "#263e5a43"));
   texture("fog", 96, 48, (c) => mist(c, 96, 48));
   texture("forest", 160, 170, (c) => {
     tree(c, 62, 139, 0.85, 1);
@@ -506,7 +531,7 @@ export function makeTextures(scene: Phaser.Scene) {
     tree(c, 113, 156, 0.55, 1);
     fence(c, 30, 141, 25);
   });
-  for (let level = 1; level <= 4; level++) {
+  for (let level = 1; level <= LEVEL_NAMES.length; level++) {
     texture(`manor${level}`, 200, 220, (c) => {
       poly(
         c,
@@ -518,9 +543,42 @@ export function makeTextures(scene: Phaser.Scene) {
         ],
         "#c5bb91",
       );
+      if (level >= 5)
+        house(c, 100, 147, 0.72 + (level - 5) * 0.1, "#697d76", true);
+      if (level >= 6) house(c, 53, 156, 0.68, "#a34935", true);
+      if (level >= 7) house(c, 139, 158, 0.72, "#697d76", true);
       if (level >= 2) house(c, 121, 175, 0.85, "#957450", level >= 3);
       house(c, 91, 190, 1.15, "#b36b4e", level >= 3);
       if (level >= 4) house(c, 51, 185, 0.65, "#b36b4e", true);
+      if (level >= 8) {
+        poly(
+          c,
+          [
+            [53, 169],
+            [91, 188],
+            [91, 200],
+            [53, 181],
+          ],
+          "#d7cdb5",
+        );
+        poly(
+          c,
+          [
+            [91, 188],
+            [138, 165],
+            [138, 177],
+            [91, 200],
+          ],
+          "#aba68e",
+        );
+        for (let i = 0; i < 6; i++) {
+          c.fillStyle = "#eae1c9";
+          c.fillRect(54 + i * 6, 166 + i * 3, 4, 7);
+          c.fillStyle = "#bdbba7";
+          c.fillRect(94 + i * 8, 182 - i * 4, 5, 8);
+        }
+        if (level >= 9) house(c, 104, 197, 0.6, "#6f7a75", true);
+      }
       tree(c, 145, 192, 0.7, 1);
       fence(c, 42, 181, 26);
       line(
@@ -545,6 +603,199 @@ export function makeTextures(scene: Phaser.Scene) {
       ellipse(c, 76, 76 - level * 5, 2, 2, "#e4c876");
     });
   }
+  for (const textureName of ["hill", "vein", "mine", "tower"]) {
+    texture(textureName, 160, 170, (c) => {
+      const gold = textureName === "vein" || textureName === "mine";
+      ellipse(c, 82, 141, 49, 17, "#33493742");
+      poly(
+        c,
+        [
+          [28, 138],
+          [43, 119],
+          [77, 99],
+          [104, 110],
+          [126, 130],
+          [123, 144],
+          [77, 163],
+          [39, 147],
+        ],
+        gold ? "#867d76" : "#92967a",
+      );
+      poly(
+        c,
+        [
+          [28, 138],
+          [43, 119],
+          [77, 99],
+          [70, 139],
+          [39, 147],
+        ],
+        gold ? "#b9ae96" : "#bbc588",
+      );
+      poly(
+        c,
+        [
+          [70, 139],
+          [104, 110],
+          [126, 130],
+          [123, 144],
+          [77, 163],
+        ],
+        gold ? "#625d5e" : "#677560",
+      );
+      poly(
+        c,
+        [
+          [41, 119],
+          [58, 92],
+          [82, 86],
+          [100, 91],
+          [111, 107],
+          [72, 129],
+        ],
+        gold ? "#d1c1a8" : "#acbe73",
+      );
+      if (gold) {
+        for (const [x, y] of [
+          [48, 123],
+          [64, 131],
+          [91, 120],
+          [84, 98],
+          [110, 133],
+        ]) {
+          poly(
+            c,
+            [
+              [x - 8, y],
+              [x, y - 8],
+              [x + 10, y - 4],
+              [x + 5, y + 5],
+              [x - 3, y + 6],
+            ],
+            "#e39b32",
+            "#9b5b21",
+          );
+          poly(
+            c,
+            [
+              [x - 8, y],
+              [x, y - 8],
+              [x + 10, y - 4],
+              [x, y + 1],
+            ],
+            "#ffe37e",
+          );
+        }
+      } else pine(c, 46, 129, 0.53);
+      if (textureName === "mine") {
+        poly(
+          c,
+          [
+            [59, 148],
+            [59, 116],
+            [92, 130],
+            [92, 160],
+          ],
+          "#423332",
+        );
+        line(
+          c,
+          [
+            [58, 145],
+            [58, 116],
+            [93, 132],
+            [93, 156],
+          ],
+          "#865137",
+          7,
+        );
+        line(
+          c,
+          [
+            [51, 111],
+            [101, 135],
+          ],
+          "#ce9756",
+          7,
+        );
+        line(
+          c,
+          [
+            [65, 142],
+            [42, 154],
+          ],
+          "#665043",
+          3,
+        );
+        line(
+          c,
+          [
+            [81, 150],
+            [58, 162],
+          ],
+          "#665043",
+          3,
+        );
+      } else if (textureName === "tower") {
+        house(c, 84, 119, 0.91, "#98643f", true);
+        line(
+          c,
+          [
+            [83, 38],
+            [83, 10],
+          ],
+          "#855e4e",
+          3,
+        );
+        poly(
+          c,
+          [
+            [84, 11],
+            [106, 17],
+            [84, 23],
+          ],
+          "#e8aa45",
+        );
+        fence(c, 63, 142, 24);
+      }
+    });
+  }
+  texture("field", 160, 170, (c) => {
+    poly(
+      c,
+      [
+        [27, 137],
+        [78, 112],
+        [132, 139],
+        [82, 163],
+      ],
+      "#b08447",
+    );
+    for (let i = 0; i < 10; i++)
+      for (let j = 0; j < 10; j++) {
+        const x = 32 + 5 * i + 5 * j,
+          y = 137 + i * 2.5 - j * 2.5;
+        line(
+          c,
+          [
+            [x, y],
+            [x - 1, y - 6],
+          ],
+          "#ffd763",
+          2,
+        );
+        line(
+          c,
+          [
+            [x - 3, y - 5],
+            [x, y - 3],
+            [x + 2, y - 7],
+          ],
+          "#fff2a1",
+          1.3,
+        );
+      }
+  });
   texture("farm", 160, 170, (c) => {
     poly(
       c,

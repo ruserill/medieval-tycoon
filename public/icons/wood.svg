@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <defs>
+    <linearGradient id="bark" x2=".6" y2="1">
+      <stop stop-color="#ffda87"/><stop offset=".24" stop-color="#d28238"/><stop offset=".58" stop-color="#a35127"/><stop offset="1" stop-color="#5a2c25"/>
+    </linearGradient>
+    <linearGradient id="end" x2=".5" y2="1">
+      <stop stop-color="#fff0b0"/><stop offset="1" stop-color="#e49449"/>
+    </linearGradient>
+    <g id="log" stroke-linejoin="round">
+      <path d="M8 36 42 13q9-2 14 6 5 8-1 14L21 56Z" fill="url(#bark)" stroke="#572d22" stroke-width="2.6"/>
+      <path d="m12 35 31-20m-11 14 16-11" stroke="#ffce78" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <path d="m24 48 30-20m-32 9 12-8m3 4 13-9" stroke="#703320" stroke-width="2" fill="none"/>
+      <ellipse cx="15" cy="46" rx="11" ry="12.5" transform="rotate(-32 15 46)" fill="url(#end)" stroke="#65301b" stroke-width="2.7"/>
+      <path d="M19 54q-10 1-11-9 0-9 8-6 7 3 5 10-7 5-9-3 0-5 5 0" fill="none" stroke="#b2622f" stroke-width="2.2"/>
+    </g>
+  </defs>
+  <use href="#log" x="0" y="6"/>
+  <use href="#log" x="18" y="16"/>
+  <use href="#log" x="9" y="-7"/>
+  <path d="M34 59Q57 40 34 22l6-4q25 16 1 39l-6 4Z" fill="#efd28c" stroke="#825526" stroke-width="2"/>
+  <path d="M37 20q22 15 5 34" fill="none" stroke="#fff0b8" stroke-width="2"/>
+  <path d="M53 39q6-17 20-16-2 15-20 16Z" fill="#b5d65e" stroke="#3b562e" stroke-width="2"/>
+  <path d="m54 38 13-10" fill="none" stroke="#658140" stroke-width="2"/>
+</svg>
