@@ -121,7 +121,6 @@ import { demolitionPlan } from "./demolition";
 
 const paths: Record<string, string> = {
   crown: '<path d="m3 8 4 3 5-7 5 7 4-3-2 12H5L3 8Z"/><path d="M6 17h12"/>',
-  coin: '<circle cx="12" cy="12" r="8"/><path d="M14 8h-3a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4h-3m2-10v12"/>',
   wood: '<path d="m4 15 11-9 5 5-11 9Z"/><ellipse cx="6.5" cy="17.5" rx="3" ry="3"/><path d="m9 13 9-7M6 17h1"/>',
   wheat:
     '<path d="M12 21V4m0 5C7 9 5 6 6 3c4 0 6 2 6 6Zm0 6c-5 0-7-3-6-6 4 0 6 2 6 6Zm0-3c5 0 7-3 6-6-4 0-6 2-6 6Zm0 6c5 0 7-3 6-6-4 0-6 2-6 6Z"/>',
@@ -142,14 +141,14 @@ const paths: Record<string, string> = {
   focus:
     '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3h.01"/>',
-  settings:
-    '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>',
   flag: '<path d="M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
 };
 export function icon(name: string, cls = "") {
+  if (name === "coin")
+    return `<img class="icon ${cls}" src="/icons/gold.svg" alt="" />`;
   return `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? paths.leaf}</svg>`;
 }
 import {
@@ -1328,7 +1327,7 @@ export function resourcePanel(
     food: `С уровня ${UNLOCK.farm} можно строить фермы. Пшеница растёт на свободных лугах вокруг фермы в квадрате ${s.improvements.farmRadius ? "5×5" : "3×3"}. Большой запас еды даёт до +${TEST_BALANCE.surplusBonus}% к доходу золота и древесины. До уровня ${UNLOCK.farm + 1} нехватка еды на доход не влияет.`,
     population: `В поместье живут ${number(info.manorPopulation)} человек. Подключено деревень — ${villages}. В них живут ${number(info.villagePopulation)} человек. Каждый подключённый дом добавляет ещё 8. Золото приносят сами постройки. Число жителей определяет норму запаса еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}. Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды.`,
   };
-  return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2>${number(id === "population" ? population : s.resources[id])}</h2></div></div>
+  return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2 class="resource-total">${number(id === "population" ? population : s.resources[id])}</h2></div></div>
     ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за 9 секунд</strong> ${id !== "gold" ? `Запас до ${number(capacity(s, id))}` : ""}</div>`}
     ${breakdown(info, id)}<p>${hints[id]}</p>${stockLink(s)}
     ${s.level >= UNLOCK.farm ? `<button class="secondary supply-link" data-granary>${resourceImage("food")}Запас ${number(supply.stock)} / ${number(supply.normal)} · Доход ${percentLabel(supply.percent)}${icon("arrow")}</button>` : ""}`;
@@ -1385,7 +1384,6 @@ function breakdown(info: Info, id: keyof Resources | "population") {
       fertile: "Плодородная почва",
       forests: "Лесопилки",
       chapel: "Часовни",
-      orchard: "Яблоневые сады",
       windmill: "Мельницы",
       upgrades: "Улучшения производств",
       specialties: "Занятия жителей",

@@ -435,6 +435,18 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     }
     const seen = new Set<number>();
     for (const t of data.tiles as Tile[]) {
+      // Old orchards, restored or ruined, only occupied revealed grass.
+      // Migrate the building in place before checking today's building list.
+      if ((t.building as string) === "orchard") {
+        if (
+          !t.revealed ||
+          t.terrain !== "grass" ||
+          (t.ruined !== undefined && t.ruined !== true)
+        )
+          return null;
+        delete t.building;
+        delete t.ruined;
+      }
       const original = getTile(s, t.x, t.y);
       if (!original || !validTile(t, original, legacy)) return null;
       if (

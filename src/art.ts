@@ -26,14 +26,7 @@ export const FOG_HEIGHT = FOG_BLOCK * 2 * TILE_HALF_HEIGHT;
 const footings: Record<string, Point> = {
   manor: [100, 176],
   village: [80, 141],
-  house: [80, 140],
-  farm: [82, 142.5],
-  lumber: [81, 142],
   hill: [77, 136],
-  vein: [77, 136],
-  mine: [77, 136],
-  tower: [77, 136],
-  "tower-scout": [77, 136],
   meadow: [80, 148],
 };
 export function placeObject(image: Phaser.GameObjects.Image, texture: string) {
@@ -445,7 +438,7 @@ export function makeTextures(scene: Phaser.Scene) {
     draw && ((c) => ruinedHut(c, draw)),
   );
   countryTextures((name, w, h, paint) =>
-    texture(name, w, h, paint, w === 100 || w === 112 ? 1 : 2),
+    texture(name, w, h, paint, name === "interest" ? 2 : 1),
   );
   texture(
     "fog",
@@ -502,12 +495,6 @@ export function makeTextures(scene: Phaser.Scene) {
     ellipse(c, 64, 154, 3, 2, "#c7c9a6");
     for (let i = 0; i < 4; i++)
       ellipse(c, 72 + i * 3, 151 - i * 2, 1.5, 1.5, "#f4e3aa");
-  });
-  texture("house", 160, 170, (c) => {
-    yard(c, "house", 50, "#c6ba88");
-    house(c, 78, 153, 0.95);
-    fence(c, 37, 143, 25);
-    tree(c, 111, 145, 0.52, 1);
   });
   texture("village", 160, 170, (c) => {
     yard(c, "village", 55, "#cdb985");
@@ -588,163 +575,58 @@ export function makeTextures(scene: Phaser.Scene) {
       ellipse(c, flagX, finial, 2, 2, "#e4c876");
     });
   }
-  for (const textureName of ["hill", "vein", "mine", "tower"]) {
-    texture(textureName, 160, 170, (c) => {
-      const gold = textureName === "vein" || textureName === "mine";
-      ellipse(c, 78, 140, 52, 18, "#35452668");
-      poly(
-        c,
-        [
-          [28, 138],
-          [43, 119],
-          [77, 99],
-          [104, 110],
-          [126, 130],
-          [123, 144],
-          [77, 163],
-          [39, 147],
-        ],
-        gold ? "#867d76" : "#92967a",
-      );
-      poly(
-        c,
-        [
-          [28, 138],
-          [43, 119],
-          [77, 99],
-          [70, 139],
-          [39, 147],
-        ],
-        gold ? "#b9ae96" : "#bbc588",
-      );
-      poly(
-        c,
-        [
-          [70, 139],
-          [104, 110],
-          [126, 130],
-          [123, 144],
-          [77, 163],
-        ],
-        gold ? "#625d5e" : "#677560",
-      );
-      poly(
-        c,
-        [
-          [41, 119],
-          [58, 92],
-          [82, 86],
-          [100, 91],
-          [111, 107],
-          [72, 129],
-        ],
-        gold ? "#d1c1a8" : "#acbe73",
-      );
-      if (gold) {
-        for (const [x, y] of [
-          [48, 123],
-          [64, 131],
-          [91, 120],
-          [84, 98],
-          [110, 133],
-        ]) {
-          poly(
-            c,
-            [
-              [x - 8, y],
-              [x, y - 8],
-              [x + 10, y - 4],
-              [x + 5, y + 5],
-              [x - 3, y + 6],
-            ],
-            "#e39b32",
-            "#9b5b21",
-          );
-          poly(
-            c,
-            [
-              [x - 8, y],
-              [x, y - 8],
-              [x + 10, y - 4],
-              [x, y + 1],
-            ],
-            "#ffe37e",
-          );
-        }
-      } else pine(c, 46, 129, 0.53);
-      if (textureName === "mine") {
-        poly(
-          c,
-          [
-            [59, 148],
-            [59, 116],
-            [92, 130],
-            [92, 160],
-          ],
-          "#423332",
-        );
-        line(
-          c,
-          [
-            [58, 145],
-            [58, 116],
-            [93, 132],
-            [93, 156],
-          ],
-          "#865137",
-          7,
-        );
-        line(
-          c,
-          [
-            [51, 111],
-            [101, 135],
-          ],
-          "#ce9756",
-          7,
-        );
-        line(
-          c,
-          [
-            [65, 142],
-            [42, 154],
-          ],
-          "#665043",
-          3,
-        );
-        line(
-          c,
-          [
-            [81, 150],
-            [58, 162],
-          ],
-          "#665043",
-          3,
-        );
-      } else if (textureName === "tower") {
-        house(c, 84, 119, 0.91, "#98643f", true);
-        line(
-          c,
-          [
-            [83, 38],
-            [83, 10],
-          ],
-          "#855e4e",
-          3,
-        );
-        poly(
-          c,
-          [
-            [84, 11],
-            [106, 17],
-            [84, 23],
-          ],
-          "#e8aa45",
-        );
-        fence(c, 63, 142, 24);
-      }
-    });
-  }
+  texture("hill", 160, 170, (c) => {
+    ellipse(c, 78, 140, 52, 18, "#35452668");
+    poly(
+      c,
+      [
+        [28, 138],
+        [43, 119],
+        [77, 99],
+        [104, 110],
+        [126, 130],
+        [123, 144],
+        [77, 163],
+        [39, 147],
+      ],
+      "#92967a",
+    );
+    poly(
+      c,
+      [
+        [28, 138],
+        [43, 119],
+        [77, 99],
+        [70, 139],
+        [39, 147],
+      ],
+      "#bbc588",
+    );
+    poly(
+      c,
+      [
+        [70, 139],
+        [104, 110],
+        [126, 130],
+        [123, 144],
+        [77, 163],
+      ],
+      "#677560",
+    );
+    poly(
+      c,
+      [
+        [41, 119],
+        [58, 92],
+        [82, 86],
+        [100, 91],
+        [111, 107],
+        [72, 129],
+      ],
+      "#acbe73",
+    );
+    pine(c, 46, 129, 0.53);
+  });
   for (const axis of ["x", "y"]) {
     // The inspector uses the complete bridge. On the map the front rail
     // and deck straddle the travellers in the display list.
@@ -820,342 +702,6 @@ export function makeTextures(scene: Phaser.Scene) {
         1,
       );
   }
-  texture("farm", 160, 170, (c) => {
-    // Timber-framed barn, loft, hay and wattle fence.
-    yard(c, "farm", 53, "#c7ae70");
-    ellipse(c, 86, 143, 39, 13, "#57432355");
-    poly(
-      c,
-      [
-        [47, 138],
-        [47, 110],
-        [64, 87],
-        [81, 126],
-        [81, 155],
-      ],
-      "#f9dfab",
-      "#7d4d33",
-    );
-    poly(
-      c,
-      [
-        [81, 126],
-        [121, 106],
-        [121, 135],
-        [81, 155],
-      ],
-      "#caa475",
-    );
-    const timber = "#74472d";
-    for (const x of [81, 100, 120]) {
-      const y = 154 - (x - 81) / 2;
-      line(
-        c,
-        [
-          [x, y],
-          [x, y - 28],
-        ],
-        timber,
-        2.4,
-      );
-    }
-    for (const dy of [0, 19, 27]) {
-      line(
-        c,
-        [
-          [47, 138 - dy],
-          [81, 155 - dy],
-          [121, 135 - dy],
-        ],
-        timber,
-        2,
-      );
-    }
-    for (const x of [86, 106]) {
-      const y = 149 - (x - 81) / 2;
-      poly(
-        c,
-        [
-          [x, y],
-          [x + 10, y - 5],
-          [x + 10, y - 16],
-          [x, y - 11],
-        ],
-        "#59402c",
-      );
-      for (const i of [3, 7])
-        line(
-          c,
-          [
-            [x + i, y - i / 2],
-            [x + i, y - 11 - i / 2],
-          ],
-          "#e2bf8c",
-          1.6,
-        );
-    }
-    line(
-      c,
-      [
-        [48, 138],
-        [48, 110],
-        [64, 87],
-        [81, 125],
-        [81, 155],
-      ],
-      timber,
-      3,
-    );
-    line(
-      c,
-      [
-        [64, 89],
-        [64, 117],
-      ],
-      timber,
-      2,
-    );
-    for (const x of [52, 64]) {
-      const y = 140 + (x - 52) / 2;
-      poly(
-        c,
-        [
-          [x, y],
-          [x + 11, y + 5.5],
-          [x + 11, y - 14.5],
-          [x, y - 20],
-        ],
-        "#a45532",
-        timber,
-      );
-      line(
-        c,
-        [
-          [x + 2, y - 17],
-          [x + 9, y + 2],
-        ],
-        "#ffda99",
-        1.7,
-      );
-      line(
-        c,
-        [
-          [x + 2, y - 1],
-          [x + 9, y - 12],
-        ],
-        "#ffda99",
-        1.7,
-      );
-    }
-    poly(
-      c,
-      [
-        [60, 110],
-        [60, 102],
-        [68, 106],
-        [68, 114],
-      ],
-      "#543e31",
-      timber,
-    );
-    line(
-      c,
-      [
-        [43, 112],
-        [64, 84],
-        [83, 129],
-      ],
-      "#874229",
-      5,
-    );
-    poly(
-      c,
-      [
-        [63, 85],
-        [105, 64],
-        [128, 107],
-        [83, 130],
-      ],
-      "#934532",
-    );
-    for (let i = 0; i < 6; i++) {
-      const x = 64 + 3.45 * i,
-        y = 85 + i * 7.35;
-      poly(
-        c,
-        [
-          [x, y],
-          [x + 42, y - 21],
-          [x + 46, y - 14],
-          [x + 3.5, y + 7],
-        ],
-        i % 2 ? "#b65c39" : "#c26a43",
-      );
-      line(
-        c,
-        [
-          [x + 3.4, y + 7],
-          [x + 44, y - 13.5],
-        ],
-        "#783c2f80",
-        1,
-      );
-    }
-    line(
-      c,
-      [
-        [43, 110],
-        [63, 84],
-        [105, 63],
-      ],
-      "#ffce77",
-      3.3,
-    );
-    line(
-      c,
-      [
-        [64, 85],
-        [83, 128],
-        [128, 106],
-      ],
-      "#713523",
-      3,
-    );
-    line(
-      c,
-      [
-        [64, 85],
-        [83, 127],
-      ],
-      "#ed9c65",
-      1.6,
-    );
-    for (const [x, y] of [
-      [109, 149],
-      [124, 142],
-      [116, 136],
-    ]) {
-      ellipse(c, x, y, 10, 5, "#865b36");
-      c.fillStyle = "#d89934";
-      c.fillRect(x - 9, y - 9, 18, 9);
-      ellipse(c, x, y - 9, 9, 5, "#ffe18a");
-      for (const d of [-5, 5])
-        line(
-          c,
-          [
-            [x + d, y - 11],
-            [x + d, y + 1],
-          ],
-          "#a96b2c",
-          1.6,
-        );
-    }
-    fence(c, 28, 144, 31);
-    fence(c, 76, 164, 9);
-  });
-  texture("lumber", 160, 170, (c) => {
-    // Open-sided shed with a dark shingle roof and stacked timber facing the road.
-    yard(c, "lumber", 54, "#b19c71");
-    ellipse(c, 82, 141, 50, 16, "#473c2f44");
-    pine(c, 110, 128, 0.87);
-    house(c, 66, 147, 0.91, "#6e7460");
-    poly(
-      c,
-      [
-        [69, 129],
-        [108, 109],
-        [108, 141],
-        [69, 160],
-      ],
-      "#584234",
-    );
-    for (const x of [68, 87, 107]) {
-      const y = 160 - (x - 68) / 2;
-      line(
-        c,
-        [
-          [x, y],
-          [x, y - 28],
-        ],
-        "#855031",
-        4,
-      );
-      line(
-        c,
-        [
-          [x - 1, y - 1],
-          [x - 1, y - 25],
-        ],
-        "#e8b37a",
-        1.5,
-      );
-    }
-    poly(
-      c,
-      [
-        [63, 116],
-        [97, 99],
-        [117, 115],
-        [77, 135],
-      ],
-      "#475b53",
-      "#464439",
-    );
-    for (let i = 0; i < 5; i++) {
-      const x = 65 + 7 * i,
-        y = 116 - 3.5 * i;
-      line(
-        c,
-        [
-          [x, y],
-          [x + 14, y + 16],
-        ],
-        "#92a18a",
-        1.4,
-      );
-    }
-    line(
-      c,
-      [
-        [62, 116],
-        [77, 135],
-        [117, 115],
-      ],
-      "#d2965b",
-      3,
-    );
-    for (const [x, y] of [
-      [75, 147],
-      [88, 153],
-      [101, 159],
-      [82, 137],
-      [95, 143],
-      [88, 127],
-    ]) {
-      line(
-        c,
-        [
-          [x, y],
-          [x + 23, y - 11.5],
-        ],
-        "#69452b",
-        13,
-      );
-      line(
-        c,
-        [
-          [x, y - 2],
-          [x + 23, y - 13.5],
-        ],
-        "#ae6e3a",
-        7,
-      );
-      ellipse(c, x, y, 6, 6, "#efc37a");
-      ellipse(c, x, y, 3.8, 3.8, "#be803e");
-      ellipse(c, x - 1, y - 1, 2.6, 2.6, "#eab372");
-    }
-    fence(c, 29, 144, 29);
-  });
   // Four walking poses. The projected point on the road is directly between
   // the soles, independent of stride length and the bob of the upper body.
   const outfits = [

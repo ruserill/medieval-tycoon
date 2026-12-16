@@ -194,14 +194,12 @@ describe("production and village occupations", () => {
   );
   it("itemizes every source once before the food modifier and prices the riverbank separately", () => {
     const s = demoTowns();
-    expect(restoreLandmark(s, at(s, 3, 2))).toBeNull();
     at(s, 3, -1).rank = 7;
     s.improvements.ledger = 2;
     expect(improveWorkshop(s, at(s, 2, -2))).toBeNull();
     expect(specialize(s, at(s, 3, -1), "gold")).toBeNull();
     const info = stats(s);
     expect(info.sources).toMatchObject({
-      orchard: { food: 2 },
       windmill: { food: 2, gold: 16 },
       chapel: { gold: 24 },
       mines: { gold: 100 },
@@ -239,8 +237,8 @@ describe("landmarks, exploration and decoration", () => {
     expect(demolish(s, at(s, -2, 1))).toBeNull();
     expect(towerDiscovery(s, tower)).toBeUndefined();
     s.improvements.scouts = 1;
-    expect(towerDiscovery(s, tower)).toBe(at(s, 3, 2));
-    // The fifth ring has a nearer orchard. Reconnect for the original search.
+    expect(towerDiscovery(s, tower)).toBe(target);
+    expect(lostSite(s, at(s, 3, 2))).toBeUndefined();
     s.improvements.scouts = 0;
     expect(build(s, at(s, -2, 1), "road")).toBeNull();
     expect(towerDiscovery(s, tower)).toBe(target);
@@ -262,10 +260,10 @@ describe("landmarks, exploration and decoration", () => {
     expect(stats(s).sources.chapel.gold).toBe(24);
     expect(parseSave(serialize(s))).toEqual(s);
   });
-  it("charges for restoration only once and keeps the unique orchard intact", () => {
-    const s = demoTowns(),
-      site = at(s, 3, 2);
-    const cost = RESTORATION.orchard;
+  it("charges for restoration only once and keeps the chapel intact", () => {
+    const s = demoTowns(true),
+      site = at(s, -4, -2);
+    const cost = RESTORATION.chapel;
     s.resources.wood = cost.wood - 1;
     const before = serialize(s);
     expect(restoreLandmark(s, site)).toBeTruthy();
@@ -276,13 +274,30 @@ describe("landmarks, exploration and decoration", () => {
     expect(restoreLandmark(s, site)).toBeTruthy();
     expect(s.resources.gold).toBe(gold - cost.gold);
     expect(s.resources.wood).toBe(0);
-    expect(stats(s).sources.orchard.food).toBe(2);
+    expect(stats(s).sources.chapel.gold).toBe(24);
     expect(demolish(s, site)).toBeTruthy();
     const saved = parseSave(serialize(s))!;
-    expect(at(saved, 3, 2).building).toBe("orchard");
-    expect(lostSite(saved, at(saved, 3, 2))).toBeUndefined();
-    expect(stats(saved).sources.orchard.food).toBe(2);
+    expect(at(saved, -4, -2).building).toBe("chapel");
+    expect(lostSite(saved, at(saved, -4, -2))).toBeUndefined();
+    expect(stats(saved).sources.chapel.gold).toBe(24);
   });
+  it.each([true, undefined])(
+    "retires an old orchard (ruined=%s) without resetting the town or its roads",
+    (ruined) => {
+      const s = demoTowns();
+      const plot = at(s, 3, 2);
+      expect(plot).toMatchObject({ terrain: "grass", revealed: true });
+      expect(plot.building).toBeUndefined();
+      const expected = serialize(s);
+      Object.assign(plot, { building: "orchard", ruined });
+      const recovered = parseSave(serialize(s))!;
+      expect(serialize(recovered)).toBe(expected);
+      expect(at(recovered, 3, 2).ruined).toBeUndefined();
+      expect(at(recovered, 3, 1).building).toBe("road");
+      expect(stats(recovered).sources).not.toHaveProperty("orchard");
+      expect(parseSave(serialize(recovered))).toEqual(recovered);
+    },
+  );
   it.each(DECORATIONS)(
     "allows %s away from roads, charges once and permits removal",
     (kind) => {

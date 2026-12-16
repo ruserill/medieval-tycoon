@@ -12,17 +12,11 @@ const valley = {
   oak: [46, 29, 241, 270],
   spruce: [374, 29, 204, 264],
   hill: [662, 72, 242, 198],
-  vein: [979, 68, 234, 204],
   house: [35, 338, 261, 271],
   farm: [335, 344, 265, 255],
-  lumber: [644, 344, 279, 259],
-  mine: [954, 332, 286, 284],
-  tower: [80, 632, 167, 303],
   windmill: [354, 635, 209, 297],
-  orchard: [971, 651, 250, 278],
+  appleTree: [971, 651, 250, 278],
   well: [54, 976, 221, 254],
-  garden: [337, 1001, 266, 215],
-  lantern: [710, 981, 141, 244],
   bush: [975, 1001, 243, 200],
 } as const;
 
@@ -39,7 +33,6 @@ const settlements = {
   shelter: [331, 656, 272, 257],
   stall: [654, 658, 267, 264],
   cart: [964, 674, 262, 230],
-  mill: [58, 944, 200, 287],
   hay: [338, 992, 264, 229],
   linden: [656, 961, 254, 272],
   flowers: [969, 1005, 253, 200],
@@ -105,392 +98,27 @@ function patch(c: Ctx, x: number, y: number, r: number, colour = "#dbab64") {
   line(c, lip, "#764531a9", 1.3);
 }
 
-function blade(c: Ctx) {
-  for (let i = 0; i < 4; i++) {
-    c.rotate(Math.PI / 2);
-    poly(
-      c,
-      [
-        [-1, -3],
-        [6, -8],
-        [6, -29],
-        [-1, -27],
-      ],
-      "#ffeec1",
-      "#552f22",
-    );
-    for (let d = 9; d <= 26; d += 4)
-      line(
-        c,
-        [
-          [0, -d],
-          [5, -d - 1],
-        ],
-        "#d89758",
-        1,
-      );
-    line(
-      c,
-      [
-        [-1, 0],
-        [-1, -27],
-      ],
-      "#552f22",
-      3,
-    );
-    line(
-      c,
-      [
-        [-1, 0],
-        [-1, -27],
-      ],
-      "#d28a3c",
-      1,
-    );
-  }
-  ellipse(c, 0, 0, 4.5, 4.5, "#602b20");
-  ellipse(c, -0.5, -0.5, 3, 3, "#df8a3f");
-  ellipse(c, -1, -1, 1.3, 1.3, "#ffcf68");
-}
-
-// The animated mill's axle is at (-6.93, -32.52) in scene coordinates.
-function mill(c: Ctx, draw: Paint, still: boolean) {
-  shadow(c, 2, 1, 28);
-  draw(c, "spruce", -19, 0, 19);
-  // A timber shaft sits beneath the roof, with no masonry or metal fittings.
-  poly(
-    c,
-    [
-      [-14, 0],
-      [-8, -49],
-      [22, -49],
-      [25, 0],
-      [6, 7],
-    ],
-    "#a75b2b",
-    "#542e24",
-  );
-  poly(
-    c,
-    [
-      [-12, -1],
-      [-6, -49],
-      [5, -49],
-      [7, 6],
-    ],
-    "#f4c17e",
-  );
-  for (let i = 0; i < 5; i++) {
-    const y = -i * 8;
-    line(
-      c,
-      [
-        [-12 + i, y],
-        [5, y + 5],
-        [24 - i, y],
-      ],
-      "#6c3523",
-      2,
-    );
-    line(
-      c,
-      [
-        [-11 + i, y - 1],
-        [5, y + 4],
-        [23 - i, y - 1],
-      ],
-      "#f2a04b",
-      1,
-    );
-  }
-  c.save();
-  c.beginPath();
-  c.rect(-24, -75, 62, 34);
-  c.clip();
-  draw(c, "mill", 7, 8, 55);
-  c.restore();
-  poly(
-    c,
-    [
-      [-6, 1],
-      [-6, -14],
-      [0, -17],
-      [6, -12],
-      [6, 5],
-    ],
-    "#79411c",
-    "#562a21",
-  );
-  plank(c, -5, -11, 5, -8, 1);
-  plank(c, -5, -3, 5, 0, 1);
-  draw(c, "bush", 22, 7, 13);
-  if (still) {
-    c.save();
-    c.translate(-7, -33);
-    c.rotate(0.64);
-    blade(c);
-    c.restore();
-  }
-}
-
 export function ruinedHut(c: Ctx, draw: Paint) {
   shadow(c, 50, 29, 30);
   draw(c, "ruin", 50, 39, 56);
 }
 
-function deadTree(c: Ctx, x: number, y: number, scale: number) {
-  c.save();
-  c.translate(x, y);
-  c.scale(scale, scale);
-  shadow(c, 0, 0, 8);
-  const wood: Point[][] = [
-    [
-      [0, 0],
-      [-2, -10],
-      [2, -22],
-      [0, -30],
-    ],
-    [
-      [-1, -14],
-      [-9, -19],
-      [-11, -26],
-    ],
-    [
-      [-7, -18],
-      [-13, -18],
-    ],
-    [
-      [1, -20],
-      [10, -23],
-      [13, -29],
-    ],
-    [
-      [8, -22],
-      [7, -28],
-    ],
-  ];
-  for (const [i, branch] of wood.entries()) {
-    line(c, branch, "#442939", i ? 3 : 6);
-    line(
-      c,
-      branch.map(([u, v]) => [u - 1, v - 0.75]),
-      "#ac6442",
-      i ? 1 : 2,
-    );
-  }
-  for (const [a, b] of [
-    [-12, -26],
-    [-15, -19],
-    [10, -31],
-    [3, -29],
-  ]) {
-    c.fillStyle = "#bc6933";
-    c.fillRect(a, b, 4, 3);
-    c.fillStyle = "#eea74e";
-    c.fillRect(a, b, 2, 1);
-  }
-  c.restore();
-}
-
-function remnant(c: Ctx, draw: Paint, kind: string) {
-  patch(c, 0, 1, 39, "#976a50");
-  shadow(c, 0, 2, 28);
-  if (kind === "ruined-orchard") {
-    deadTree(c, 4, -6, 1);
-    deadTree(c, -15, 3, 0.84);
-    deadTree(c, 13, 9, 0.78);
-    for (const [x, y] of [
-      [-10, 9],
-      [-6, 7],
-      [6, 5],
-      [19, 4],
-      [-14, -3],
-    ]) {
-      c.fillStyle = "#632834";
-      c.fillRect(x - 2, y - 2, 5, 4);
-      c.fillStyle = "#cb4828";
-      c.fillRect(x - 1, y - 2, 3, 3);
-      c.fillStyle = "#fdb844";
-      c.fillRect(x - 1, y - 2, 1, 1);
-    }
-    return;
-  }
-  draw(c, "ruin", 2, 10, 49);
-  if (kind === "ruined-windmill") {
-    c.save();
-    c.translate(-11, -9);
-    c.scale(0.72, 0.72);
-    c.rotate(-0.43);
-    blade(c);
-    c.restore();
-  }
-  draw(c, "hill", 16, 11, 13);
-}
-
 function single(c: Ctx, draw: Paint, kind: string) {
   switch (kind) {
-    case "ruined-orchard":
-    case "ruined-windmill":
-      remnant(c, draw, kind);
-      break;
     case "meadow":
       draw(c, "flowers", -15, -3, 13);
       draw(c, "flowers", 14, 10, 9, true);
       break;
     case "hill":
-    case "vein":
       shadow(c, 0, 3, 31);
-      draw(c, kind, 0, 13, kind === "vein" ? 56 : 54);
+      draw(c, kind, 0, 13, 54);
       draw(c, "flowers", -20, 10, 10);
-      break;
-    case "tower":
-    case "tower-scout":
-      shadow(c, 0, 1, 30);
-      // Wooden posts continue underneath the lookout in place of stone feet.
-      for (const [x, y] of [
-        [-13, 1],
-        [0, 6],
-        [18, 1],
-      ])
-        plank(c, x, -16, x, y, 3);
-      c.save();
-      c.beginPath();
-      c.rect(-20, -72, 47, 62);
-      c.clip();
-      draw(c, "tower", 3, 6, 40);
-      c.restore();
-      for (let i = 0; i < 4; i++)
-        plank(c, -9 - i * 2, -10 + i * 4, -3 - i * 2, -8 + i * 4, 1);
-      if (kind === "tower-scout") {
-        c.fillStyle = "#542a21";
-        c.fillRect(-6, -44, 8, 8);
-        c.fillStyle = "#2b7988";
-        c.fillRect(-5, -41, 6, 5);
-        c.fillStyle = "#ffcc89";
-        c.fillRect(-5, -44, 5, 4);
-        c.fillStyle = "#542a21";
-        c.fillRect(-5, -42, 1, 1);
-        c.fillRect(-2, -42, 1, 1);
-        c.fillStyle = "#883424";
-        c.fillRect(-7, -46, 9, 2);
-        c.fillStyle = "#ed8037";
-        c.fillRect(-5, -48, 5, 3);
-      }
-      draw(c, "bush", 19, 9, 13);
-      break;
-    case "mine":
-      shadow(c, 0, 1, 31);
-      draw(c, "vein", 0, 10, 57);
-      poly(
-        c,
-        [
-          [-17, 2],
-          [-17, -19],
-          [0, -13],
-          [0, 11],
-        ],
-        "#281d2c",
-        "#382024",
-      );
-      plank(c, -17, 2, -17, -19);
-      plank(c, 1, 11, 1, -13);
-      plank(c, -20, -20, 4, -12);
-      for (const [x, y] of [
-        [10, 9],
-        [17, 6],
-        [13, 3],
-      ]) {
-        poly(
-          c,
-          [
-            [x - 5, y],
-            [x - 3, y - 5],
-            [x + 2, y - 6],
-            [x + 5, y - 2],
-            [x + 2, y + 2],
-          ],
-          "#f9a41c",
-          "#814021",
-        );
-        line(
-          c,
-          [
-            [x - 3, y - 4],
-            [x + 1, y - 5],
-          ],
-          "#fff2a1",
-          2,
-        );
-      }
       break;
     case "village":
       shadow(c, 0, 3, 30);
       draw(c, "linden", -22, 5, 20);
       draw(c, "hut", 2, 12, 52);
       draw(c, "bush", -19, 11, 13);
-      break;
-    case "house":
-      shadow(c, 0, 3, 31);
-      draw(c, "oak", 26, 1, 17);
-      timberHome(c, draw, -5, 9, 47, 3);
-      draw(c, "bush", 19, 11, 12);
-      break;
-    case "farm":
-    case "lumber":
-      patch(c, 0, 0, 37);
-      shadow(c, 0, 1, 29);
-      if (kind === "farm") draw(c, kind, -1, 13, 58);
-      else {
-        draw(c, "spruce", 20, -1, 23);
-        firewoodYard(c, draw, -5, 10, 54);
-      }
-      break;
-    case "well":
-    case "garden":
-    case "lantern":
-      shadow(c, 0, 2, 19);
-      if (kind === "well") woodenWell(c, 0, 9, 34);
-      else if (kind === "garden") draw(c, kind, 0, 9, 41);
-      else {
-        plank(c, -5, 7, -5, -25);
-        plank(c, -8, -21, 10, -27);
-        line(
-          c,
-          [
-            [6, -24],
-            [6, -17],
-          ],
-          "#542d23",
-          2,
-        );
-        poly(
-          c,
-          [
-            [1, -15],
-            [6, -20],
-            [11, -15],
-            [10, -5],
-            [2, -5],
-          ],
-          "#d2741d",
-          "#4c2526",
-        );
-        c.fillStyle = "#ffdf4d";
-        c.fillRect(3, -14, 6, 7);
-        c.fillStyle = "#fff6ac";
-        c.fillRect(4, -13, 2, 4);
-        draw(c, "bush", -9, 9, 12);
-      }
-      break;
-    case "orchard":
-      shadow(c, 0, 2, 30);
-      draw(c, "orchard", 2, -8, 31);
-      draw(c, "orchard", -15, 8, 30, true);
-      draw(c, "orchard", 13, 11, 29);
-      break;
-    case "mill-base":
-    case "windmill":
-      mill(c, draw, kind === "windmill");
       break;
   }
 }
@@ -516,30 +144,10 @@ export function paintFigures(
     tex.refresh();
     tex.setFilter(nearest);
   }
-  for (const name of [
-    "meadow",
-    "hill",
-    "vein",
-    "tower",
-    "tower-scout",
-    "mine",
-    "house",
-    "farm",
-    "lumber",
-    "well",
-    "garden",
-    "lantern",
-    "orchard",
-    "windmill",
-    "mill-base",
-    "village",
-    "ruined-orchard",
-    "ruined-windmill",
-  ]) {
+  for (const name of ["meadow", "hill", "village"]) {
     const [x, y] = anchors[name] ?? [80, 140];
     figure(name, 112, 119, [x * 0.7, y * 0.7], (c) => single(c, draw, name));
   }
-  figure("mill-sails", 62, 62, [31, 31], blade);
   for (let rank = 1; rank <= ranks; rank++) {
     const [x, y] = anchors.manor;
     figure(`manor${rank}`, 130, 143, [x * 0.65, y * 0.65], (c) => {
@@ -1195,7 +803,7 @@ function earlyVillage(c: Ctx, draw: Paint, level: number, role?: Specialty) {
     draw(c, "spruce", -61, 3, 23);
     draw(c, "linden", -39, 1, 16);
     draw(c, "bush", -48, 15, 12);
-  } else draw(c, "orchard", -48, 3, 26);
+  } else draw(c, "appleTree", -48, 3, 26);
 
   if (level >= 9) draw(c, "farm", 49, 3, 31);
   else if (level >= 6) draw(c, "hay", 46, 6, 29);

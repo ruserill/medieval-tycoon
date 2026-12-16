@@ -134,10 +134,10 @@ const townSites = [
   { title: "Посёлок", icon: "house", x: 3, y: -1 },
   { title: "Мост", icon: "road", x: 5, y: 0 },
   { title: "Мельница", icon: "wheat", x: 2, y: -4 },
-  { title: "Сад", icon: "leaf", x: 3, y: 2 },
+  { title: "Часовня", icon: "house", x: -4, y: -2 },
 ] as const;
 
-export function demoTowns() {
+export function demoTowns(ruinedChapel = false) {
   const s = demoValley();
   const at = (x: number, y: number) => getTile(s, x, y)!;
   s.resources.gold = 80000;
@@ -154,13 +154,12 @@ export function demoTowns() {
   for (const [x, y] of [
     [-4, -2],
     [2, -4],
-    [3, 2],
   ]) {
     const t = at(x, y);
     t.revealed = false;
     discoverSite(s, t);
     t.revealed = true;
-    if (y !== 2) must(restoreLandmark(s, t));
+    if (!ruinedChapel || t.building !== "chapel") must(restoreLandmark(s, t));
   }
   must(build(s, at(1, 2), "lantern"));
   must(build(s, at(-2, 1), "garden"));
@@ -409,14 +408,14 @@ export function demoFor(name: string | null, atLevel = 0) {
     };
   }
   if (name === "towns" || name === "bridge") {
-    const state = demoTowns();
+    const state = demoTowns(true);
     const site = townSites[name === "towns" ? 0 : 1];
     return {
       name,
       state,
       title: "Посёлки у реки",
       intro:
-        "Поднимите посёлок до 7-го уровня и выберите занятие. У моста встречаются возчики и жители. У дороги можно восстановить старый сад.",
+        "Поднимите посёлок до 7-го уровня и выберите занятие. У моста встречаются возчики и жители. У дороги можно восстановить старую часовню.",
       sites: townSites,
       view: {
         selected: site,

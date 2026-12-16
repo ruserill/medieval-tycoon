@@ -69,7 +69,6 @@ export const RESTORATION: Record<
   { gold: number; wood: number; income: Resources }
 > = {
   chapel: { gold: 1200, wood: 18, income: { gold: 24, food: 0, wood: 0 } },
-  orchard: { gold: 950, wood: 12, income: { gold: 0, food: 2, wood: 0 } },
   windmill: { gold: 1800, wood: 28, income: { gold: 16, food: 2, wood: 0 } },
 };
 export function isWorkshop(
@@ -177,7 +176,6 @@ export function economy(s: State) {
     fertile: empty(),
     forests: empty(),
     chapel: empty(),
-    orchard: empty(),
     windmill: empty(),
     upgrades: empty(),
     specialties: empty(),

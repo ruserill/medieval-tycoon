@@ -8,6 +8,7 @@ import {
 } from "./drawing.ts";
 import { type Tile, type RuinKind, isMountain, ruinKind } from "./world.ts";
 import { mountainVariant, paintCrags } from "./biome-art";
+import { paintSeam } from "./mine-art";
 import { pixelBrush } from "./iso-town";
 import { TOWN_GROUND, TOWN_HEIGHT, TOWN_WIDTH, VILLAGE_RUIN } from "./town-art";
 
@@ -36,7 +37,7 @@ export function ruinTexture(t: Tile) {
   return `ruin-${kind}-${(seed >>> 0) % variants[kind]}`;
 }
 
-function shard(c: Ctx, x: number, y: number, r: number, gold = false) {
+function shard(c: Ctx, x: number, y: number, r: number) {
   c.save();
   c.translate(x, y);
   c.scale(r, r);
@@ -51,7 +52,7 @@ function shard(c: Ctx, x: number, y: number, r: number, gold = false) {
       [0.62, 0.16],
       [-0.35, 0.35],
     ],
-    gold ? "#a56b3b" : "#595866",
+    "#595866",
   );
   poly(
     c,
@@ -62,7 +63,7 @@ function shard(c: Ctx, x: number, y: number, r: number, gold = false) {
       [0.04, -0.42],
       [-0.35, 0.35],
     ],
-    gold ? "#f7ca61" : "#b3a79d",
+    "#b3a79d",
   );
   poly(
     c,
@@ -72,7 +73,7 @@ function shard(c: Ctx, x: number, y: number, r: number, gold = false) {
       [0.62, 0.16],
       [-0.35, 0.35],
     ],
-    gold ? "#815136" : "#3f4150",
+    "#3f4150",
   );
   c.restore();
 }
@@ -567,7 +568,7 @@ function fracturedPeak(c: Ctx, v: number) {
   c.restore();
 }
 
-function rocks(c: Ctx, vein: boolean, v: number) {
+function rocks(c: Ctx, v: number) {
   ellipse(c, 51, 27, 31, 11, "#29263e66");
   poly(
     c,
@@ -648,19 +649,8 @@ function rocks(c: Ctx, vein: boolean, v: number) {
     [71, 30, 3.8],
   ])
     shard(c, x, y, r);
-  if (vein) {
-    for (const [x, y, r] of [
-      [46, 16, 5.1],
-      [53, 23, 4.5],
-      [47, 31, 4],
-      [38, 34, 3],
-      [66, 22, 3.8],
-    ])
-      shard(c, x, y, r, true);
-  } else {
-    bareTree(c, 39 + v * 16, 12, 0.43);
-    tuft(c, 36, 33, 0.88);
-  }
+  bareTree(c, 39 + v * 16, 12, 0.43);
+  tuft(c, 36, 33, 0.88);
 }
 
 function village(c: Ctx) {
@@ -1057,7 +1047,10 @@ export function makeRuins(
         else if (kind === "village") fragment(c);
         else if (kind === "water") river(c, v);
         else if (kind === "mountain") fracturedPeak(c, v);
-        else rocks(c, kind === "vein", v);
+        else if (kind === "vein") {
+          c.translate(50, 26);
+          paintSeam(c, "ruin");
+        } else rocks(c, v);
       };
       // The inspector uses the complete miniature. On the board, the grid runs
       // between the ground and the taller trees, broken walls and outcrops.

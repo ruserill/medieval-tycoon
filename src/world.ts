@@ -55,7 +55,7 @@ export type Terrain =
   | "hill"
   | "mountain"
   | "vein";
-export const LANDMARKS = ["chapel", "orchard", "windmill"] as const;
+export const LANDMARKS = ["chapel", "windmill"] as const;
 export type Landmark = (typeof LANDMARKS)[number];
 export const DECORATIONS = ["well", "garden", "lantern"] as const;
 export type Decoration = (typeof DECORATIONS)[number];
@@ -244,12 +244,19 @@ function landmarkAt(t: Tile): Landmark | undefined {
   )
     return;
   if (x === -4 && y === -2) return "chapel";
-  if (x === 3 && y === 2) return "orchard";
   if (x === 2 && y === -4) return "windmill";
   const seed = Math.abs(137 * x + 73 * y + x * y * 17);
-  if (!inValley(x, y))
-    return hasOuterSite(x, y) ? LANDMARKS[seed % 3] : undefined;
-  if (distance(t) > 8 && seed % 31 === 0) return LANDMARKS[(seed / 31) % 3];
+  // Keep the original three-way roll. Vacated sites stay meadows, so
+  // removing an old building type cannot reshuffle mills or chapels.
+  const roll = inValley(x, y)
+    ? distance(t) > 8 && seed % 31 === 0
+      ? (seed / 31) % 3
+      : undefined
+    : hasOuterSite(x, y)
+      ? seed % 3
+      : undefined;
+  if (roll === 0) return "chapel";
+  if (roll === 2) return "windmill";
 }
 // Water under a bridge and water outside a loaded chart both count. Inspecting
 // a neighbouring chart must not explore it or roll any new villages.

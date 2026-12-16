@@ -120,7 +120,7 @@ function block(
 // Thatch on the inhabited plots is cut in overlapping courses, with the
 // tufts staggered along the ridge. Avoid the bright straight bands of the
 // original style and vary both the edge and length of adjacent bundles.
-function reedBundles(
+export function reedBundles(
   b: Brush,
   p: Plan,
   w: number,
@@ -1711,7 +1711,7 @@ function belfry(b: Brush, [x, y]: Point) {
   thatch(b, corner(x, y - 14), 8, 8, 2, 7, true);
 }
 
-function flowers(b: Brush, x: number, y: number) {
+export function flowers(b: Brush, x: number, y: number) {
   const { oval, dot } = b;
   oval([x, y], 8, 3, leafDark);
   for (const [u, v] of [
@@ -1727,7 +1727,7 @@ function flowers(b: Brush, x: number, y: number) {
   }
 }
 
-function tree(b: Brush, x: number, y: number, r: number, apple = false) {
+export function tree(b: Brush, x: number, y: number, r: number, apple = false) {
   const { line, oval, dot } = b;
   if (b.grounded && apple) oval([x + 1, y], 8, 3, grassShadow);
   else oval([x + 1, y], r, Math.floor(r / 2), grassShadow);

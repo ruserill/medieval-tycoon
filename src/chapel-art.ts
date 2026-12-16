@@ -1,35 +1,10 @@
 import type { Ctx, Point } from "./drawing";
 import { corner, pixelBrush } from "./iso-town";
+import { ink, shade, timber, weathered } from "./timber-art";
 
 // The hall occupies one 96 × 48 plot. Its front corner is twelve pixels
 // below the centre, so a walk down the steps follows the street axis.
 const p = corner(0, 12);
-const ink = "#38212c",
-  shade = "#5d3229";
-const timber = {
-  deep: "#783628",
-  wood: "#a95730",
-  board: "#d68847",
-  rim: "#f6b766",
-  light: "#ffe4a0",
-  roof: "#bd4833",
-  course: "#8f302e",
-  tile: "#ea6a36",
-  edge: "#ff9850",
-  dark: "#632634",
-};
-const weathered = {
-  deep: "#56383a",
-  wood: "#835345",
-  board: "#ab795e",
-  rim: "#cc9a70",
-  light: "#e7c592",
-  roof: "#89403d",
-  course: "#652f36",
-  tile: "#a85943",
-  edge: "#cd8152",
-  dark: "#472435",
-};
 
 export function paintChapel(c: Ctx, ruined: boolean) {
   const b = pixelBrush(c);

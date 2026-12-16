@@ -66,6 +66,7 @@ import {
   manorArt,
 } from "./game";
 
+import { MILL_AXLE } from "./windmill-art";
 import { celebrate } from "./festival";
 import { courtyardTexture } from "./courtyard";
 import { courtyardRoads } from "./pixel-terrain";
@@ -88,6 +89,9 @@ import {
   CART_HEIGHT,
   CART_GROUND,
 } from "./cart-art";
+const MAP_FONT = '"Golos Text Variable", sans-serif';
+const COIN = "gold-coin";
+
 function diamond(t: Pick<Tile, "x" | "y">, scale = 1) {
   const { x, y } = position(t);
   return [
@@ -227,6 +231,7 @@ export class ValleyScene extends Phaser.Scene {
   }
 
   preload() {
+    this.load.image(COIN, "/icons/gold.svg");
     this.load.image("valley-sprites", "/art/valley.png");
     this.load.image("settlement-sprites", "/art/settlements.png");
   }
@@ -391,6 +396,19 @@ export class ValleyScene extends Phaser.Scene {
       }
     });
     this.ready = true;
+    // Phaser rasterizes labels once. Rebuild them if the Cyrillic or Latin
+    // ranges of the shared variable font arrive after the first frame.
+    const font = `bold 13px ${MAP_FONT}`;
+    const glyphs = "0123456789 кМУр";
+    if (!document.fonts.check(font, glyphs))
+      void document.fonts.load(font, glyphs).then(
+        () => {
+          if (this.sys.isActive()) this.redraw(undefined, true);
+        },
+        () => {
+          /* Keep the fallback font if the font request failed. */
+        },
+      );
     this.redraw();
     const focus = this.initialView?.selected ?? { x: 0, y: 0 };
     this.select(getTile(this.state(), focus.x, focus.y)!);
@@ -1090,8 +1108,7 @@ export class ValleyScene extends Phaser.Scene {
       }
       if (mill) {
         const sails = this.add
-          .image(p.x - 6.93, p.y - 32.52, "mill-sails")
-          .setDisplaySize(61.6, 61.6)
+          .image(p.x + MILL_AXLE.x, p.y + MILL_AXLE.y, "mill-sails")
           .setDepth(at.y + 0.2);
         this.sails.push(sails);
         objects.add(sails);
@@ -1176,34 +1193,11 @@ export class ValleyScene extends Phaser.Scene {
           );
       const { cost, left, remaining } = exploration(s, t);
       const digits = priceText(s.showLandTotal ? remaining : cost.gold);
-      const width = 24 + Math.min(4, digits.length) * 8;
       const cy = y - (t.work || left > 1 ? 3 : 0);
-      badges
-        .fillStyle(0x58422e, 0.65)
-        .fillRoundedRect(x - width / 2, cy - 9, width, 20, 10);
-      badges
-        .fillStyle(0xfff6d8)
-        .fillRoundedRect(x - width / 2, cy - 10, width, 19, 10);
-      const coin = x - width / 2 + 10;
-      badges.fillStyle(0xb37c26).fillCircle(coin, cy, 6);
-      badges.fillStyle(0xf5c858).fillCircle(coin, cy - 0.8, 4.9);
-      badges.fillStyle(0xffef9b).fillCircle(coin - 1, cy - 2, 2);
-      const price = this.add
-        .text(x, cy, digits, {
-          fontFamily: "sans-serif",
-          fontStyle: "bold",
-          fontSize: digits.length > 4 ? "11px" : "13px",
-          color: "#6f5021",
-          resolution: 2,
-          fixedWidth: width,
-          fixedHeight: 20,
-          align: "center",
-          padding: { left: 16, right: 2, top: 3 },
-        })
-        .setOrigin(0.5)
-        .setInteractive({ useHandCursor: true })
+      const price = this.priceLabel(badges, x, cy, digits, false)
         .setData("tile", t)
         .setData("price", true);
+      const width = price.width;
       this.world.add(price);
       if (t.work || left > 1) this.addMeter(t, x, y + 8, 40, price);
       occupied.push({ x, top: cy - 11, bottom: y + 15, half: width / 2 });
@@ -1282,7 +1276,7 @@ export class ValleyScene extends Phaser.Scene {
             : "Ур. " + rank;
       const name = this.add
         .text(left, top, caption, {
-          fontFamily: "sans-serif",
+          fontFamily: MAP_FONT,
           fontStyle: "bold",
           fontSize: "11px",
           color: connected ? "#fff4ca" : "#8c542d",
@@ -1373,30 +1367,59 @@ export class ValleyScene extends Phaser.Scene {
     for (const t of [start, ...choices.keys()]) {
       const p = position(t);
       const plan = choices.get(t);
-      const size = plan ? Math.max(37, 21 + 7 * String(plan.price).length) : 24;
-      labels
-        .fillStyle(0x243f32, 0.97)
-        .fillRoundedRect(p.x - size / 2, p.y - 10, size, 20, 10);
-      if (plan) {
-        const coinX = p.x - size / 2 + 9;
-        labels.fillStyle(0xe59a25).fillCircle(coinX, p.y, 5.5);
-        labels.fillStyle(0xffde69).fillCircle(coinX, p.y - 1, 4.4);
-      }
-      const label = this.add
-        .text(p.x + (plan ? 6 : 0), p.y, plan ? String(plan.price) : "А", {
-          fontFamily: "sans-serif",
-          fontStyle: "bold",
-          fontSize: "12px",
-          color: "#fff8da",
-          resolution: 2,
-        })
-        .setOrigin(0.5);
-      label
-        .setInteractive({ useHandCursor: true })
+      const label = this.priceLabel(
+        labels,
+        p.x,
+        p.y,
+        plan ? String(plan.price) : null,
+        true,
+      )
         .setData("endpoint", true)
         .setData("tile", t);
       this.world!.add(label);
     }
+  }
+
+  // The text box covers the coin too, so both halves share one tap target.
+  private priceLabel(
+    frame: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    digits: string | null,
+    road: boolean,
+  ) {
+    const length = digits?.length ?? 0;
+    const size = length > 4 ? 11 : road ? 12 : 13;
+    const width = digits
+      ? 26 + Math.max(12, length * (size === 11 ? 7 : 8))
+      : 24;
+    const left = x - width / 2;
+    frame
+      .fillStyle(0x48251b, 0.75)
+      .fillRoundedRect(left - 1, y - 10, width + 2, 22, 8)
+      .fillStyle(road ? 0x254437 : 0xfff3cd)
+      .fillRoundedRect(left, y - 10, width, 20, 7)
+      .lineStyle(1, road ? 0xc99748 : 0xd39b49)
+      .strokeRoundedRect(left, y - 10, width, 20, 7);
+    if (digits)
+      this.world!.add(
+        this.add.image(left + 11, y, COIN).setDisplaySize(16, 16),
+      );
+    return this.add
+      .text(x, y, digits ?? "А", {
+        fontFamily: MAP_FONT,
+        fontStyle: "bold",
+        fontSize: size + "px",
+        color: road ? "#fff6ce" : "#583319",
+        resolution: 2,
+        fixedWidth: width,
+        fixedHeight: 20,
+        metrics: { ascent: size === 11 ? 14 : 14.5, descent: 5, fontSize: 20 },
+        align: "center",
+        padding: digits ? { left: 20, right: 3 } : {},
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
   }
 
   private addMeter(
@@ -1454,7 +1477,7 @@ export class ValleyScene extends Phaser.Scene {
     );
     const label = this.add
       .text(p.x, p.y - 35, text, {
-        fontFamily: "sans-serif",
+        fontFamily: MAP_FONT,
         fontStyle: "bold",
         fontSize: "18px",
         color: "#ffeb8e",

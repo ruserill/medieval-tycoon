@@ -2127,12 +2127,12 @@ test.describe("growing hamlets", () => {
     await page.locator("#village-upgrade").click();
     await expect(art).toHaveAttribute("data-art", /^town-village-7-/);
     await page.locator("[data-spot='3']").click();
-    await expect(art).toHaveAttribute("data-art", "ruined-orchard");
+    await expect(art).toHaveAttribute("data-art", "ruined-chapel");
     await expect(page.locator("#remove-ruins")).toHaveCount(0);
     await page.locator("#do-action").click();
-    await expect(art).toHaveAttribute("data-art", "orchard");
+    await expect(art).toHaveAttribute("data-art", "chapel");
     await expect(page.locator('[data-action="demolish"]')).toHaveCount(0);
-    await expect(page.locator("#food-rate")).toHaveText("+14 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+12 / 9 с");
     await page.locator("[data-spot='1']").click();
     await expect(art).toHaveAttribute("data-art", "bridge-x");
     await page.goto("/?demo=bridge");

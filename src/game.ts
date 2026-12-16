@@ -193,10 +193,6 @@ export const BUILDINGS: Record<
     description:
       "Тёплый свет у дороги или дома. Украшение для свободного луга.",
   },
-  orchard: {
-    name: "Яблоневый сад",
-    description: "После восстановления приносит 2 еды за 9 секунд у дороги.",
-  },
   chapel: {
     name: "Часовня",
     description:
