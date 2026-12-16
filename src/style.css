@@ -856,6 +856,10 @@ a {
   grid-auto-rows: var(--side);
   gap: 2px;
 }
+.neighbours.extended {
+  --side: 15px;
+  grid-template-columns: repeat(5, var(--side));
+}
 .neighbours > span {
   display: grid;
   place-items: center;

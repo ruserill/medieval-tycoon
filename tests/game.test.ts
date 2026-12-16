@@ -131,7 +131,8 @@ describe("restoration", () => {
     expect(village.revealed).toBe(false);
     expect(village.work).toBe(1);
     expect(s.explored).toBe(7);
-    expect(canReveal(s, getTile(s, 0, 5)!)).toBe(false);
+    expect(canReveal(s, getTile(s, 0, 5)!)).toBe(true);
+    expect(canReveal(s, getTile(s, 0, 6)!)).toBe(false);
     expect(tapSettlement(s, village)).toBeTruthy();
     s = parseSave(serialize(s))!;
     village = getTile(s, 0, 4)!;
@@ -251,10 +252,10 @@ describe("GDD milestones and roads", () => {
   it("accepts six improvements instead of 16 plots and still charges 900", () => {
     const s = levelTwo();
     for (let i = 0; i < 6; i++) expect(buyImprovement(s, "purse")).toBeNull();
-    expect(s.resources.gold).toBe(1500);
+    expect(s.resources.gold).toBe(4610);
     expect(goalMet(levelGoal(s)!)).toBe(true);
     expect(upgrade(s)).toBeNull();
-    expect(s.resources.gold).toBe(600);
+    expect(s.resources.gold).toBe(3710);
     expect(s.level).toBe(3);
   });
   it("connects the first settlement via three roads and counts its own taps separately", () => {
@@ -309,7 +310,9 @@ describe("GDD milestones and roads", () => {
       expect(v.taps).toBe(0);
     }
     expect(s.settlementTaps - taps).toBe(26);
-    expect(s.resources.gold - before).toBe(26 * 50 - (500 + 900 + 1500));
+    expect(s.resources.gold - before).toBe(
+      7 * 90 + 9 * 100 + 10 * 110 - (500 + 900 + 1500),
+    );
     expect(villageProgress(s, other).done).toBe(0);
   });
   it("preserves partial development and applies new strength and guild ranks only to remaining work", () => {
@@ -318,7 +321,9 @@ describe("GDD milestones and roads", () => {
     getTile(original, 0, 4)!.taps = 17;
     const s = parseSave(serialize(original))!;
     const t = getTile(s, 0, 4)!;
-    s.resources.gold = 84000 + 7300;
+    s.resources.gold = 84000 + 3000;
+    expect(buyImprovement(s, "guild")).toBe("С уровня 10");
+    s.level = 10;
     expect(villageProgress(s, t)).toEqual({ total: 40, done: 17, left: 4 });
     expect(buyImprovement(s, "strength")).toBeNull();
     expect(buyImprovement(s, "guild")).toBeNull();
@@ -326,11 +331,11 @@ describe("GDD milestones and roads", () => {
     const start = s.resources.gold;
     expect(tapSettlement(s, t)).toBeNull();
     expect(villageProgress(s, t)).toEqual({ total: 35, done: 24, left: 2 });
-    expect(s.resources.gold - start).toBe(65);
+    expect(s.resources.gold - start).toBe(120);
     expect(parseSave(serialize(s))).toEqual(s);
     for (let i = 0; i < 3; i++) expect(tapSettlement(s, t)).toBeNull();
     expect(t.taps).toBe(35);
-    expect(s.resources.gold - start).toBe(4 * 65);
+    expect(s.resources.gold - start).toBe(4 * 120);
     expect(s.settlementTaps - original.settlementTaps).toBe(4);
   });
   it("does not use houses as through roads and enforces terrain and research gates", () => {
@@ -388,7 +393,7 @@ describe("GDD milestones and roads", () => {
     expect(report[7].fields).toBe(13);
     expect(report[7].harvest).toBe(15);
     expect(getTile(state, 5, 0)?.building).toBe("bridge");
-    expect(levelGoal(state)).toMatchObject({ suppliesOnly: true, target: 3 });
+    expect(levelGoal(state)).toMatchObject({ label: "Поселения", target: 10 });
     expect(LEVEL_PRICES[8]).toEqual({ gold: 62000, food: 480, wood: 120 });
     expect(upgrade(state)).toBeTruthy();
     expect(parseSave(serialize(state))).toEqual(state);
@@ -412,8 +417,8 @@ describe("income and saving", () => {
     expect(result.seconds).toBe(OFFLINE_CAP);
     expect(OFFLINE_CAP).toBe(3600);
     expect(result.offline.gold).toBe(5200);
-    expect(result.offline.wood).toBe(80);
-    expect(result.state.resources.gold).toBe(10200);
+    expect(result.offline.wood).toBe(0);
+    expect(result.state.resources.gold).toBe(14200);
     const again = restore(serialize(result.state), 1000 + 86400000);
     expect(again.offline.gold).toBe(0);
     expect(again.state).toEqual(result.state);
@@ -444,9 +449,9 @@ describe("income and saving", () => {
     expect(build(s, getTile(s, 1, 1)!, "farm")).toBeNull();
     expect(build(s, getTile(s, 0, 2)!, "farm")).toBeNull();
     expect(stats(s).income.food).toBe(3);
-    expect([50, 120, 250].map(fieldsForStock)).toEqual([3, 6, 13]);
+    expect([50, 120, 250].map((n) => fieldsForStock(n))).toEqual([3, 6, 13]);
     s.resources.food = 100;
-    s.resources.wood = capacity(s, "wood") - 1;
+    expect(capacity(s, "wood")).toBe(0);
     advance(s, 9);
     expect(s.resources.food).toBe(98);
     expect(s.resources.wood).toBe(capacity(s, "wood"));

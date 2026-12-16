@@ -2,6 +2,7 @@ import {
   type Tile,
   type State,
   COSTS,
+  FLATTEN_GOLD,
   UNLOCK,
   directions,
   isConnected,
@@ -55,6 +56,16 @@ export function endpointError(
 
 // Price all cells once, including a shared corner. A span must be straight,
 // with a bank at each end. No quoted cost can modify a tile.
+// A legacy wide crossing can still carry traffic. New spans always
+// need land at both ends of a single water tile.
+function tooWide(prev: Tile | undefined, t: Tile) {
+  return (
+    prev?.terrain === "water" &&
+    t.terrain === "water" &&
+    (prev.building !== "bridge" || t.building !== "bridge")
+  );
+}
+
 function pricePath(
   s: State,
   path: Tile[],
@@ -89,6 +100,10 @@ function pricePath(
       prev.y !== next.y
     )
       return fail("Поворот возможен только на суше.");
+    if (tooWide(prev, t))
+      return fail(
+        "Мост можно построить только через одну клетку воды. Найдите узкое место между берегами.",
+      );
     if (prev && !routeLink(prev, t))
       return fail("Нельзя пересекать мост поперёк.");
     if (carriesRoad(t)) continue;
@@ -101,6 +116,8 @@ function pricePath(
   }
   plan.earthworks = earthworksPlan(s, plan.sites);
   plan.price = plan.sites.length * COSTS.road.gold + plan.earthworks.price;
+  if (plan.earthworks.locked)
+    return fail("Для расчистки холмов нужны землекопы с 5-го уровня.");
   if (!plan.sites.length) return fail("Эти точки уже соединены.");
   if (s.resources.gold < plan.price)
     return fail(
@@ -216,7 +233,7 @@ export function roadChoices(s: State, from: Tile) {
 }
 
 // Search from the selected, disconnected place. Existing streets are free.
-// Traverse water all the way to the opposite bank in one step so the search
+// Traverse a legal crossing to the opposite bank in one step so the search
 // cannot turn in the middle or treat the side of a bridge as an entrance.
 function repairPath(
   s: State,
@@ -234,10 +251,12 @@ function repairPath(
     parent?: Step;
     sequence: number;
   };
-  // Each new site has the same fee. For equally priced routes, favour
-  // intact resources and finally the shorter walk.
+  // A new crew is paid once, dealt with by the two searches in repairPlan.
+  // Individual hills are priced on every edge, unless grading is free.
+  const hillCost = s.improvements.grading ? 0 : FLATTEN_GOLD;
+  const price = (a: Step) => a.sites * COSTS.road.gold + a.hills * hillCost;
   const compare = (a: Step, b: Step) =>
-    a.sites - b.sites ||
+    price(a) - price(b) ||
     a.hills - b.hills ||
     a.forests - b.forests ||
     a.length - b.length;
@@ -305,12 +324,17 @@ function repairPath(
         const n = getTile(s, prev.x + dx, prev.y + dy);
         if (
           !n?.revealed ||
+          tooWide(prev, n) ||
           !routeLink(prev, n) ||
           roadSiteError(n) ||
           (n.building && !carriesRoad(n))
         )
           break;
-        if (!allowQuarry && n.terrain === "hill") break;
+        if (
+          n.terrain === "hill" &&
+          (!allowQuarry || earthworksPlan(s, [n]).locked)
+        )
+          break;
         if (a === origin && !carriesRoad(origin)) {
           if (n.terrain === "water") break;
           if (
@@ -359,7 +383,8 @@ export function repairPlan(s: State, origin: Tile, roads = network(s)) {
     return;
   if (origin.ruined) return;
   origin = townCentre(s, origin);
-  if (s.improvements.earthworks) return repairPath(s, origin, roads, true);
+  if (s.improvements.earthworks || s.improvements.grading)
+    return repairPath(s, origin, roads, true);
   const easy = repairPath(s, origin, roads, false);
   // Only an unusually long detour could justify a new crew.
   if (easy && easy.price < IMPROVEMENTS.earthworks.price) return easy;

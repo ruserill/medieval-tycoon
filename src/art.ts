@@ -10,13 +10,12 @@ import {
   shadeEdges,
   TILE_HALF_WIDTH,
   TILE_HALF_HEIGHT,
-  terrainVariant,
 } from "./drawing";
 import { countryTextures } from "./countryside-art";
 import { makeRuins } from "./ruins";
 import { paintFigures, pixelKit, ruinedHut } from "./pixel-sprites";
 import { paintLandTextures, paintMist } from "./pixel-terrain";
-export { drawTerrainDetails, drawRoad } from "./pixel-terrain";
+export { drawTerrainDetails, drawRoad, drawFieldFences } from "./pixel-terrain";
 
 export const FOG_BLOCK = 10;
 export const FOG_WIDTH = FOG_BLOCK * 2 * TILE_HALF_WIDTH;
@@ -43,11 +42,6 @@ export function placeObject(image: Phaser.GameObjects.Image, texture: string) {
     return image
       .setOrigin(0.5, FOREST_GROUND[forest] / 119)
       .setDisplaySize(112, 119);
-  if (texture === "mountain") {
-    const variant = terrainVariant(image);
-    const frame = texture + "-" + variant;
-    if (variant && image.scene.textures.exists(frame)) image.setTexture(frame);
-  }
   const manor = texture.startsWith("manor");
   const [x, y] = footings[manor ? "manor" : texture] ?? [80, 140];
   return image

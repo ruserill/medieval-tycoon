@@ -9,7 +9,7 @@ import {
 import {
   ACTIVE_GEMS,
   ACTIVE_GOLD_TICKS,
-  DAILY_GEMS,
+  dailyGems,
   rewardReady,
   type Reward,
   FOOD_WAIT_MS,
@@ -120,14 +120,19 @@ export function claimGems(s: State, kind: Reward, now: number) {
   startGemDay(s, now);
   const w = s.gems;
   if (!rewardReady(s, kind)) return "Награда пока недоступна.";
-  const total = w.balance + (kind === "daily" ? DAILY_GEMS : ACTIVE_GEMS);
+  const total = w.balance + (kind === "daily" ? dailyGems(s) : ACTIVE_GEMS);
   if (!Number.isSafeInteger(total)) return "В казне нет места.";
   const gold = kind === "active" ? activeGold(s) : 0;
   if (s.resources.gold + gold > capacity(s, "gold"))
     return "В казне нет места.";
   w.balance = total;
   if (gold) s.resources.gold = roundStock(s.resources.gold + gold);
-  if (kind === "daily") w.dailyTaken = true;
-  else w.activeTaken = true;
+  if (kind === "daily") {
+    w.dailyTaken = true;
+    w.skips = Math.min(
+      Number.MAX_SAFE_INTEGER,
+      w.skips + s.improvements.dailySkips,
+    );
+  } else w.activeTaken = true;
   return null;
 }

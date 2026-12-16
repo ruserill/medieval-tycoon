@@ -44,10 +44,10 @@ describe("production settlement limit", () => {
       expect(g.upgradeVillage(s, cell)).toMatch(/предела/);
       expect(g.tapSettlement(s, cell)).toBeNull();
     }
-    expect(s.resources.gold).toBe(before + 4 * g.tapGold(s));
+    expect(s.resources.gold).toBe(before + 4 * g.settlementTapGold(s, centre));
     expect(centre.taps).toBe(0);
     expect(centre.rank).toBe(11);
-    expect(g.villageCost(centre)).toEqual(g.coins(0));
+    expect(g.villageCost(s, centre)).toEqual(g.coins(0));
     const restored = parseSave(serialize(s))!;
     expect(g.getTile(restored, 3, -1)?.rank).toBe(11);
   });

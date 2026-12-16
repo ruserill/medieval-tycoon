@@ -81,6 +81,7 @@ export function demoValley(now = Date.now(), withCrew = true) {
   s.level = 9;
   s.improvements.strength = 8;
   s.resources.gold = 25000;
+  s.resources.wood = 95;
   for (const t of s.tiles) {
     t.revealed =
       distance(t) <= 9 || (t.x >= 4 && t.x <= 8 && Math.abs(t.y) <= 4);
@@ -439,9 +440,9 @@ export function demoFor(name: string | null, atLevel = 0) {
   }
   if (name === "fog") {
     const state = newGame();
-    state.level = 9;
+    state.level = 11;
     state.improvements.strength = 8;
-    state.resources.gold = 65000;
+    state.resources.gold = 2065000;
     state.resources.food = stats(state).supply.normal;
     state.improvements.earthworks = 1;
     const tile = (x: number, y: number) => getTile(state, x, y)!;

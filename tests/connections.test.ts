@@ -59,22 +59,22 @@ describe("two approaches and road repair", () => {
       a = tile(0, 0),
       b = tile(3, 3);
     tile(0, 2).terrain = "hill";
-    for (const t of [tile(1, 0), tile(3, 1), tile(3, 2)]) t.terrain = "water";
+    for (const t of [tile(1, 0), tile(3, 1)]) t.terrain = "water";
     const before = serialize(s);
     const [x, y] = roadVariants(s, a, b);
     expect(x).toMatchObject({
-      bridges: 3,
+      bridges: 2,
       price: 48,
       turn: tile(3, 0),
       error: null,
     });
-    expect(y.price).toBe(19048);
+    expect(y.price).toBe(24048);
     expect(serialize(s)).toBe(before);
     expect(buildRoad(s, a, b, { bend: "x" }).error).toBeNull();
     expect(s.resources.gold).toBe(29952);
     expect(tile(1, 0).bridgeAxis).toBe("x");
     expect(tile(3, 1).bridgeAxis).toBe("y");
-    expect(tile(3, 2).bridgeAxis).toBe("y");
+    expect(tile(3, 2).building).toBe("road");
     expect(tile(0, 2).terrain).toBe("hill");
     expect(parseSave(serialize(s))).toEqual(s);
   });
@@ -95,8 +95,8 @@ describe("two approaches and road repair", () => {
     expect(buildRoad(s, a, b, { bend: "y" }).error).toBeTruthy();
     expect(serialize(s)).toBe(another);
     expect(buildRoad(s, a, b, { bend: "y", hire: true }).error).toBeNull();
-    expect(s.resources.gold).toBe(10952);
-    expect(s.clay).toBe(2);
+    expect(s.resources.gold).toBe(5952);
+    expect(s.clay).toBe(1);
   });
   it("repairs only the missing approach and span, with no free or duplicate repairs", () => {
     const s = demoFor("roads")!.state,

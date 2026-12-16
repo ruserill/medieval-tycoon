@@ -8,6 +8,7 @@ export const DAY_MS = 86_400_000;
 export const ACTIVE_TICKS = 400;
 export const ACTIVE_TAPS = 500;
 export const DAILY_GEMS = 10;
+export const dailyGems = (s: State) => DAILY_GEMS + 5 * s.improvements.gift;
 export const ACTIVE_GEMS = 10;
 export const ACTIVE_GOLD_TICKS = 40;
 
@@ -31,6 +32,7 @@ export function newWallet(now: number) {
   return {
     balance: DAILY_GEMS,
     rank: 0,
+    skips: 0,
     // Kept only for compatibility with older saves and clients.
     exchanged: false,
     day: gemDay(now),
@@ -52,6 +54,7 @@ export function readWallet(data: unknown, level: number): Wallet | null {
     Number.isSafeInteger(value) && value >= 0 && value <= max;
   if (
     !valid(w.balance, Number.MAX_SAFE_INTEGER) ||
+    (w.skips !== undefined && !valid(w.skips, Number.MAX_SAFE_INTEGER)) ||
     !valid(
       w.rank,
       level < GEM_STRENGTH_LEVEL ? 0 : GEM_STRENGTH_PRICES.length,
@@ -73,7 +76,7 @@ export function readWallet(data: unknown, level: number): Wallet | null {
     return null;
   const result = newWallet(0);
   for (const key of Object.keys(result) as (keyof Wallet)[])
-    Object.assign(result, { [key]: w[key] });
+    if (w[key] !== undefined) Object.assign(result, { [key]: w[key] });
   return result;
 }
 

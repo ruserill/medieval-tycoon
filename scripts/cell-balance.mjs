@@ -23,12 +23,14 @@ import { repairRoad } from "../src/roads.ts";
 import { parseSave, serialize } from "../src/save.ts";
 import { demoFor } from "../src/demo.ts";
 import { playChapter } from "../tests/route.ts";
+import { playCampaign } from "../tests/campaign.ts";
 
 const s = classicValley(0);
 const original = seedValley(0);
 const veins = (world) => world.tiles.filter((t) => t.terrain === "vein");
 assert.deepEqual(veins(s), veins(original));
-assert.deepEqual(s.tiles.filter(lostSite), original.tiles.filter(lostSite));
+const ruins = (world) => world.tiles.filter((t) => lostSite(world,t));
+assert.deepEqual(ruins(s), ruins(original));
 const hidden = s.tiles.filter((t) => !t.revealed);
 assert.equal(hidden.length + s.explored, MAP_SIZE ** 2);
 // All four tiles in a village are restored with a single shared payment.
@@ -209,7 +211,7 @@ const deposits = ordered.filter((t) => t.terrain === "vein");
 assert.equal(deposits.length, veins(original).length);
 assert.equal(
   ordered.filter((t) => t.ruined).length,
-  original.tiles.filter(lostSite).length,
+  ruins(original).length,
 );
 for (const t of villages) {
   if (!isConnected(full, t)) assert.equal(repairRoad(full, t)?.error, null);
@@ -236,3 +238,7 @@ console.table([
     bridges: ordered.filter((t) => t.building === "bridge").length,
   },
 ]);
+const seed = Number(process.argv[2] ?? 7);
+assert.ok(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff, "Нужен целый номер карты от 0 до 4294967295");
+console.log("Прохождение новой карты %d до уровня 11 без выдачи ресурсов", seed);
+console.table(playCampaign(seed).report);

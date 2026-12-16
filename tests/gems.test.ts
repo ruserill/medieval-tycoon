@@ -222,6 +222,8 @@ describe("the kingdom's gem treasury", () => {
     expect(order(s, "wood")).toMatch(/места/);
     expect(s.gems.balance).toBe(2850);
     s.resources.wood = 0;
+    expect(order(s, "wood")).toMatch(/места/); // 630 logs exceed the empty 500-place mill.
+    s.improvements.racks = 1;
     expect(order(s, "wood")).toBeNull();
     expect(s.resources.wood).toBeCloseTo(stats(s).income.wood * 150);
     expect(s.gems.balance).toBe(2700);

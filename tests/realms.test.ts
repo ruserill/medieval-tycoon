@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addChunk,
+  applyTownLots,
   CHUNKS,
   chunkId,
   classicValley,
@@ -8,10 +9,12 @@ import {
   exploration,
   getTile,
   isGemSite,
+  isConnected,
   isTownCentre,
   newGame,
   plotWork,
   reveal,
+  seedValley,
   townCells,
   townLots,
   visibleRuins,
@@ -31,10 +34,89 @@ import {
   townRadius,
 } from "../src/realms";
 import { parseSave, restore, serialize } from "../src/save";
+import { planRoad } from "../src/roads";
 
 const tile = (s: State, x: number, y: number) => getTile(s, x, y)!;
 const p = (x: number, y: number) => ({ x, y });
 describe("campaign geography", () => {
+  it("every reach has side neighbours across chart boundaries, with no 2×2 river blocks", () => {
+    const s = newGame(0, 7);
+    for (let id = 0; id < CHUNKS.length; id++) addChunk(s, id);
+    let reaches = 0;
+    const broken: string[] = [];
+    for (const { x, y, biome } of s.tiles) {
+      if (biome !== "river") continue;
+      reaches++;
+      const east = getTile(s, x + 1, y),
+        south = getTile(s, x, y + 1);
+      const adjacent = [
+        east,
+        south,
+        getTile(s, x - 1, y),
+        getTile(s, x, y - 1),
+      ];
+      const exits = adjacent.filter((t) => t?.terrain === "water").length;
+      const border = Math.max(Math.abs(x), Math.abs(y)) === WORLD_RADIUS;
+      if (
+        exits < (border ? 1 : 2) ||
+        !adjacent.some((t) => t?.biome === "river")
+      )
+        broken.push(`gap at ${x},${y}`);
+      if (
+        east?.biome === "river" &&
+        south?.biome === "river" &&
+        getTile(s, x + 1, y + 1)?.biome === "river"
+      )
+        broken.push(`wide at ${x},${y}`);
+    }
+    expect(reaches).toBeGreaterThan(500);
+    expect(broken).toEqual([]);
+  }, 15000);
+
+  it("keeps a legacy two-tile crossing usable, without allowing it on the new chart", () => {
+    const fresh = newGame(0, 7);
+    const old = seedValley(0, 7, 1);
+    expect(applyTownLots(old, townLots(fresh))).toBe(true);
+    old.explored = 4;
+    old.level = 8;
+    old.resources.wood = 112;
+    old.improvements.cartography = 2;
+    for (let y = -2; y >= -6; y--) {
+      const t = tile(old, 0, y);
+      t.revealed = true;
+      old.explored++;
+      if (t.terrain === "water") {
+        t.building = "bridge";
+        t.bridgeAxis = "y";
+      } else {
+        t.terrain = "grass";
+        t.building = "road";
+      }
+    }
+    const save = JSON.parse(serialize(old));
+    delete save.geography;
+    delete save.improvements.uniformTax;
+    delete save.improvements.saw;
+    delete save.gems.skips;
+    const restored = parseSave(JSON.stringify(save))!;
+    expect(restored.geography).toBe(1);
+    expect(restored.improvements.cartography).toBe(2);
+    expect(restored.improvements.saw).toBe(0);
+    expect(restored.resources.wood).toBe(112);
+    expect(restored.gems.skips).toBe(0);
+    expect(tile(restored, 0, -5).building).toBe("bridge");
+    expect(isConnected(restored, tile(restored, 0, -6))).toBe(true);
+    expect(
+      planRoad(restored, tile(restored, 0, -1), tile(restored, 0, -6)).error,
+    ).toMatch(/соединены/);
+    expect(parseSave(serialize(restored))?.geography).toBe(1);
+    expect(tile(fresh, 0, -5).terrain).not.toBe("water");
+    save.geography = 2;
+    expect(parseSave(JSON.stringify(save))).toBeNull();
+    save.geography = 3;
+    expect(parseSave(JSON.stringify(save))).toBeNull();
+  });
+
   it("keeps a seed and both starting villages stable while the scenery changes between games", () => {
     const a = newGame(0, 0),
       b = newGame(0, 7);
@@ -126,9 +208,9 @@ describe("campaign geography", () => {
     for (let i = 0; i < 3; i++)
       expect(reveal(copy, tile(copy, 0, 4))).toBeNull();
     expect(copy.explored).toBe(11);
-    expect(copy.resources.gold).toBe(7200);
+    expect(copy.resources.gold).toBe(11200);
     expect(reveal(copy, tile(copy, 1, 4))).toBeTruthy();
-    expect(copy.resources.gold).toBe(7200);
+    expect(copy.resources.gold).toBe(11200);
   });
 
   it("stores procedural courtyards across save boundaries and never re-rolls a sighted site", () => {

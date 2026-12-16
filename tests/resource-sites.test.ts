@@ -34,6 +34,7 @@ function valley() {
   const at = (x: number, y: number) => getTile(s, x, y)!;
   s.level = 9;
   s.resources.gold = 100000;
+  s.resources.wood = 100;
   for (const t of area(s, at(0, 0), 5)) {
     t.terrain = "grass";
     t.revealed = true;

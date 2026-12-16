@@ -1,5 +1,6 @@
 import {
   type Biome,
+  type Geography,
   acceptsTown,
   townRadius,
   fixedIn,
@@ -11,6 +12,7 @@ import type { Improvement } from "./balance.ts";
 import { newWallet, type Wallet } from "./gems.ts";
 import {
   TEST_BALANCE,
+  emptyResearch,
   IMPROVEMENTS,
   SCOUT_RADIUS,
   RUIN_RADIUS,
@@ -46,7 +48,13 @@ import {
 } from "./levels.ts";
 export type Resource = "gold" | "wood" | "food";
 export type Resources = Record<Resource, number>;
-export type Terrain = "grass" | "forest" | "water" | "hill" | "vein";
+export type Terrain =
+  | "grass"
+  | "forest"
+  | "water"
+  | "hill"
+  | "mountain"
+  | "vein";
 export const LANDMARKS = ["chapel", "orchard", "windmill"] as const;
 export type Landmark = (typeof LANDMARKS)[number];
 export const DECORATIONS = ["well", "garden", "lantern"] as const;
@@ -120,6 +128,7 @@ export interface State extends Chart {
   gems: Wallet;
   version: 2;
   worldSeed?: number;
+  geography?: Geography;
   classicCharts?: number[];
   resources: Resources;
   materials: Stock;
@@ -152,9 +161,17 @@ export const directions = [
   [0, -1],
 ] as const;
 export const distance = (t: Tile) => Math.abs(t.x) + Math.abs(t.y);
-export const canReveal = (s: State, t: Tile) =>
+const touchesBorder = (s: State, t: Tile) =>
   !t.revealed &&
   directions.some(([dx, dy]) => getTile(s, t.x + dx, t.y + dy)?.revealed);
+
+// Any quarter may be pressed once a single side of the lot touches open land.
+// Only actual open cells propagate visibility to the next ring.
+export const canReveal = (s: State, t: Tile) =>
+  !t.revealed &&
+  (t.building === "village"
+    ? townCells(s, t).some((cell) => touchesBorder(s, cell))
+    : touchesBorder(s, t));
 
 export type Region = "valley" | "pines" | "highlands";
 export const REGIONS = {
@@ -252,7 +269,7 @@ export function dryMillSite(s: State, t: Pick<Tile, "x" | "y">) {
       const terrain =
         getTile(s, x, y)?.terrain ??
         (isModernChart(s, chunkId(x, y))
-          ? generateTile(s.worldSeed!, x, y).terrain
+          ? generateTile(s.worldSeed!, x, y, s.geography).terrain
           : outerTerrain(x, y));
       if (terrain === "water") return false;
     }
@@ -292,12 +309,16 @@ function terrainAt(x: number, y: number): Terrain {
   return n < 6 ? "forest" : "grass";
 }
 // The original one-cell layout is also the starting point for reading old maps.
-export function seedValley(now = Date.now(), worldSeed?: number): State {
+export function seedValley(
+  now = Date.now(),
+  worldSeed?: number,
+  geography: Geography = 2,
+): State {
   const tiles: Tile[] = [];
   for (let y = MAP_MIN; y <= MAP_MAX; y++) {
     for (let x = MAP_MIN; x <= MAP_MAX; x++) {
       if (worldSeed !== undefined) {
-        tiles.push(generateTile(worldSeed, x, y));
+        tiles.push(generateTile(worldSeed, x, y, geography));
         continue;
       }
       tiles.push({
@@ -320,22 +341,14 @@ export function seedValley(now = Date.now(), worldSeed?: number): State {
     explored: 1,
     settlementTaps: 0,
     banner: "amber",
-    improvements: {
-      purse: 0,
-      guild: 0,
-      ledger: 0,
-      discount: 0,
-      earthworks: 0,
-      strength: 0,
-      cartography: 0,
-      scouts: 0,
-    },
+    improvements: emptyResearch(),
     tickMs: 0,
     idleMs: 0,
     lastSaved: now,
   };
   if (worldSeed !== undefined) {
     s.worldSeed = worldSeed;
+    s.geography = geography;
     const c = getTile(s, 0, 0)!;
     c.building = "manor";
     c.revealed = true;
@@ -462,7 +475,11 @@ export function applyTownLots(s: State, lots: unknown) {
 // The original map has one village on the one-cell ford at (7,8).
 // Extend the bank over untouched water here, leaving the other channel intact.
 function townLand(t: Tile) {
-  return t.terrain !== "water" || (t.x === 7 && t.y === 7 && !t.revealed);
+  return (
+    !isMountain(t) &&
+    (t.terrain !== "water" ||
+      (!t.biome && t.x === 7 && t.y === 7 && !t.revealed))
+  );
 }
 
 export function availableLot(
@@ -694,6 +711,7 @@ export function surveySettlements(s: State, opened: readonly Tile[]) {
                 b !== c &&
                 !sites.includes(b) &&
                 !isGoldSite(b) &&
+                !isMountain(b) &&
                 !lostSite(s, b) &&
                 b.terrain !== "water" &&
                 (!b.building || carriesRoad(b))
@@ -728,7 +746,7 @@ export function addChunk(s: State, id: number, restoring = false) {
   if (isModernChart(s, id)) {
     for (let y = c.top; y <= c.bottom; y++)
       for (let x = c.left; x <= c.right; x++)
-        s.tiles.push(generateTile(s.worldSeed!, x, y));
+        s.tiles.push(generateTile(s.worldSeed!, x, y, s.geography));
     installSettlements(s, id);
     if (!restoring)
       for (const [x, y] of fixedIn(id))
@@ -804,6 +822,9 @@ export function classicValley(now = Date.now()) {
 }
 
 // A gold deposit is a permanent map feature, including after a mine is built.
+// Old maps encoded the entire relief as "hill" and only distinguished the biome.
+export const isMountain = (t: Tile) =>
+  t.terrain === "mountain" || (t.terrain === "hill" && t.biome === "mountain");
 export const isGemSite = (t: Tile) =>
   t.building === "gemMine" ||
   (!!t.biome && t.terrain === "vein" && gemYield(t) > 0);
@@ -868,8 +889,9 @@ export function hasRoad(s: State, t: Tile, roads = network(s)) {
 export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
   if (!t.revealed || t.ruined) return false;
   if (isDecoration(t)) return true;
-  if (t.building === "farm" || t.building === "lumber" || isCraft(t.building))
-    return hasRoad(s, t, roads);
+  if (t.building === "farm" || t.building === "lumber")
+    return !!s.improvements.homesteads || hasRoad(s, t, roads);
+  if (isCraft(t.building)) return hasRoad(s, t, roads);
   if (carriesRoad(t)) return roads.has(key(t.x, t.y));
   return besideNetwork(s, t, roads);
 }
@@ -911,9 +933,13 @@ export function scoutedTiles(s: State, roads = network(s), except?: Tile) {
   return visible;
 }
 
-export type RuinKind = Terrain | "village";
+export type RuinKind = Exclude<Terrain, "mountain"> | "village";
 export const ruinKind = (tile: Tile): RuinKind =>
-  tile.building === "village" ? "village" : tile.terrain;
+  tile.building === "village"
+    ? "village"
+    : tile.terrain === "mountain"
+      ? "hill"
+      : tile.terrain;
 
 // Each ring starts at the last one. Only restored tiles seed the first ring.
 // Tower vision is added last so cartography never spreads from a tower's edge.
@@ -924,7 +950,7 @@ export function visibleRuins(s: State, roads = network(s), except?: Tile) {
   // world there is no need to test four neighbours of 212,521 plots.
   const dense = s.explored > s.tiles.length / 2;
   let front = dense
-    ? s.tiles.filter((t) => canReveal(s, t))
+    ? s.tiles.filter((t) => touchesBorder(s, t))
     : s.tiles.filter((t) => t.revealed);
   if (dense) for (const tile of front) ruins.set(tile, 1);
   const radius = ruinRadius(s);
@@ -941,6 +967,21 @@ export function visibleRuins(s: State, roads = network(s), except?: Tile) {
     front = next;
   }
   for (const t of scoutedTiles(s, roads, except)) ruins.set(t, "tower");
+  // Complete a discovered silhouette after the last ring has grown, never
+  // before. Otherwise the three extra quarters would scout land for free.
+  const lots = new Set<Tile>();
+  for (const t of ruins.keys())
+    if (t.building === "village") lots.add(townCentre(s, t));
+  for (const centre of lots) {
+    const cells = townCells(s, centre);
+    let best: RuinSight = "tower";
+    for (const t of cells) {
+      const sight = ruins.get(t);
+      if (typeof sight === "number" && (best === "tower" || sight < best))
+        best = sight;
+    }
+    for (const t of cells) ruins.set(t, best);
+  }
   return ruins;
 }
 
@@ -948,9 +989,13 @@ export function visibleRuins(s: State, roads = network(s), except?: Tile) {
 // construction and before demolition. No visibility changes are committed.
 export function towerPreview(s: State, t: Tile, roads = network(s)) {
   const otherSight = visibleRuins(s, roads, t);
-  const extra = area(s, t, towerRadius(s)).filter(
-    (n) => !n.revealed && !otherSight.has(n),
-  );
+  const extra = [
+    ...new Set(
+      area(s, t, towerRadius(s))
+        .filter((n) => !n.revealed && !otherSight.has(n))
+        .flatMap((n) => (n.building === "village" ? townCells(s, n) : [n])),
+    ),
+  ];
   return {
     active: Boolean(s.improvements.scouts) || isConnected(s, t, roads),
     extra,

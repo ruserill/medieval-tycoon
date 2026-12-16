@@ -17,6 +17,7 @@ import { type State, type Tile, BANNERS, townCentre } from "./world";
 export const TOWN_WIDTH = 204,
   TOWN_HEIGHT = 194,
   TOWN_GROUND = 142;
+export const VILLAGE_RUIN = "town-village-0-yard";
 export function capitalArt(c: Ctx, level: number, colour: string) {
   if (level < 10) {
     hamlet(c, level);
@@ -146,7 +147,8 @@ export function courtyardStyle(s: State, t: Tile) {
 // Cache only the ranks, occupations and flags that are actually in use.
 export function townTexture(scene: Phaser.Scene, s: State, t: Tile) {
   const { centre, capital, level, alternate, withYard } = courtyardStyle(s, t);
-  const prefix = level === 0 || withYard ? "" : look + "-";
+  if (level === 0) return VILLAGE_RUIN;
+  const prefix = withYard ? "" : look + "-";
   const name = `town-${prefix}${centre.building}-${level}-${capital ? s.banner : (centre.specialty ?? "yard")}`;
   if (!scene.textures.exists(name)) {
     const draw = pixelKit(scene);

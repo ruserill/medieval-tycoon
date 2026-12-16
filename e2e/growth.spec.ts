@@ -30,9 +30,91 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(now));
 });
 
+test("the 25 studies fit a phone and a desktop, and both currencies purchase the same rank", async ({
+  page,
+}) => {
+  const s = newGame(now, 7);
+  s.level = 11;
+  s.resources.gold = 800000;
+  s.gems.balance = 1000;
+  await page.addInitScript(
+    ([k, raw]) => {
+      if (!localStorage.getItem(k)) localStorage.setItem(k, raw);
+    },
+    [SAVE_KEY, serialize(s)],
+  );
+  await show(page);
+  await page.locator("[data-tool=improve]").click();
+  const modal = page.locator("#modal"),
+    study = page.locator("[data-study=discount]");
+  const gems = study.locator("[data-study-gems=discount]");
+  await expect(page.locator("[data-study]")).toHaveCount(25);
+  await expect(modal).not.toContainText("Пропуски");
+  await expect(modal).not.toContainText("Единая подать");
+  await expect(page.locator("[data-study-gems=masterStrength]")).toHaveCount(0);
+  for (const [width, height] of [
+    [1440, 900],
+    [510, 812],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await study.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await expect(study).toBeInViewport();
+    const clipped = await modal.evaluate((d) =>
+      [
+        ...d.querySelectorAll<HTMLElement>(
+          "[data-study],.study-row button, .study-row strong, .study-row .cost,.study-gems",
+        ),
+      ]
+        .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.innerText.slice(0, 35)),
+    );
+    expect(clipped).toEqual([]);
+    expect(
+      await modal.evaluate((d) => d.scrollWidth <= d.clientWidth + 1),
+    ).toBe(true);
+    await page.screenshot({ path: "test-results/research-" + width + ".png" });
+  }
+  await expect(gems).toContainText("150");
+  await gems.click();
+  await expect(page.locator("#study-confirm")).toContainText("150");
+  await expect(page.locator("#study-cancel")).toBeFocused();
+  await page.screenshot({ path: "test-results/research-confirm-320.png" });
+  await page.locator("#study-cancel").click();
+  await expect(gems).toBeInViewport();
+  expect(JSON.parse((await save(page))!).gems.balance).toBe(1000);
+  await gems.click();
+  await page.locator("#study-confirm").click();
+  await expect(gems).toContainText("180");
+  await expect(study).toContainText("1 / 5");
+  const bought = JSON.parse((await save(page))!);
+  expect(bought.gems.balance).toBe(850);
+  expect(bought.resources.gold).toBe(800000);
+  await study.locator("[data-improve=discount]").click();
+  await expect(study).toContainText("2 / 5");
+  expect(JSON.parse((await save(page))!).resources.gold).toBe(777500);
+  await page.locator("[data-study-gems=cellar]").click();
+  await page.locator("#study-confirm").click();
+  await expect(page.locator("[data-study=cellar]")).toContainText("Изучено");
+  await page.reload();
+  await expect(page.locator("#tile-image")).toHaveAttribute(
+    "src",
+    /^data:image/,
+  );
+  const after = JSON.parse((await save(page))!);
+  expect(after.improvements).toMatchObject({ discount: 2, cellar: 1 });
+  expect(after.gems.balance).toBe(150);
+});
+
 test("currency badges stay outside the stock list, which supports the keyboard and never spends a resource", async ({
   page,
 }) => {
+  const unlocked = newGame(now, 7);
+  unlocked.level = 3;
+  await page.addInitScript(
+    ([k, raw]) => localStorage.setItem(k, raw),
+    [SAVE_KEY, serialize(unlocked)],
+  );
   await show(page);
   const initial = await save(page);
   await expect(page.locator("#gems-card")).toBeVisible();
@@ -120,6 +202,9 @@ test("the level 11 promotion persists and only development offers level 12", asy
 }, testInfo) => {
   const s = newGame(now, 7);
   s.level = 10;
+  for (const t of s.tiles)
+    if (Math.max(Math.abs(t.x), Math.abs(t.y)) <= 6) t.revealed = true;
+  s.explored = s.tiles.filter((t) => t.revealed).length;
   s.resources = { gold: 500000, food: 2000, wood: 1000 };
   await page.addInitScript(
     ([k, raw]) => {
@@ -128,7 +213,7 @@ test("the level 11 promotion persists and only development offers level 12", asy
     [SAVE_KEY, serialize(s)],
   );
   await show(page);
-  await expect(page.locator("#upgrade")).toHaveText("Повысить до ур. 11");
+  await expect(page.locator("#upgrade")).toContainText("Уровень 11");
   await page.locator("#upgrade").click();
   await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 11");
   await page.reload();
@@ -153,7 +238,7 @@ test("the level 11 promotion persists and only development offers level 12", asy
     ).toBe(true);
     await page.keyboard.press("Space");
     const paid = JSON.parse((await save(page))!);
-    expect(paid.resources.gold).toBe(current.resources.gold + 75);
+    expect(paid.resources.gold).toBe(current.resources.gold + 150);
     expect(paid.level).toBe(11);
   } else {
     await expect(page.locator("#upgrade")).toHaveText("Повысить до ур. 12");
@@ -207,7 +292,7 @@ test("growth demo respects the release limit or shows the first stone cost in th
   await expect(page.locator("#gems-card")).toBeVisible();
 });
 
-test("a paid forest tier needs confirmation and updates both gains", async ({
+test("a paid forest tier needs confirmation and raises gold but preserves sawmill yield", async ({
   page,
 }, testInfo) => {
   await show(page, "?demo=forests");
@@ -235,7 +320,7 @@ test("a paid forest tier needs confirmation and updates both gains", async ({
   await expect(page.locator("#tile-title")).toHaveText("Густой лес");
   await expect(preview).toHaveAttribute("src", upcoming!);
   await expect(income).toContainText("+2,2 золота");
-  await expect(page.locator("#wood-rate")).not.toHaveText(timber!);
+  await expect(page.locator("#wood-rate")).toHaveText(timber!);
   if (testInfo.config.metadata.production) {
     await expect(page.locator("#grow-forest")).toHaveCount(0);
     await expect(page.locator("#tile-detail")).not.toContainText("51");

@@ -111,17 +111,15 @@ export const FORESTS: Record<
     gold: number;
     gems: number;
     income: number;
-    wood: number;
   }
 > = {
-  1: { name: "Малый лес", unlock: 2, gold: 700, gems: 0, income: 1, wood: 2 },
+  1: { name: "Малый лес", unlock: 2, gold: 700, gems: 0, income: 1 },
   2: {
     name: "Густой лес",
     unlock: 11,
     gold: 8500,
     gems: 0,
     income: 2,
-    wood: 4,
   },
   3: {
     name: "Дремучий лес",
@@ -129,7 +127,6 @@ export const FORESTS: Record<
     gold: 350000,
     gems: 0,
     income: 4,
-    wood: 8,
   },
   4: {
     name: "Заповедный лес",
@@ -137,7 +134,6 @@ export const FORESTS: Record<
     gold: 0,
     gems: 10,
     income: 6,
-    wood: 10,
   },
   5: {
     name: "Древний лес",
@@ -145,7 +141,6 @@ export const FORESTS: Record<
     gold: 0,
     gems: 10,
     income: 7,
-    wood: 12,
   },
 };
 export const forestKind = (t: Tile) => FORESTS[t.forestLevel ?? 1];
@@ -225,7 +220,7 @@ const outputs = LEVEL_DATA.map((_, i) => {
   }
   return {
     goods,
-    field: step(1, demand.food / 700),
+    field: i < 11 ? 1 : step(1, demand.food / 700),
     timber: step(1, demand.wood / 30000),
     mine: step(MINE_INCOME, demand.gold / 7200),
     woodCapacity: Math.max(

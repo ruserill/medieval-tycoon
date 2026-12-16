@@ -266,7 +266,55 @@ function path(c: Ctx, mask: number) {
   c.fillRect(1, 1, 4, 1);
 }
 
+const fenceCentre = 36;
+const fenceHeight = 64;
+
+function fieldFence(c: Ctx, mask: number) {
+  c.translate(50, fenceCentre);
+  const mark = (color: string, x: number, y: number, w = 1, h = 1) => {
+    c.fillStyle = color;
+    c.fillRect(x, y, w, h);
+  };
+  // Each pair of rails follows the same 2:1 stairs as the rim of the
+  // meadow. End posts on adjacent plots land on the very same pixels.
+  for (const bit of [1, 3, 2, 0]) {
+    if (!(mask & (1 << bit))) continue;
+    const [dx, dy] = directions[bit];
+    const side = dx - dy,
+      face = dx + dy;
+    const sunny = side === -face;
+    for (let d = 0; d < 48; d += 2) {
+      const x = side > 0 ? d : -d - 2;
+      const y = face * (24 - d / 2) - (face > 0 ? 1 : 0);
+      mark("#65402480", x, y, 2);
+      mark("#6f351f", x, y - 6, 2, 2);
+      mark(sunny ? "#ffbb6e" : "#e39652", x, y - 6, 2);
+      mark("#542b22", x, y - 3, 2, 2);
+      mark(sunny ? "#db8843" : "#b96532", x, y - 3, 2);
+    }
+    for (let d = 0; d <= 48; d += 16) {
+      const x = side * d,
+        y = face * (24 - d / 2);
+      mark("#623a25b3", x - 1, y, 3);
+      mark("#52271b", x - 1, y - 8, 3, 8);
+      mark("#c66e32", x - 1, y - 7, 1, 6);
+      mark("#8b4324", x, y - 7, 1, 7);
+      mark("#ffcf82", x - 1, y - 8, 2);
+      mark("#ffb15e", x - 1, y - 7);
+      mark("#743722", x - 1, y - 3);
+    }
+  }
+}
+
 export function paintLandTextures(texture: Texture) {
+  for (let mask = 1; mask < 16; mask++)
+    texture(
+      `wattle-${mask}`,
+      width,
+      fenceHeight,
+      (c) => fieldFence(c, mask),
+      1,
+    );
   for (let n = 0; n < 4; n++)
     texture(`grass${n}`, width, height, (c) => grass(c, n), 1);
   texture("water", width, height, river, 1);
@@ -398,6 +446,41 @@ export function drawRoad(
     }
   });
   if (mask || t.building === "road") layer(scene, world, t, `track-${mask}`);
+}
+
+export function fieldFenceMask(s: State, t: Tile, fields: ReadonlySet<Tile>) {
+  if (!t.revealed || !fields.has(t)) return 0;
+  let mask = 0;
+  for (const [bit, [dx, dy]] of directions.entries()) {
+    const next = getTile(s, t.x + dx, t.y + dy);
+    if (
+      next &&
+      (fields.has(next) ||
+        (next.revealed && (next.building === "farm" || carriesRoad(next))))
+    )
+      continue;
+    mask |= 1 << bit;
+  }
+  return mask;
+}
+
+export function drawFieldFences(
+  scene: Phaser.Scene,
+  world: Phaser.GameObjects.Container,
+  s: State,
+  sorted: Tile[],
+  fields: ReadonlySet<Tile>,
+) {
+  if (!fields.size) return;
+  for (const t of sorted) {
+    const mask = fieldFenceMask(s, t, fields);
+    if (mask)
+      world.add(
+        scene.add
+          .image((t.x - t.y) * 48, (t.x + t.y) * 24, `wattle-${mask}`)
+          .setOrigin(0.5, fenceCentre / fenceHeight),
+      );
+  }
 }
 
 export function drawTerrainDetails(

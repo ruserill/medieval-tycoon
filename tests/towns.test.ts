@@ -104,7 +104,7 @@ describe("towns occupy four plots but act as one settlement", () => {
     const edge = at(s, 1, 5);
     at(s, 2, 5).revealed = true;
     s.explored++;
-    expect(canReveal(s, at(s, 0, 4))).toBe(false);
+    expect(canReveal(s, at(s, 0, 4))).toBe(true);
     expect(reveal(s, edge)).toBeNull();
     s = parseSave(serialize(s))!;
     expect(exploration(s, at(s, 1, 5)).done).toBe(1);

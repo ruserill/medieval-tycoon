@@ -46,6 +46,7 @@ const regions: Partial<Record<Biome, string>> = {
 const palette = {
   grass: "#afc474",
   hill: "#937f60",
+  mountain: "#777583",
   forest: "#42805c",
   water: "#4786ac",
   vein: "#e6b23d",

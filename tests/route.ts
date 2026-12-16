@@ -7,7 +7,8 @@ import {
   exploration,
   getTile,
   improvementOffer,
-  levelGoal,
+  isConnected,
+  isTownCentre,
   classicValley,
   reveal,
   stats,
@@ -69,7 +70,14 @@ export function playChapter(
   function grow() {
     const price = upgradeCost(state);
     earn(price.gold);
-    for (let i = 0; state.resources.food < price.food && i < 120; i++) wait(9);
+    for (
+      let i = 0;
+      (state.resources.food < price.food ||
+        state.resources.wood < price.wood) &&
+      i < 200;
+      i++
+    )
+      wait(9);
     wait(6);
     const error = upgrade(state);
     if (error) throw Error(error + " " + JSON.stringify(snapshot()));
@@ -189,7 +197,7 @@ export function playChapter(
         check(tapSettlement(state, t));
         wait(0.35);
       }
-      earn(villageCost(t).gold);
+      earn(villageCost(state, t).gold);
       check(upgradeVillage(state, t));
       wait(2);
     }
@@ -204,12 +212,33 @@ export function playChapter(
     open(x, -1);
   }
   place(7, 0, "farm");
-  // Faster village development can leave the chapter's alternative tap
-  // objective unfinished. Complete it while the second harvest accumulates.
-  const tapGoal = levelGoal(state)!.alternate!;
-  for (let i = tapGoal.current; i < tapGoal.target; i++) {
-    check(tapSettlement(state, home));
-    wait(0.35);
+  // Six connected villages plus the manor have to reach rank 5. Take
+  // the western and northern roads without paving the mine or a wheat field.
+  for (let y = -1; y >= -9; y--) open(-2, y);
+  route(-2, 0, -2, -9);
+  open(-5, 0);
+  route(-3, 0, -5, 0);
+  for (let x = -5; x >= -9; x--) open(x, 1);
+  route(-5, 0, -5, 1);
+  route(-5, 1, -9, 1);
+  open(-3, -4);
+  open(-3, -5);
+  open(-4, -4);
+  place(-4, -4, "forest");
+  place(-3, -4, "lumber");
+  for (const t of state.tiles.filter(
+    (t) => isTownCentre(t) && t.building === "village" && isConnected(state, t),
+  )) {
+    while ((t.rank ?? 1) < 5) {
+      const taps = villageProgress(state, t).left;
+      for (let i = 0; i < taps; i++) {
+        check(tapSettlement(state, t));
+        wait(0.35);
+      }
+      earn(villageCost(state, t).gold);
+      check(upgradeVillage(state, t));
+      wait(2);
+    }
   }
   grow();
   return { state, report };

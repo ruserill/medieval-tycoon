@@ -22,9 +22,24 @@ import {
   residents,
   townGold,
 } from "./levels.ts";
-import { FARM_RADIUS, TEST_BALANCE as tuning } from "./balance.ts";
+import { FARM_RADIUS, FOOD_LEVEL, WOOD_LEVEL } from "./balance.ts";
 
 export type Producer = "farm" | "lumber";
+export const SPECIALTY_RADIUS = 2;
+export const SPECIALTY_BONUS = 0.25;
+export const isForestPlot = (t: Tile) =>
+  t.revealed && t.terrain === "forest" && !t.building && t.partOf === undefined;
+
+/** Local income, before the kingdom's food modifier and any shared taxes. */
+export function townPayout(
+  rank: number,
+  capital: boolean,
+  specialty?: Specialty,
+) {
+  const base = townGold(rank, capital);
+  const bonus = !capital && specialty === "gold" ? base * SPECIALTY_BONUS : 0;
+  return { base, bonus, total: base + bonus };
+}
 export const SPECIALTIES: Record<Specialty, { name: string; detail: string }> =
   {
     food: {
@@ -35,7 +50,11 @@ export const SPECIALTIES: Record<Specialty, { name: string; detail: string }> =
       name: "Лесники",
       detail: "+25% к выработке лесопилок в двух клетках от деревни.",
     },
-    gold: { name: "Торговцы", detail: "+25% к золотому доходу этой деревни." },
+    gold: {
+      name: "Торговцы",
+      detail:
+        "+25% к золоту этой деревни за 9 секунд. За клик столько же, сколько раньше.",
+    },
   };
 export const RESTORATION: Record<
   Landmark,
@@ -57,9 +76,19 @@ export const workshopResource = {
   farm: "food",
   lumber: "wood",
 } as const;
+export const productionRadius = (s: State, b: Producer) =>
+  b === "farm"
+    ? FARM_RADIUS + s.improvements.farmRadius
+    : 1 + s.improvements.logging;
+export const fieldYield = (s: State) =>
+  productivity(s.level).field * (1 + s.improvements.harvest);
+export const timberYield = (s: State) =>
+  productivity(s.level).timber * (1 + s.improvements.saw);
+export const goldMineYield = (s: State) =>
+  (productivity(s.level).mine * (100 + 5 * s.improvements.mining)) / 100;
 export function productionTiles(s: State, center: Tile, building: Producer) {
   const terrain = building === "farm" ? "grass" : "forest";
-  return area(s, center, FARM_RADIUS).filter(
+  return area(s, center, productionRadius(s, building)).filter(
     (t) =>
       t !== center &&
       t.revealed &&
@@ -76,7 +105,7 @@ export function nearbySpecialist(
   roads = network(s),
 ) {
   const role = workshopResource[b];
-  const neighbour = area(s, t, 2).find(
+  const neighbour = area(s, t, SPECIALTY_RADIUS).find(
     (n) =>
       n.building === "village" &&
       townCentre(s, n).specialty === role &&
@@ -96,13 +125,11 @@ type PlotYield = {
 function yields(s: State, t: Tile, b: Producer, roads: Set<string>) {
   const rate = (t.tier ?? 1) - 1;
   const boosted = nearbySpecialist(s, t, b, roads);
-  const rates = productivity(s.level);
+  const base = b === "farm" ? fieldYield(s) : timberYield(s);
   return productionTiles(s, t, b).map((plot) => {
-    const base =
-      b === "farm" ? rates.field : rates.timber * forestKind(plot).wood;
-    const rich = b === "farm" && fertile(s, plot) ? rates.field : 0;
+    const rich = b === "farm" && fertile(s, plot) ? base : 0;
     const tier = (base + rich) * rate * 0.5;
-    const bonus = boosted ? (base + rich) * 0.25 : 0;
+    const bonus = boosted ? (base + rich) * SPECIALTY_BONUS : 0;
     const output: PlotYield = {
       producer: t,
       base,
@@ -126,7 +153,7 @@ export function economy(s: State) {
   const materialBase = emptyStock(),
     rates = productivity(s.level);
   const sources = {
-    manor: { gold: townGold(s.level, true), wood: tuning.baseWood, food: 0 },
+    manor: { gold: townGold(s.level, true), wood: 0, food: 0 },
     villages: empty(),
     houses: empty(),
     woodland: empty(),
@@ -150,7 +177,7 @@ export function economy(s: State) {
     villages5 = 0;
   for (const t of s.tiles) {
     if (!t.revealed || t.partOf !== undefined) continue;
-    if (t.terrain === "forest" && !t.building) {
+    if (isForestPlot(t)) {
       forests++;
       sources.woodland.gold += forestKind(t).income;
     }
@@ -162,6 +189,7 @@ export function economy(s: State) {
     }
     if (isLandmark(t)) {
       const payout = RESTORATION[t.building].income;
+      if (payout.food && s.level < FOOD_LEVEL) continue;
       for (const r of ["wood", "gold", "food"] as const)
         sources[t.building][r] += payout[r];
       continue;
@@ -174,9 +202,9 @@ export function economy(s: State) {
         if (rank >= 5) villages5++;
         villagePopulation += residents(rank);
         population += residents(rank);
-        const gold = townGold(rank);
-        sources.villages.gold += gold;
-        if (t.specialty === "gold") sources.specialties.gold += gold * 0.25;
+        const { base, bonus } = townPayout(rank, false, t.specialty);
+        sources.villages.gold += base;
+        sources.specialties.gold += bonus;
         break;
       }
       case "house":
@@ -184,11 +212,13 @@ export function economy(s: State) {
         sources.houses.gold += 9;
         break;
       case "mine":
-        sources.mines.gold += rates.mine;
-        sources.upgrades.gold += rates.mine * ((t.tier ?? 1) - 1) * 0.5;
+        sources.mines.gold += goldMineYield(s);
+        sources.upgrades.gold += goldMineYield(s) * ((t.tier ?? 1) - 1) * 0.5;
         break;
       case "lumber":
       case "farm": {
+        if (s.level < (t.building === "farm" ? FOOD_LEVEL : WOOD_LEVEL))
+          continue;
         for (const { plot, output } of yields(s, t, t.building, roads)) {
           if ((plots.get(plot)?.total ?? 0) < output.total)
             plots.set(plot, output);
@@ -242,8 +272,8 @@ export function marginal(
   info: ReturnType<typeof economy>,
 ) {
   const overlap = new Map<Tile, number>();
-  for (const n of area(s, t, 2 * FARM_RADIUS)) {
-    if (n === t || n.building !== b || !hasRoad(s, n, info.roads)) continue;
+  for (const n of area(s, t, 2 * productionRadius(s, b))) {
+    if (n === t || n.building !== b || !isConnected(s, n, info.roads)) continue;
     for (const { plot, output } of yields(s, n, b, info.roads))
       overlap.set(plot, Math.max(overlap.get(plot) ?? 0, output.total));
   }
@@ -258,7 +288,7 @@ export function marginal(
   return {
     sources,
     fresh,
-    connected: hasRoad(s, t, info.roads),
+    connected: !!s.improvements.homesteads || hasRoad(s, t, info.roads),
     food:
       (b === "farm" ? gain : 0) -
       (info.fields.has(t) ? info.plots.get(t)!.total : 0),

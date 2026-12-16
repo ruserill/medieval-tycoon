@@ -1,4 +1,6 @@
 import type Phaser from "phaser";
+import { MOUNTAIN_QUARRY_FRAMES, paintCrags } from "./biome-art";
+import { pixelBrush } from "./iso-town";
 import { CRAFT_KEYS } from "./levels";
 import { type Ctx, type Point, ellipse, line, poly } from "./drawing";
 import { nearest, pixelKit, wares } from "./pixel-sprites";
@@ -232,6 +234,348 @@ class Workshop {
     this.block(0, 10, 9);
     this.block(0, 5, 8);
     this.bush(24, 7);
+  }
+
+  mountainQuarry(variant: number) {
+    const c = this.c;
+    paintCrags(c, variant, "quarry");
+    c.save();
+    if (variant === 1) c.scale(-1, 1);
+    const { poly, line, dot } = pixelBrush(c);
+    const edge = "#493b39",
+      cleft = "#615055",
+      cut = "#80706a",
+      stone = "#a69381",
+      sun = "#c6af92",
+      chalk = "#e1cfb1";
+    const bark = "#472927",
+      timber = "#76442c",
+      oak = "#a4693e",
+      light = "#d49b5b";
+    const moss = "#526c32",
+      leaf = "#87a537",
+      bud = "#b3cb52";
+    const face = (ink: string, ...p: Point[]) => poly(p, ink, ink);
+
+    // A compacted apron. The edge breaks into gravel, interrupted by
+    // exposed rock along the left side and moss at the toe of the slope.
+    poly(
+      [
+        [-38, -4],
+        [-33, -12],
+        [-5, -19],
+        [26, -11],
+        [37, -3],
+        [31, 2],
+        [5, 15],
+        [-3, 16],
+        [-26, 6],
+        [-33, 0],
+      ],
+      cut,
+      edge,
+    );
+    face(
+      stone,
+      [-34, -3],
+      [-25, -10],
+      [-4, -13],
+      [28, -7],
+      [28, 1],
+      [9, 9],
+      [1, 14],
+      [-9, 12],
+      [-18, 6],
+    );
+    face(
+      "#bc9a71",
+      [-27, -2],
+      [-16, -11],
+      [6, -8],
+      [21, -4],
+      [19, 4],
+      [2, 12],
+      [-7, 12],
+      [-16, 6],
+    );
+    face(sun, [-21, 1], [-13, -6], [5, -1], [9, 3], [2, 9], [-6, 9]);
+    face(
+      cut,
+      [-38, -6],
+      [-35, -15],
+      [-29, -16],
+      [-25, -10],
+      [-29, -5],
+      [-31, -2],
+    );
+    face(
+      stone,
+      [-36, -7],
+      [-34, -15],
+      [-30, -17],
+      [-27, -13],
+      [-31, -10],
+      [-33, -6],
+    );
+    line([-34, -11], [-31, -15], sun);
+    // Upper fault, picked back to make headroom for the timber set.
+    face(
+      cleft,
+      [-29, -12],
+      [-26, -24],
+      [-20, -27],
+      [-7, -18],
+      [-3, -19],
+      [1, -17],
+      [13, -23],
+      [20, -17],
+      [24, -10],
+      [2, 2],
+      [-14, -3],
+    );
+    face(
+      stone,
+      [-29, -12],
+      [-26, -23],
+      [-20, -26],
+      [-15, -22],
+      [-10, -21],
+      [-7, -17],
+      [-4, -18],
+      [1, -14],
+      [1, 0],
+      [-13, -4],
+    );
+    face(sun, [-24, -24], [-19, -26], [-11, -20], [-7, -17], [-6, -15]);
+    face(cut, [-7, -17], [-2, -16], [2, -10], [2, -6], [-4, -11]);
+    // The upper shelf ends in a split, with rougher stone below.
+    face(
+      sun,
+      [-1, -14],
+      [9, -19],
+      [14, -19],
+      [19, -16],
+      [16, -14],
+      [16, -12],
+      [9, -9],
+      [2, -10],
+    );
+    face(chalk, [0, -14], [8, -18], [13, -18], [8, -15], [4, -15], [3, -13]);
+    face(
+      cut,
+      [2, -10],
+      [7, -9],
+      [11, -11],
+      [13, -10],
+      [20, -14],
+      [21, -9],
+      [4, 1],
+      [1, -3],
+    );
+    face(stone, [1, -12], [7, -10], [6, -7], [3, -5], [4, -2], [1, 0]);
+    face(
+      cleft,
+      [9, -10],
+      [10, -7],
+      [8, -5],
+      [10, -5],
+      [9, -3],
+      [14, -6],
+      [12, -8],
+      [12, -11],
+    );
+    line([6, -12], [9, -11], stone);
+    dot([5, -13], chalk, 2);
+    dot([16, -15], cut, 2);
+    face(
+      cleft,
+      [13, -6],
+      [16, -9],
+      [23, -11],
+      [28, -15],
+      [33, -14],
+      [36, -8],
+      [29, 0],
+      [22, 4],
+      [11, 1],
+    );
+    face(
+      stone,
+      [13, -6],
+      [16, -8],
+      [24, -10],
+      [29, -14],
+      [32, -13],
+      [34, -10],
+      [25, -6],
+      [20, -3],
+    );
+    face(
+      sun,
+      [14, -6],
+      [17, -8],
+      [23, -9],
+      [28, -12],
+      [32, -12],
+      [29, -10],
+      [24, -9],
+      [22, -6],
+      [19, -5],
+    );
+    face(
+      cut,
+      [24, -5],
+      [29, -6],
+      [33, -9],
+      [35, -6],
+      [30, -4],
+      [26, 1],
+      [24, -2],
+    );
+    line([27, -3], [27, -5], stone);
+    line([20, -5], [23, -7], chalk);
+    dot([30, -10], cut, 2);
+    // Moss remains on the lip, away from the newly exposed cut.
+    face(
+      moss,
+      [9, -19],
+      [12, -22],
+      [18, -22],
+      [23, -20],
+      [21, -17],
+      [20, -13],
+      [17, -16],
+      [15, -15],
+      [16, -19],
+    );
+    face(
+      leaf,
+      [10, -20],
+      [13, -22],
+      [18, -22],
+      [21, -20],
+      [19, -17],
+      [17, -20],
+      [14, -20],
+    );
+    dot([14, -22], bud, 2);
+    dot([18, -18], leaf, 1, 3);
+    dot([23, -17], moss, 2, 2);
+
+    // Recessed gallery with visible wall thickness and a small amber lamp.
+    face("#2c232c", [-24, -23], [-4, -13], [-4, 3], [-23, -6]);
+    face("#503537", [-23, -21], [-16, -18], [-16, -10], [-23, -6]);
+    face("#392933", [-17, -18], [-9, -14], [-12, -13], [-12, -10], [-16, -9]);
+    line([-20, -11], [-17, -13], timber);
+    line([-20, -9], [-17, -11], timber);
+    face(cleft, [-22, -6], [-17, -9], [-6, -4], [-6, 2], [-17, 4], [-24, 0]);
+    // Timber slide on sleepers, extending a short way beyond the threshold.
+    for (const [x, y] of [
+      [-17, -8],
+      [-21, -6],
+      [-25, -4],
+      [-29, -2],
+    ]) {
+      line([x, y], [x + 14, y + 7], bark);
+      line([x, y - 1], [x + 14, y + 6], oak);
+    }
+    for (const [x, y] of [
+      [-14, -9],
+      [-5, -4],
+    ]) {
+      line([x, y], [x - 14, y + 7], bark);
+      line([x, y - 1], [x - 14, y + 6], sun);
+    }
+    // Slender braced posts rest on individual limestone footings.
+    for (const [x, y, i] of [
+      [-23, -6, 1],
+      [-5, 3, -1],
+    ]) {
+      face(cleft, [x - 2, y], [x + 2, y - 2], [x + 4, y], [x + 1, y + 2]);
+      dot([x - 1, y - 1], sun, 3, 2);
+      dot([x - 1, y - 16], bark, 4, 15);
+      dot([x, y - 15], timber, 2, 14);
+      dot([x, y - 14], light, 1, 9);
+      dot([x, y - 5], oak, 1, 3);
+      line([x + i, y - 11], [x + 4 * i, y - 15 + 2 * i], bark);
+      line([x + i, y - 12], [x + 4 * i, y - 16 + 2 * i], oak);
+    }
+    poly(
+      [
+        [-26, -24],
+        [-23, -26],
+        [-1, -15],
+        [-1, -13],
+        [-4, -11],
+        [-26, -22],
+      ],
+      timber,
+      bark,
+    );
+    line([-25, -24], [-4, -14], oak);
+    line([-24, -24], [-3, -14], light);
+    line([-19, -21], [-15, -19], sun);
+    line([-7, -15], [-4, -14], oak);
+    dot([-23, -22], bark, 1, 2);
+    dot([-5, -13], bark);
+    dot([-18, -18], timber, 1, 3);
+    dot([-19, -16], "#a05026", 3, 4);
+    dot([-18, -16], "#f39838", 2, 3);
+    dot([-18, -15], "#ffdc7e", 1, 2);
+
+    // Three cut blocks read separately from the warm bedrock.
+    const block = (x: number, y: number) => {
+      poly(
+        [
+          [x - 6, y],
+          [x, y + 3],
+          [x + 6, y],
+          [x + 6, y + 5],
+          [x, y + 8],
+          [x - 6, y + 5],
+        ],
+        "#867573",
+        edge,
+      );
+      face(
+        "#b2a290",
+        [x - 5, y + 1],
+        [x - 1, y + 3],
+        [x - 1, y + 6],
+        [x - 5, y + 4],
+      );
+      poly(
+        [
+          [x - 6, y],
+          [x, y - 3],
+          [x + 6, y],
+          [x, y + 3],
+        ],
+        "#d8cbb5",
+        cleft,
+      );
+      line([x - 4, y], [x, y + 2], "#f1e3c9");
+      dot([x + 2, y], sun, 2);
+      dot([x + 1, y + 5], stone, 1, 2);
+      dot([x - 4, y + 3], sun);
+    };
+    ellipse(c, 10, 7, 13, 4, "#462e2c99");
+    block(15, -1);
+    block(7, 3);
+    block(11, -4);
+    face(moss, [17, 7], [20, 3], [25, 2], [29, -1], [30, 1], [24, 4]);
+    face(leaf, [19, 5], [21, 3], [25, 2], [23, 4]);
+    dot([21, 1], leaf, 1, 2);
+    dot([24, 2], bud, 2);
+    dot([-32, -4], moss, 4, 2);
+    dot([-31, -6], leaf, 2, 3);
+    dot([-33, -4], bud, 2);
+    dot([-4, 12], cut, 3, 1);
+    dot([-8, 8], chalk, 2, 1);
+    dot([-13, 6], cut, 2, 2);
+    dot([-13, 6], sun);
+    dot([-1, 8], stone, 2);
+    c.restore();
   }
 
   // A half-timbered gable, with tiled rows following the pitch of the roof.
@@ -786,15 +1130,20 @@ class Workshop {
 
 export function makeCraftTextures(scene: Phaser.Scene) {
   const draw = pixelKit(scene);
-  for (const name of [...CRAFT_KEYS, "gemVein", "gemMine"] as const) {
-    if (scene.textures.exists(name)) continue;
+  const add = (name: string, paint: (shop: Workshop) => void) => {
+    if (scene.textures.exists(name)) return;
     const tex = scene.textures.createCanvas(name, 112, 119)!;
-    const ctx = tex.context;
-    ctx.translate(56, 98);
-    const shop = new Workshop(ctx, draw);
-    if (name !== "gemVein") shop.foundation();
-    shop[name]();
+    tex.context.translate(56, 98);
+    paint(new Workshop(tex.context, draw));
     tex.refresh();
     tex.setFilter(nearest);
+  };
+  for (const [i, name] of MOUNTAIN_QUARRY_FRAMES.entries())
+    add(name, (shop) => shop.mountainQuarry(i));
+  for (const name of [...CRAFT_KEYS, "gemVein", "gemMine"] as const) {
+    add(name, (shop) => {
+      if (name !== "gemVein") shop.foundation();
+      shop[name]();
+    });
   }
 }

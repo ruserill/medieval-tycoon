@@ -20,6 +20,7 @@ import {
   TICK_SECONDS,
   OFFLINE_CAP,
 } from "../src/game.ts";
+import { playChapter } from "./route";
 import { demoFor } from "../src/demo.ts";
 import { parseSave, serialize, restore } from "../src/save.ts";
 
@@ -70,12 +71,12 @@ describe("food reserves and the nine-second payment", () => {
     }
   });
   it.each([
-    [0, -30, 558.6, 9.8],
-    [151, -15, 678.3, 11.9],
-    [302, 0, 798, 14],
-    [378, 5, 837.9, 14.7],
-    [453, 10, 877.8, 15.4],
-    [1000, 10, 877.8, 15.4],
+    [0, -30, 558.6, 4.2],
+    [151, -15, 678.3, 5.1],
+    [302, 0, 798, 6],
+    [378, 5, 837.9, 6.3],
+    [453, 10, 877.8, 6.6],
+    [1000, 10, 877.8, 6.6],
   ])(
     "pays the displayed rates with %i food and preserves the harvest, taps and villagers",
     (food, percent, gold, wood) => {
@@ -85,7 +86,7 @@ describe("food reserves and the nine-second payment", () => {
       expect(before.supply.percent).toBe(percent);
       expect(before.baseIncome).toEqual({
         gold: 235 + 5 * 80 + 9 + 54 + 100,
-        wood: 14,
+        wood: 6,
         food: 7,
       });
       expect(before.income).toEqual({ gold, wood, food: 7 });
@@ -96,17 +97,17 @@ describe("food reserves and the nine-second payment", () => {
       });
       expect(stats(s).population).toBe(603);
       expect(strength(s)).toBe(9);
-      expect(tapGold(s)).toBe(65);
+      expect(tapGold(s)).toBe(195);
       const start = s.resources.gold;
       expect(tapSettlement(s, getTile(s, 0, 0)!)).toBeNull();
-      expect(s.resources.gold - start).toBe(65);
+      expect(s.resources.gold - start).toBe(195);
     },
   );
   it("uses the new stock from the very next cycle and lets a depleted valley recover", () => {
     const s = valley();
     s.resources.food = 0;
     expect(advance(s, 8.999)).toEqual({ gold: 0, wood: 0, food: 0 });
-    expect(advance(s, 0.001)).toEqual({ gold: 558.6, wood: 9.8, food: 7 });
+    expect(advance(s, 0.001)).toEqual({ gold: 558.6, wood: 4.2, food: 7 });
     // With 302 food needed, the first seven units still round to a 30% penalty.
     expect(stats(s).supply.percent).toBe(-30);
     expect(advance(s, 9).gold).toBe(558.6);
@@ -154,11 +155,13 @@ describe("food reserves and the nine-second payment", () => {
     },
   );
   it("accumulates small fractional rewards and respects storage limits", () => {
-    const s = newGame();
-    s.level = 7;
-    s.resources.food = 260; // Remain above 195 throughout five spoilage ticks.
-    expect(stats(s).income.wood).toBe(2.2);
-    expect(advance(s, 45).wood).toBe(11);
+    const start = newGame();
+    start.level = 7;
+    expect(advance(start, 45).wood).toBe(0);
+    const s = valley();
+    s.resources.food = 650; // Still above the abundant threshold after five ticks.
+    expect(stats(s).income.wood).toBe(6.6);
+    expect(advance(s, 45).wood).toBe(33);
     s.resources.wood = capacity(s, "wood") - 0.2;
     expect(advance(s, 9).wood).toBe(0.2);
     expect(s.resources.wood).toBe(capacity(s, "wood"));
@@ -167,16 +170,16 @@ describe("food reserves and the nine-second payment", () => {
     const s = valley();
     const plot = getTile(s, -2, -4)!;
     const plan = clearancePlan(s, plot)!;
-    expect(plan.income).toEqual({ food: 0, wood: -1.7, gold: -0.85 });
+    expect(plan.income).toEqual({ food: 0, wood: -0.85, gold: -0.85 });
     const old = stats(s);
     expect(clearTerrain(s, plot)).toBeNull();
     expect(stats(s).income.gold - old.income.gold).toBeCloseTo(-0.85);
-    expect(stats(s).income.wood - old.income.wood).toBeCloseTo(-1.7);
+    expect(stats(s).income.wood - old.income.wood).toBeCloseTo(-0.85);
     const mill = getTile(s, -3, -4)!;
     delete mill.building;
     const base = stats(s).income.wood;
     const p = productionPreview(s, mill, "lumber");
-    expect(p.wood).toBe(8.5);
+    expect(p.wood).toBe(4.25);
     s.resources.gold = 8000;
     expect(build(s, mill, "lumber")).toBeNull();
     expect(s.resources.gold).toBe(0);
@@ -202,10 +205,14 @@ describe("food reserves and the nine-second payment", () => {
     advance(s, TICK_SECONDS);
     expect(s.resources.food).toBeGreaterThanOrEqual(120);
   });
-  it("requires the full cost even after 300 taps and accepts that objective by itself with funding", () => {
-    const s = valley();
+  it("requires seven towns at rank five and the full cost even after 300 taps", () => {
+    const old = valley();
+    old.level = 8;
+    old.settlementTaps = 300;
+    old.resources = { gold: 35000, wood: 50, food: 250 };
+    expect(upgradeError(old)).toMatch(/задание/);
+    const { state: s } = playChapter(4);
     s.level = 8;
-    s.settlementTaps = 300;
     s.resources = { gold: 35000, wood: 50, food: 250 };
     for (const resource of ["gold", "wood", "food"] as const) {
       s.resources[resource] -= 0.1;
@@ -220,18 +227,17 @@ describe("food reserves and the nine-second payment", () => {
     expect(s.resources).toEqual({ gold: 0, wood: 0, food: 0 });
   });
   it("recalculates immediately after reaching level nine spends the reserve", () => {
-    const s = valley();
+    const { state: s } = playChapter(4);
     s.level = 8;
-    s.settlementTaps = 300;
     s.resources = { gold: 35000, wood: 50, food: 250 };
     expect(stats(s).supply).toMatchObject({
-      normal: 262,
+      normal: 470,
       stock: 250,
-      percent: -2,
+      percent: -15,
     });
     expect(upgrade(s)).toBeNull();
     expect(s.resources.food).toBe(0);
     expect(stats(s).supply.percent).toBe(-30);
-    expect(advance(s, 9).food).toBe(7);
+    expect(advance(s, 9).food).toBe(15);
   });
 });

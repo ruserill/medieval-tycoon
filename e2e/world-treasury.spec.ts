@@ -132,10 +132,10 @@ test.describe("phone controls", () => {
     page,
   }) => {
     await start(page);
-    await expect(page.locator("#gems-card")).toBeVisible();
+    await expect(page.locator("#gems-card")).toBeHidden();
     await page.locator("#resources-toggle").tap();
     await expect(page.locator("#resources-list #gems-card")).toHaveCount(0);
-    await expect(page.locator("#gems")).toHaveText("10");
+    await expect(page.locator("#gems")).toBeHidden();
     await page.locator("#resources-toggle").tap();
     const box = (await page.locator("#game").boundingBox())!;
     const zoom = parseFloat(await page.locator("#zoom").innerText()) / 100;
@@ -175,7 +175,7 @@ test.describe("phone controls", () => {
     }
     const saved = await read(page);
     expect(saved.explored).toBe(12);
-    expect(saved.resources.gold).toBe(4000);
+    expect(saved.resources.gold).toBe(8000);
   });
   test("the gem trial and atlas demo are playable on touch and leave the kingdom intact", async ({
     page,

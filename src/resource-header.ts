@@ -8,6 +8,7 @@ import {
 import {
   capacity,
   CLAY_PER_HILL,
+  FLATTEN_GOLD,
   IMPROVEMENTS,
   type State,
   type stats,
@@ -15,7 +16,7 @@ import {
   TICK_SECONDS,
   UNLOCK,
 } from "./game";
-import { rewardReady } from "./gems";
+import { GEM_LEVEL, rewardReady } from "./gems";
 import {
   resourceNames,
   resourceImage,
@@ -80,10 +81,10 @@ export function resourceHeader() {
 export function clayPanel(state: State) {
   const tip = state.improvements.earthworks
     ? "Землекопы уже наняты."
-    : `Чтобы расчистить первый холм, наймите землекопов за ${number(IMPROVEMENTS.earthworks.price)} золота. Наём оплачивается один раз.`;
+    : `Для ручной расчистки холмов наймите землекопов за ${number(IMPROVEMENTS.earthworks.price)} золота. Наём оплачивается один раз.`;
   return `<div class="resource-heading">${resourceImage("clay")}<div><div class="eyebrow">ЗАПАСЫ</div><h2>Глина · ${number(state.clay)}</h2></div></div>
  <div class="production"><strong>+${CLAY_PER_HILL} за холм</strong></div>
- <p>${tip} Выберите открытый холм и подтвердите расчистку. При прокладке дороги через холм глина тоже поступает в запас.</p>
+ <p>${tip} Ручная расчистка каждого холма стоит ${number(FLATTEN_GOLD)} золота. ${state.improvements.grading ? "Под дорогу холм расчистят бесплатно." : "При прокладке дороги через холм глина тоже поступает в запас."}</p>
  <p>Пока глина только накапливается. Камень для строительства добывают в каменоломне.</p>`;
 }
 
@@ -173,7 +174,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     el("food-warning").hidden = percent >= 0;
     label(toggle, percent < 0 ? "Ресурсы · Не хватает еды" : "Ресурсы");
     const gems = el("gems-card");
-    gems.hidden = !!state.powerTrial;
+    gems.hidden = state.level < GEM_LEVEL || !!state.powerTrial;
     const ready = rewardReady(state, "daily") || rewardReady(state, "active");
     gems.classList.toggle("reward-ready", ready);
     el("gems").textContent = compact(state.gems.balance);
@@ -187,7 +188,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     );
     el("strength").textContent = String(strength(state));
     label(el("strength-card"), "Сила клика " + strength(state));
-    const hasClay = state.improvements.earthworks > 0;
+    const hasClay = state.improvements.earthworks > 0 || state.clay > 0;
     el("supply-heading").hidden = state.level < UNLOCK.farm && !hasClay;
     el("supply-heading-label").textContent =
       state.level >= UNLOCK.farm ? "В наличии / Лимит" : "В наличии";
@@ -213,7 +214,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
       if (id !== "gold") {
         const cap = capacity(state, id);
         el(id + "-limit").textContent = abbreviated(cap);
-        button.classList.toggle("stock-full", n >= cap);
+        button.classList.toggle("stock-full", n > 0 && n >= cap);
         limit = " из " + number(cap);
       }
       label(

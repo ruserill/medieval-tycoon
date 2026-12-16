@@ -1701,3 +1701,192 @@ dialog h3,
     display: none;
   }
 }
+
+#app dialog:has(.study-balance) {
+  padding: 18px 22px 24px;
+}
+#app dialog:has(.study-balance) #modal-close {
+  position: sticky;
+  float: right;
+  margin: 0 0 -32px;
+  right: auto;
+  top: -12px;
+}
+#app dialog:has(.study-balance) h2 {
+  margin: 4px 0 0;
+}
+#app dialog:has(.study-balance) .research-heading {
+  margin: 16px 0 7px;
+  font-size: 11px;
+  letter-spacing: 0.045em;
+}
+#app .study-row {
+  display: grid;
+  min-width: 0;
+  scroll-margin-block: 52px 8px;
+}
+#app dialog [data-study] button,
+#app dialog button[data-study] {
+  scroll-margin-block: 52px 8px;
+}
+#app .study-row .menu-row {
+  min-width: 0;
+  width: 100%;
+}
+#app .study-row .menu-row > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#app .study-row .menu-row > span:last-child {
+  max-width: 7.8em;
+  text-align: right;
+}
+#app .study-row.dual {
+  grid-template-columns: minmax(0, 1fr) 78px;
+  gap: 5px;
+}
+#app .alternate-gems {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 5px;
+  color: #69355e;
+  border-radius: 10px;
+  border: 1px solid #aa7284;
+  background: linear-gradient(#fff6e2, #f7d8c6);
+  box-shadow:
+    inset 0 2px #fffbea,
+    0 2px #93643242;
+  font-size: 13px;
+}
+#app .alternate-gems:not(:disabled):hover {
+  background: #fff3ef;
+}
+#app .alternate-gems:disabled {
+  opacity: 0.7;
+  filter: saturate(0.65);
+}
+#app .study-balance,
+#app dialog .study-gems {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#app .study-balance {
+  display: flex;
+  position: sticky;
+  top: -18px;
+  z-index: 2;
+  padding: 12px 36px 12px 0;
+  background: #ffecc4;
+  border-bottom: 1px solid #d5aa64;
+  gap: 18px;
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+#app dialog .study-balance .cost {
+  font-size: inherit;
+}
+#app dialog .study-gems .resource-symbol,
+#app dialog .study-balance .resource-symbol {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+#app dialog .study-gems {
+  color: #713873;
+}
+#app dialog #study-confirm .study-gems {
+  color: inherit;
+}
+@media (max-width: 420px) {
+  #app dialog:has(.study-balance) {
+    padding-inline: 12px;
+  }
+  #app .study-balance {
+    gap: 12px;
+    font-size: 14px;
+  }
+  #app .study-row.dual {
+    grid-template-columns: minmax(0, 1fr) 62px;
+  }
+  #app .study-row .menu-row {
+    display: grid;
+    padding: 10px;
+    gap: 8px;
+  }
+  #app .study-row .menu-row > span:last-child {
+    max-width: none;
+    text-align: left;
+    justify-self: start;
+  }
+  #app dialog .study-row .resource-symbol,
+  #app dialog .study-balance .resource-symbol {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+#app #show-goal-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 13px;
+  margin: 8px 0;
+  width: 100%;
+}
+#app #show-goal-area .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+@media (min-width: 761px) {
+  #app .inspector:has(#specialty) .tile-art.town-pedestal {
+    height: clamp(95px, 14vh, 156px);
+  }
+  #app .inspector:has(#specialty) .tile-art.town-pedestal #tile-image {
+    width: clamp(117px, 16vh, 174px);
+    top: 62%;
+  }
+  #app .inspector:has(#specialty) .inspector-body {
+    padding-block: 10px 12px;
+  }
+  #app .inspector:has(#specialty) .inspector-foot {
+    display: none;
+  }
+}
+#app .scope-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 28px;
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin: 4px 0 0;
+  line-height: 1.35;
+  color: #355a21;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+@media (max-width: 760px) {
+  #app #show-goal-area {
+    font-size: 11px;
+    min-height: 27px;
+    padding: 3px 4px;
+    margin: 4px 0;
+  }
+}

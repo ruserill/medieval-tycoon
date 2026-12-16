@@ -49,7 +49,7 @@ describe("clearing open terrain", () => {
     expect(plan).toMatchObject({
       price: 0,
       clay: 0,
-      income: { food: 1, wood: -2, gold: -1 },
+      income: { food: 1, wood: -1, gold: -1 },
     });
     expect(serialize(s)).toBe(old);
     const stock = { ...s.resources };
@@ -75,23 +75,32 @@ describe("clearing open terrain", () => {
     const { s, tile } = fixture();
     const hill = tile(-2, 2),
       vein = tile(2, -2);
-    expect(clearancePlan(s, hill)).toMatchObject({ price: 19000, clay: 2 });
+    expect(clearancePlan(s, hill)).toMatchObject({
+      price: 24000,
+      hire: 19000,
+      fee: 5000,
+      clay: 1,
+    });
     const old = serialize(s);
     expect(clearTerrain(s, hill, true)).toBeTruthy();
     expect(serialize(s)).toBe(old);
     s.resources.gold = 19000;
-    expect(clearTerrain(s, hill)).toBeTruthy();
+    expect(clearTerrain(s, hill, true)).toMatch(/золота/);
+    expect(s.improvements.earthworks).toBe(0);
     expect(s.resources.gold).toBe(19000);
+    s.resources.gold = 24000;
+    expect(clearTerrain(s, hill)).toBeTruthy();
+    expect(s.resources.gold).toBe(24000);
     expect(clearTerrain(s, hill, true)).toBeNull();
     expect(s.improvements.earthworks).toBe(1);
     expect(s.resources.gold).toBe(0);
-    expect(s.clay).toBe(2);
+    expect(s.clay).toBe(1);
     expect(clearTerrain(s, hill, true)).toBeTruthy();
     expect(clearancePlan(s, vein)).toBeUndefined();
     expect(clearTerrain(s, vein, true)).toBeTruthy();
     expect(hill.terrain).toBe("grass");
     expect(vein.terrain).toBe("vein");
-    expect(s.clay).toBe(2);
+    expect(s.clay).toBe(1);
     const copy = decodeSave(serialize(s))!;
     expect(copy).toEqual(s);
     expect(clearTerrain(copy, getTile(copy, -2, 2)!)).toBeTruthy();
@@ -135,7 +144,7 @@ describe("clearing open terrain", () => {
 });
 
 describe("settlement taps", () => {
-  it("increases gold at all manor levels for both settlements while keeping exploration strength and passive income independent", () => {
+  it("uses the clicked settlement level and reserves the road bonus for the manor", () => {
     const { s, tile, home } = fixture();
     expect(buildRoad(s, home, tile(0, 4)).error).toBeNull();
     const village = tile(0, 4);
@@ -143,20 +152,20 @@ describe("settlement taps", () => {
     for (let level = 1; level <= LEVEL_NAMES.length; level++) {
       s.level = level;
       const income = stats(s).income;
-      const expected = 25 + 5 * (level - 1);
+      const expected = 50 + 10 * (level - 1) + 25 + 5;
       expect(tapGold(s)).toBe(expected);
       const gold = s.resources.gold;
       expect(tapSettlement(s, home)).toBeNull();
       expect(tapSettlement(s, village)).toBeNull();
-      expect(s.resources.gold).toBe(gold + 2 * expected);
+      expect(s.resources.gold).toBe(gold + expected + 75);
       expect(stats(s).income).toEqual(income);
     }
     expect(buyImprovement(s, "purse")).toBeNull();
-    expect(tapGold(s)).toBe(25 + 248 * 5 + 5);
+    expect(tapGold(s)).toBe(50 + 248 * 10 + 25 + 5 + 10);
     expect(strength(s)).toBe(1);
     s.resources.gold = 30000;
     expect(buyImprovement(s, "strength")).toBeNull();
     expect(strength(s)).toBe(2);
-    expect(tapGold(s)).toBe(25 + 248 * 5 + 5);
+    expect(tapGold(s)).toBe(50 + 248 * 10 + 25 + 5 + 10);
   });
 });

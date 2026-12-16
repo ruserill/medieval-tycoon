@@ -11,6 +11,7 @@ import {
   MAP_MIN,
   MAP_MAX,
   visibleRuins,
+  townCells,
   ruinKind,
   classicValley,
   getTile,
@@ -44,41 +45,46 @@ describe("ruins between restored land and deep fog", () => {
   });
   it("research increases the view but not the reach, and always falls short of towers", () => {
     const s = classicValley(0);
-    s.level = 2;
-    s.resources.gold = 17000;
-    expect(buyImprovement(s, "cartography")).toBe("С уровня 3");
-    s.level = 3;
-    expect(buyImprovement(s, "cartography")).toBeNull();
-    expect(s.resources.gold).toBe(12000);
-    expect(ruinRadius(s)).toBe(2);
-    expect(visibleRuins(s).size).toBe(20);
-    expect(visibleRuins(s).get(at(s, 1, 1))).toBe(2);
-    expect(canReveal(s, at(s, 1, 1))).toBe(false);
-    expect(buyImprovement(s, "cartography")).toBe("С уровня 5");
-    s.level = 5;
+    s.level = 10;
+    s.resources.gold = 2000000;
+    expect(buyImprovement(s, "cartography")).toBe("С уровня 11");
+    s.level = 11;
     s.resources.gold--;
     expect(buyImprovement(s, "cartography")).toBe("Мало золота");
-    expect(s.resources.gold).toBe(11999);
+    expect(s.resources.gold).toBe(1999999);
     s.resources.gold++;
     expect(buyImprovement(s, "cartography")).toBeNull();
     expect(s.resources.gold).toBe(0);
-    expect(ruinRadius(s)).toBe(3);
-    expect(ruinRadius(s)).toBeLessThan(SCOUT_RADIUS);
+    expect(ruinRadius(s)).toBe(2);
+    expect(visibleRuins(s).size).toBe(22);
+    expect(visibleRuins(s).get(at(s, 1, 1))).toBe(2);
+    expect(canReveal(s, at(s, 1, 1))).toBe(false);
     expect(buyImprovement(s, "cartography")).toBe("Изучено");
     const loaded = parseSave(serialize(s))!;
-    expect(ruinRadius(loaded)).toBe(3);
+    expect(ruinRadius(loaded)).toBe(2);
     const ruins = visibleRuins(loaded);
-    expect(ruins.size).toBe(36);
     expect(ruins.get(at(loaded, -3, 0))).toBe(2);
     expect(ruins.has(at(loaded, 0, 4))).toBe(false);
     expect(loaded.explored).toBe(4);
     for (const [t, depth] of ruins) {
       expect(depth).toBe(
-        Math.min(Math.abs(t.x), Math.abs(t.x + 1)) +
-          Math.min(Math.abs(t.y), Math.abs(t.y + 1)),
+        Math.min(
+          ...townCells(loaded, t).map(
+            (n) =>
+              Math.min(Math.abs(n.x), Math.abs(n.x + 1)) +
+              Math.min(Math.abs(n.y), Math.abs(n.y + 1)),
+          ),
+        ),
       );
       expect(canReveal(loaded, t)).toBe(depth === 1);
     }
+    // A previous edition sold two ranks. Keep both without selling a third.
+    s.improvements.cartography = 2;
+    const legacy = parseSave(serialize(s))!;
+    expect(ruinRadius(legacy)).toBe(3);
+    expect(visibleRuins(legacy).size).toBe(39);
+    expect(ruinRadius(legacy)).toBeLessThan(SCOUT_RADIUS);
+    expect(buyImprovement(legacy, "cartography")).toBe("Изучено");
   });
   it("shows the true ruined terrain across the entire map", () => {
     const s = classicValley(0);
@@ -137,7 +143,8 @@ describe("ruins between restored land and deep fog", () => {
     expect(village.work).toBe(1);
     expect(s.explored).toBe(7);
     expect(visibleRuins(s).get(at(s, 0, 4))).toBe(1);
-    expect(visibleRuins(s).has(at(s, 0, 5))).toBe(false);
+    expect(visibleRuins(s).get(at(s, 0, 5))).toBe(1);
+    expect(visibleRuins(s).has(at(s, 0, 6))).toBe(false);
     expect(s.resources.gold).toBe(before - price);
     expect(reveal(s, village)).toBeNull();
     expect(village).toMatchObject({ revealed: true, building: "village" });
@@ -166,7 +173,9 @@ describe("ruins between restored land and deep fog", () => {
     const ruins = visibleRuins(s);
     for (const t of s.tiles) {
       const d = Math.min(
-        ...origins.map(([x, y]) => Math.abs(x - t.x) + Math.abs(y - t.y)),
+        ...townCells(s, t).flatMap((n) =>
+          origins.map(([x, y]) => Math.abs(x - n.x) + Math.abs(y - n.y)),
+        ),
       );
       expect(ruins.get(t)).toBe(d > 0 && d <= 3 ? d : undefined);
     }

@@ -225,7 +225,10 @@ function zone(kind: Zone, x: number, y: number) {
       ?.some((c) => (x - c.x) ** 2 + (y - c.y) ** 2 <= c.r ** 2) ?? false
   );
 }
-function river(x: number, y: number) {
+// A sparse save regenerates unseen land from this version, including at a
+// chart seam. Old kingdoms retain their original banks and crossings.
+export type Geography = 1 | 2;
+function legacyRiver(x: number, y: number) {
   // Crossings north of the manor and to the south-west of the first road.
   const north =
     -4 - Math.round(Math.abs(x) * 0.19 + 1.4 * (1 - Math.cos(x / 3)));
@@ -248,7 +251,97 @@ function fringe(x: number, y: number) {
     -45 + Math.round(0.65 * y) - x,
   );
 }
-export function generateTile(seed: number, x: number, y: number): Tile {
+// A bend owns a cell. Joining successive points along the axes, instead of
+// rounding the two banks independently, leaves a single, continuous channel.
+// The courses are built once, before random features or charts are rolled.
+const channels = new Set<number>();
+function trace(...points: Coordinate[]) {
+  let [x, y] = points[0];
+  channels.add(tileIndex(x, y));
+  for (const [a, b] of points.slice(1)) {
+    if (a !== x && b !== y) throw new Error("Diagonal river reach");
+    const dx = Math.sign(a - x),
+      dy = Math.sign(b - y);
+    while (x !== a || y !== b) {
+      x += dx;
+      y += dy;
+      channels.add(tileIndex(x, y));
+    }
+  }
+}
+function tributary(x: number, end: number, outlet = x) {
+  const points: Coordinate[] = [[x, -WORLD_RADIUS]];
+  let a = x;
+  for (
+    let y = -WORLD_RADIUS + 6;
+    y < end - 4;
+    y += 4 + (sample(x, y, 23) % 7)
+  ) {
+    points.push([a, y]);
+    a = x + (sample(x, y, 61) % 13) - 6;
+    points.push([a, y]);
+  }
+  trace(...points, [a, end], [outlet, end]);
+}
+tributary(3, -23, 1);
+trace([1, -23], [1, -13], [2, -13], [2, -12], [3, -12], [3, -5]);
+trace(
+  [-62, -20],
+  [-45, -20],
+  [-45, -18],
+  [-34, -18],
+  [-34, -21],
+  [-24, -21],
+  [-24, -17],
+  [-16, -17],
+  [-16, -15],
+  [-10, -15],
+  [-10, -16],
+  [-7, -16],
+  [-7, -17],
+  [-5, -17],
+  [-5, -11],
+  [-1, -11],
+  [-1, -8],
+  [-6, -8],
+  [-6, -5],
+  [-2, -5],
+  [-2, -4],
+  [1, -4],
+  [1, -5],
+  [5, -5],
+  [5, -6],
+  [8, -6],
+);
+// Lake outlet, routed around the eastern village's full 2×2 courtyard.
+trace(
+  [8, -6],
+  [8, -2],
+  [7, -2],
+  [7, 0],
+  [6, 0],
+  [6, 5],
+  [5, 5],
+  [5, 10],
+  [2, 10],
+  [2, 12],
+  [-1, 12],
+  [-1, 14],
+  [0, 14],
+  [0, 18],
+);
+tributary(-147, -126, -141);
+tributary(-76, -30);
+tributary(36, 0);
+tributary(76, -30);
+tributary(137, -99);
+
+export function generateTile(
+  seed: number,
+  x: number,
+  y: number,
+  geography: Geography = 2,
+): Tile {
   const d = Math.abs(x) + Math.abs(y),
     id = tileIndex(x, y);
   const tile = (terrain: Tile["terrain"], biome: Biome): Tile => ({
@@ -276,13 +369,23 @@ export function generateTile(seed: number, x: number, y: number): Tile {
     d >= 151 && sea > 0 && Math.sin(x / 6 + y / 7) + Math.cos(y / 11) > 1.65;
   const dunes = d >= 21 && zone("sand", x, y);
   const mountains = d >= 69 && zone("mountain", x, y);
+  const mountain = () =>
+    tile(geography === 1 ? "hill" : "mountain", "mountain");
   const marsh = d >= 42 && zone("marsh", x, y);
   const moor = d >= 239 && zone("moor", x, y);
   if (d >= 14 && zone("lake", x, y) && !market) return tile("water", "lake");
+  if (geography === 2 && channels.has(id)) {
+    // Let a mouth meet the ocean, even where a random dune, ore deposit
+    // or mountain would otherwise interrupt the channel.
+    return tile(
+      "water",
+      !northland && !islet && !fjord && sea > 2 ? "sea" : "river",
+    );
+  }
   if (!market && dunes && salt(21) < 8500) return tile("grass", "sand");
   if (!market && marsh && salt(22) < 8500) return tile("grass", "marsh");
   if (!market && mountains)
-    return tile("hill", salt(23) < 8500 ? "mountain" : "downs");
+    return salt(23) < 8500 ? mountain() : tile("hill", "downs");
   if (!market && moor && salt(24) < 8500) return tile("grass", "moor");
   if (
     !northland &&
@@ -292,12 +395,12 @@ export function generateTile(seed: number, x: number, y: number): Tile {
     (sea > 2 || salt(30) < sea * 3500)
   )
     return tile("water", "sea");
-  if (!market && river(x, y)) return tile("water", "river");
+  if (geography === 1 && !market && legacyRiver(x, y))
+    return tile("water", "river");
   if (!northland && !islet && !fjord && sea >= 1) return tile("grass", "coast");
   if (d > 50 && salt(31) < 85) return tile("grass", "marsh");
   if (d > 130 && salt(32) < 150) return tile("grass", "moor");
-  if (d > 30 && salt(33) < (x < 0 || y > 0 ? 1100 : 600))
-    return tile("hill", "mountain");
+  if (d > 30 && salt(33) < (x < 0 || y > 0 ? 1100 : 600)) return mountain();
   if (d > 15 && salt(34) < 65) return tile("vein", "downs");
   if (d > 4 && salt(35) < 460) return tile("hill", "downs");
   if (salt(36) < forestChance(d) * 100) return tile("forest", "grove");

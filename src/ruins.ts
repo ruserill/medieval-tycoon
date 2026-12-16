@@ -6,22 +6,29 @@ import {
   poly,
   shadeEdges,
 } from "./drawing.ts";
-import { type Tile, type RuinKind, ruinKind } from "./world.ts";
+import { type Tile, type RuinKind, isMountain, ruinKind } from "./world.ts";
+import { mountainVariant, paintCrags } from "./biome-art";
+import { pixelBrush } from "./iso-town";
+import { TOWN_GROUND, TOWN_HEIGHT, TOWN_WIDTH, VILLAGE_RUIN } from "./town-art";
 
 // Each preview uses cached artwork. The extra room above the diamond
 // holds bare treetops and the broken gable, and works in the inspector as well.
 export const RUIN_HEIGHT = 90;
 export const RUIN_CENTER = 60;
-const variants: Record<RuinKind, number> = {
+type RuinArt = RuinKind | "mountain";
+const variants: Record<RuinArt, number> = {
   grass: 6,
   forest: 4,
   water: 3,
   hill: 2,
+  mountain: 3,
   vein: 1,
   village: 1,
 };
 export function ruinTexture(t: Tile) {
   const kind = ruinKind(t);
+  if (kind === "hill" && isMountain(t))
+    return `ruin-mountain-${mountainVariant(t)}`;
   const seed =
     Math.imul(t.x, 73856093) ^
     Math.imul(t.y, 19349663) ^
@@ -100,13 +107,15 @@ function tuft(c: Ctx, x: number, y: number, size: number) {
   c.restore();
 }
 
-function ground(c: Ctx, kind: RuinKind, v: number) {
+function ground(c: Ctx, kind: RuinArt, v: number) {
   const wet = kind === "water";
   const soil = wet
     ? "#386074"
-    : kind === "forest"
-      ? "#595666"
-      : ["#736572", "#73696c", "#666172"][v % 3];
+    : kind === "mountain"
+      ? "#605f76"
+      : kind === "forest"
+        ? "#595666"
+        : ["#736572", "#73696c", "#666172"][v % 3];
   const rim: Point[] = [
     [2, 26],
     [50, 2],
@@ -545,6 +554,19 @@ function river(c: Ctx, v: number) {
   }
 }
 
+function fracturedPeak(c: Ctx, v: number) {
+  c.save();
+  c.translate(50, 26);
+  paintCrags(c, v, "ruined");
+  if (v === 1) c.scale(-1, 1);
+  bareTree(c, v === 2 ? 24 : 22, 6, v === 1 ? 0.46 : 0.4, -1);
+  shard(c, -21, 3, 5);
+  shard(c, -16, 8, 3.7);
+  shard(c, -25, 6, 2.8);
+  shard(c, 15, 11, 2.3);
+  c.restore();
+}
+
 function rocks(c: Ctx, vein: boolean, v: number) {
   ellipse(c, 51, 27, 31, 11, "#29263e66");
   poly(
@@ -956,16 +978,74 @@ function village(c: Ctx) {
   tuft(c, 70, 31, 0.78);
 }
 
-function raised(kind: RuinKind) {
+function raised(kind: RuinArt) {
   return kind !== "grass" && kind !== "water";
 }
 export const hasRuinDetail = (t: Tile) => raised(ruinKind(t));
+
+// One solid 192 × 96 lot. The footprint has the same half-pixel
+// convention and front lip as a restored courtyard, with no inner seams.
+function abandonedYard(c: Ctx) {
+  const { dot, line } = pixelBrush(c);
+  for (let y = 0; y < 48; y++) {
+    const r = 95 - 2 * y;
+    dot([-r, y + 1], "#373344", 2 * r, 3);
+    dot([-r, y + 1], "#5c4d51", r, 2);
+  }
+  for (let y = -48; y < 48; y++) {
+    const r = 96 - 2 * Math.abs(y + 0.5);
+    dot([-r, y], y < 0 ? "#b29a83" : "#413749", 2 * r);
+    if (r <= 2) continue;
+    dot([-r + 2, y], "#534858", 2 * r - 4);
+    if (r > 5) dot([-r + 5, y], "#756371", 2 * r - 10);
+  }
+  // The door, garden path and old apple tree occupy the same plots as
+  // their living counterparts after restoration.
+  for (let y = -42; y < 42; y++) {
+    const r = 88 - 2 * Math.abs(y);
+    for (let x = -r; x <= r; x += 2) {
+      const grain = Math.imul(x + 238 * y, 741103597) >>> 24;
+      const apron = Math.hypot((x + 10) * 0.84, 2 * (y + 10));
+      const path =
+        y > 0 &&
+        Math.abs(x + 17 - 13 * Math.sin((y - 5) * 0.112)) < 7 + (grain % 3);
+      if (apron < 37 + (grain % 5))
+        dot([x, y], grain < 30 ? "#715259" : "#5f4b52", 2);
+      else if (apron < 47 + (grain % 6) || path)
+        dot([x, y], grain < 35 ? "#ad8162" : "#906859", 2);
+      else if (grain < 14) dot([x, y], grain < 6 ? "#645665" : "#897476", 2);
+    }
+  }
+  for (const [x, y] of [
+    [-54, 9],
+    [37, -14],
+    [51, 5],
+    [-44, 19],
+    [38, 16],
+  ]) {
+    line([x - 6, y - 3], [x + 2, y + 1], "#513e4a");
+    line([x + 2, y + 1], [x + 8, y - 2], "#513e4a");
+    line([x - 6, y - 2], [x + 2, y + 2], "#997b6e");
+    tuft(c, x, y, 0.68);
+  }
+}
 
 export function makeRuins(
   texture: (name: string, w: number, h: number, draw: (c: Ctx) => void) => void,
   fragment: (c: Ctx) => void = village,
 ) {
-  for (const kind of Object.keys(variants) as RuinKind[]) {
+  for (const suffix of ["", "-base", "-detail"]) {
+    texture(VILLAGE_RUIN + suffix, TOWN_WIDTH, TOWN_HEIGHT, (c) => {
+      c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
+      if (suffix !== "-detail") abandonedYard(c);
+      if (suffix === "-base") return;
+      bareTree(c, -68, -1, 0.68);
+      bareTree(c, 60, 1, 0.52, -1);
+      c.translate(-60, -39);
+      fragment(c);
+    });
+  }
+  for (const kind of Object.keys(variants) as RuinArt[]) {
     for (let v = 0; v < variants[kind]; v++) {
       const name = `ruin-${kind}-${v}`;
       const paint = (c: Ctx, layer: "full" | "base" | "detail") => {
@@ -976,6 +1056,7 @@ export function makeRuins(
         else if (kind === "forest") forest(c, v);
         else if (kind === "village") fragment(c);
         else if (kind === "water") river(c, v);
+        else if (kind === "mountain") fracturedPeak(c, v);
         else rocks(c, kind === "vein", v);
       };
       // The inspector uses the complete miniature. On the board, the grid runs

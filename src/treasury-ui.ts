@@ -1,6 +1,7 @@
 import {
   GEM_STRENGTH_PRICES,
   stats,
+  capacity,
   strength,
   TICK_SECONDS,
   type State,
@@ -9,7 +10,7 @@ import {
   ACTIVE_GEMS,
   ACTIVE_TAPS,
   ACTIVE_TICKS,
-  DAILY_GEMS,
+  dailyGems,
   GEM_LEVEL,
   GEM_STRENGTH_STEP,
   TRADE_LOTS,
@@ -67,7 +68,7 @@ function tokenGoods(s: State, now: number) {
     <p>${full ? "Все ранги изучены." : s.level < 4 ? "Можно улучшить с 4-го уровня поместья." : `+5 к силе навсегда. ${power.error ? "Не хватает гемов — " + (power.price - w.balance) + "." : "Цена разведки не меняется."}`}</p>
   </section>
   <div class="gem-row"><div><strong>Подарок дня</strong><small>${s.level < GEM_LEVEL ? "Откроется с уровня " + GEM_LEVEL : w.dailyTaken ? "Сегодня уже в казне" : "Можно забрать"}</small></div>
-    <button class="gem-order reward" data-reward="daily" ${daily ? "" : "disabled"} aria-label="Подарок дня">${receipt(DAILY_GEMS, "gems", "+")}</button></div>
+    <button class="gem-order reward" data-reward="daily" ${daily ? "" : "disabled"} aria-label="Подарок дня">${receipt(dailyGems(s), "gems", "+")}</button></div>
   <div class="gem-row"><div><strong>Дела королевства</strong><small>${w.activeTaken ? "Сегодня уже в казне" : active ? "+" + rateNumber(activeGold(s)) + " золота за 40 циклов" : "За оба условия ещё и золото за 40 циклов"}</small></div>
     <button class="gem-order reward" data-reward="active" ${active ? "" : "disabled"} aria-label="Награда за активность">${receipt(ACTIVE_GEMS, "gems", "+")}</button></div>
   <div class="gem-tasks">${progress("Время в игре", w.ticks, ACTIVE_TICKS, `${min(w.ticks)}/${min(ACTIVE_TICKS)} мин`)}
@@ -86,8 +87,13 @@ function market(s: State, now: number) {
           id === "food"
             ? "Раз в 3 часа"
             : `Сегодня ${s.gems[id]} / ${tradeLimit(s.level, id)}`;
+        const free = capacity(s, "wood") - s.resources.wood;
         const status =
-          offer.error && offer.error !== "Мало гемов" ? offer.error : limit;
+          id === "wood" && offer.error === "Мало места на складе"
+            ? `Нужно ещё ${number(Math.ceil(offer.quantity - free))} мест на складе`
+            : offer.error && offer.error !== "Мало гемов"
+              ? offer.error
+              : limit;
         return `<div class="gem-row"><div><strong>${captions[id]}</strong>
         <span class="gem-yield">${receipt(offer.quantity, offer.gain, "+")} · ×${number(TRADE_LOTS[id].multiple)}</span>
         <small>${status}${offer.error === "Мало гемов" ? " · " + offer.error : ""}</small>

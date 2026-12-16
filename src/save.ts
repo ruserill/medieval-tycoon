@@ -3,6 +3,7 @@ import { newWallet, readWallet, startGemDay } from "./gems.ts";
 import {
   type State,
   isGemSite,
+  MOUNTAIN_LEVEL,
   chunkId,
   type Tile,
   type Improvement,
@@ -14,6 +15,9 @@ import {
   isDecoration,
   isLandmark,
   capacity,
+  MILL_CAPACITY,
+  RACK_CAPACITY,
+  productivity,
   canReveal,
   distance,
   FIRST_TASK_TAPS,
@@ -46,7 +50,7 @@ import {
   townCentre,
   townCells,
   townLots,
-  OFFLINE_CAP,
+  offlineCap,
   OLD_RADIUS,
   RESOURCE_KEYS,
   TEST_BALANCE,
@@ -118,10 +122,17 @@ export function serialize(s: State) {
 function validTile(t: Tile, original: Tile, legacy: boolean) {
   if (
     typeof t.revealed !== "boolean" ||
-    !["grass", "forest", "water", "hill", "vein"].includes(t.terrain)
+    !["grass", "forest", "water", "hill", "mountain", "vein"].includes(
+      t.terrain,
+    )
   )
     return false;
   if (original.revealed && !t.revealed) return false;
+  if (
+    t.terrain === "mountain" &&
+    ((t.building && t.building !== "quarry") || original.terrain !== "mountain")
+  )
+    return false;
   if (t.partOf !== original.partOf) return false;
   if (
     t.partOf !== undefined &&
@@ -197,7 +208,9 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     return false;
   if (
     isCraft(t.building) &&
-    t.terrain !== (t.building === "quarry" ? "hill" : "grass")
+    (t.building === "quarry"
+      ? t.terrain !== "hill" && t.terrain !== "mountain"
+      : t.terrain !== "grass")
   )
     return false;
   if (
@@ -266,6 +279,11 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
 
     const seeded = data.worldSeed !== undefined;
     if (
+      data.geography !== undefined &&
+      (!seeded || !integer(data.geography, 1, 2))
+    )
+      return null;
+    if (
       seeded &&
       (!sparse ||
         !integer(data.worldSeed, 0, 0xffffffff) ||
@@ -287,9 +305,15 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         ))
     )
       return null;
-    const s = seedValley(data.lastSaved, classic ? undefined : data.worldSeed);
+    const geography = data.geography ?? 1;
+    const s = seedValley(
+      data.lastSaved,
+      classic ? undefined : data.worldSeed,
+      geography,
+    );
     if (classic) {
       s.worldSeed = data.worldSeed;
+      s.geography = geography;
       s.classicCharts = classic;
     }
     if (world) {
@@ -353,7 +377,17 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     // Ignore them on load so an old save cannot spend or mint any gold.
     for (const r of RESOURCE_KEYS) {
       const n = data.resources?.[r];
-      if (!Number.isFinite(n) || n < 0 || n > capacity(s, r)) return null;
+      // Earlier releases granted storage by level. A mill can also have been
+      // dismantled while its timber was still in stock.
+      const limit =
+        r === "wood"
+          ? Math.max(
+              productivity(s.level).woodCapacity,
+              s.tiles.length * MILL_CAPACITY,
+            ) +
+            IMPROVEMENTS.racks.max * RACK_CAPACITY
+          : capacity(s, r);
+      if (!Number.isFinite(n) || n < 0 || n > limit) return null;
       s.resources[r] = n;
     }
     if (legacy) {
@@ -379,9 +413,21 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       for (const id of Object.keys(IMPROVEMENTS) as Improvement[]) {
         const rank = data.improvements?.[id];
         // Old saves keep their restored land and start new research at zero.
-        if ((id === "earthworks" || id === "cartography") && rank === undefined)
+        if (
+          rank === undefined &&
+          ![
+            "purse",
+            "ledger",
+            "discount",
+            "guild",
+            "strength",
+            "scouts",
+          ].includes(id)
+        )
           continue;
-        if (!integer(rank, 0, IMPROVEMENTS[id].max)) return null;
+        // The prototype sold two preview rings before the new research list.
+        if (!integer(rank, 0, id === "cartography" ? 2 : IMPROVEMENTS[id].max))
+          return null;
         s.improvements[id] = rank;
       }
     }
@@ -389,6 +435,12 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     for (const t of data.tiles as Tile[]) {
       const original = getTile(s, t.x, t.y);
       if (!original || !validTile(t, original, legacy)) return null;
+      if (
+        original.terrain === "mountain" &&
+        t.terrain !== "mountain" &&
+        (s.level < MOUNTAIN_LEVEL || !t.revealed)
+      )
+        return null;
       if (t.biome !== undefined && t.biome !== original.biome) return null;
       if (original.biome) t.biome = original.biome;
       if (t.building === "gemMine" && s.level < 30) return null;
@@ -441,7 +493,13 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
           t.x + (t.bridgeAxis === "x" ? d : 0),
           t.y + (t.bridgeAxis === "y" ? d : 0),
         );
-        if (!n?.revealed || !carriesRoad(n) || !routeLink(t, n)) return null;
+        if (
+          !n?.revealed ||
+          !carriesRoad(n) ||
+          !routeLink(t, n) ||
+          (s.geography === 2 && t.biome && n.terrain === "water")
+        )
+          return null;
       }
     }
     if (
@@ -492,13 +550,14 @@ export function restore(raw: string | null, now = Date.now(), seed?: number) {
     // Previously charted land, including old scout observations, stays put.
     if (state.worldSeed === undefined) {
       state.worldSeed = seed ?? initialSeed();
+      state.geography = 2;
       state.classicCharts = Object.keys(state.chunks).map(Number);
     }
     extendWorld(state, state.tiles);
   }
   startGemDay(state, now);
   const seconds = saved
-    ? Math.min(OFFLINE_CAP, Math.max(0, (now - state.lastSaved) / 1000))
+    ? Math.min(offlineCap(state), Math.max(0, (now - state.lastSaved) / 1000))
     : 0;
   const offline = advance(state, seconds, true);
   state.lastSaved = now;

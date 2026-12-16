@@ -104,7 +104,7 @@ describe("settlement growth and the royal storehouse", () => {
     const v = at(s, 3, -1);
     expect(v.rank).toBe(247);
     const balances = { ...s.materials };
-    const price = villageCost(v);
+    const price = villageCost(s, v);
     expect(upgradeVillage(s, v)).toBeNull();
     expect(v.rank).toBe(248);
     const final = upgradeCost(s);
@@ -171,7 +171,7 @@ describe("settlement growth and the royal storehouse", () => {
     expect(s.gems.balance).toBe(gems - 20);
     const restored = reload(s);
     expect(at(restored, -3, -5).forestLevel).toBe(5);
-    expect(stats(restored).baseIncome.wood).toBeGreaterThan(originalWood);
+    expect(stats(restored).baseIncome.wood).toBe(originalWood); // Forest ranks increase gold, the sawmill counts plots.
     expect(demolish(restored, at(restored, -3, -4))).toBeNull();
     expect(stats(restored).sources.woodland.gold).toBe(before + 6);
     expect(stats(restored).baseIncome.wood).toBeLessThan(originalWood);

@@ -119,6 +119,7 @@ describe("production and village occupations", () => {
       tile = (x: number, y: number) => at(s, x, y);
     s.level = 9;
     s.resources.gold = 30000;
+    s.resources.wood = 200;
     for (const t of area(s, tile(0, 0), 5)) {
       t.revealed = true;
       t.terrain = "grass";
@@ -245,6 +246,7 @@ describe("landmarks, exploration and decoration", () => {
     expect(target).toMatchObject({ building: "chapel", ruined: true });
     expect(towerDiscovery(s, tower)).not.toBe(target);
     expect(stats(s).sources.chapel.gold).toBe(0);
+    s.resources.wood = 18;
     expect(restoreLandmark(s, target)).toBeNull();
     expect(stats(s).sources.chapel.gold).toBe(0);
     expect(buildRoad(s, at(s, -2, 0), at(s, -2, -2)).error).toBeNull();

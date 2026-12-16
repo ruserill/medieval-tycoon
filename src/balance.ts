@@ -1,4 +1,4 @@
-// Source and confidence for the first chapter: docs/gdd-progression.md, pp. 3–10, 15–16.
+// Current campaign rules: docs/chapter.md. The earlier PDF notes are historical.
 export const TICK_SECONDS = 9;
 export const OFFLINE_CAP = 60 * 60;
 export const OFFLINE_FACTOR = 0.1;
@@ -7,25 +7,21 @@ export const VILLAGE_POPULATION = 35;
 export const GOLD_PER_POINT = 100;
 export const FIRST_TASK_TAPS = 40;
 export const MINE_INCOME = 100;
-export const CLAY_PER_HILL = 2;
+export const CLAY_PER_HILL = 1;
+export const FLATTEN_GOLD = 5000;
+export const MOUNTAIN_LEVEL = 35;
 // User's 3×3 layout replaces the PDF's wider farm radius in this prototype.
 export const FARM_RADIUS = 1;
 export const SCOUT_RADIUS = 4;
 // Preview distance from the nearest restored plot, in side-to-side steps.
 export const RUIN_RADIUS = 1;
-// Prototype research. Even the last rank stops short of a basic watchtower.
-export const CARTOGRAPHY = [
-  { level: 3, price: 5000 },
-  { level: 5, price: 12000 },
-] as const;
 export const FOOD_DECAY = 0.05;
 
 // Test parameters for gaps in the reverse GDD. These are not measurements of the reference game.
 export const TEST_BALANCE = {
-  start: { gold: 5000, wood: 95, food: 0 },
-  baseWood: 2,
-  tapGold: 25,
-  tapGoldPerLevel: 5,
+  start: { gold: 9000, wood: 0, food: 0 },
+  tapGold: 50,
+  tapGoldPerLevel: 10,
   villageWork: 40,
   villageWorkPerLevel: 10,
   storagePerLevel: 5000,
@@ -36,73 +32,268 @@ export const TEST_BALANCE = {
   shortagePenalty: 30,
 };
 
-// Each entry is the displayed cost of the next rank, including price rounding.
+// Display prices. The specialist strength schedule includes the final
+// rounding, so it takes precedence over intermediate exponential prices.
 export const STRENGTH_PRICES = [
   8000, 13000, 20000, 33000, 52000, 84000, 134000, 215000, 344000, 550000,
 ] as const;
 export const GEM_STRENGTH_PRICES = [90, 110, 130, 160, 180] as const;
 export const HOLD_DELAY = 300;
+export const PURSE_GAIN = 10;
+export const RACK_CAPACITY = 3500;
+export const MILL_CAPACITY = 500;
+export const FOOD_LEVEL = 6;
+export const WOOD_LEVEL = 8;
+export const RANK_TWO_POWER = 2;
 
+export function gemPrice(base: number, rank: number) {
+  const value = Math.round(base * 1.2 ** rank);
+  return Math.min(2 * base, value > 100 ? Math.round(value / 10) * 10 : value);
+}
+
+function research(
+  ref: number | null,
+  level: number,
+  name: string,
+  detail: string,
+  gold: readonly number[],
+  gems?: number,
+  ranks = gold.length || 1,
+) {
+  return {
+    ref,
+    name,
+    detail,
+    level,
+    price: gold[0] ?? 0,
+    gold,
+    gems,
+    max: ranks,
+  };
+}
+
+// Gold ranks follow the balance table. Both currencies buy a single
+// shared rank. Strength uses the specialist schedule above.
 export const IMPROVEMENTS = {
-  purse: {
-    name: "Поясной кошель",
-    detail: "+5 золота за нажатие по поселению",
-    level: 2,
-    price: 750,
-    max: 8,
-  },
-  guild: {
-    name: "Гильдия строителей",
-    detail: "Для роста деревни нужно на 5 очков развития меньше",
-    level: 4,
-    price: 7300,
-    max: 15,
-  },
-  ledger: {
-    name: "Книга сборщика",
-    detail: "+3% к доходу поселений",
-    level: 4,
-    price: 12000,
-    max: 10,
-  },
-  discount: {
-    name: "Землемеры",
-    detail: "Каждый ранг снижает цену исследования на 2 золота за очко",
-    level: 4,
-    price: 15000,
-    max: 5,
-  },
-  earthworks: {
-    name: "Землекопы",
-    detail: `Убирают камни и выравнивают холмы. За каждый холм вы получите ${CLAY_PER_HILL} глины.`,
-    level: 1,
-    price: 19000,
-    max: 1,
-  },
-  strength: {
-    name: "Артель мастеров",
-    detail: "+1 к силе клика при исследовании земель и развитии деревень",
-    level: 5,
-    price: STRENGTH_PRICES[0],
-    max: STRENGTH_PRICES.length,
-  },
-  cartography: {
-    name: "Картография",
-    detail:
-      "Расширяет обзор за границей владений. Руины можно осматривать бесплатно.",
-    ...CARTOGRAPHY[0],
-    max: CARTOGRAPHY.length,
-  },
-  scouts: {
-    name: "Зоркий глаз",
-    detail: "+1 к обзору башен. Дорога больше не нужна",
-    level: 5,
-    price: 35000,
-    max: 1,
-  },
-} as const;
+  purse: research(
+    1,
+    2,
+    "Поясной кошель",
+    `+${PURSE_GAIN} золота за нажатие по поселению`,
+    [500, 650, 850, 1100, 1430, 1860, 2410, 3140],
+  ),
+  collector: research(
+    15,
+    3,
+    "Королевская печать",
+    "Удваивает золото за нажатие по поселению",
+    [],
+    500,
+  ),
+  discount: research(
+    5,
+    4,
+    "Землемеры",
+    "−2 золота за очко исследования",
+    [15000, 22500, 33750, 50620, 75940],
+    150,
+  ),
+  scouts: research(
+    25,
+    4,
+    "Зоркий глаз",
+    "+1 к обзору башен. Дорога больше не нужна",
+    [35000],
+  ),
+  earthworks: research(
+    13,
+    5,
+    "Землекопы",
+    `Разрешают расчистку холмов. Каждый холм стоит 5 000 золота и даёт 1 глину.`,
+    [19000],
+  ),
+  strength: research(
+    6,
+    5,
+    "Артель мастеров",
+    "+1 к силе клика при исследовании земель и развитии деревень",
+    STRENGTH_PRICES,
+  ),
+  farmRadius: research(
+    17,
+    6,
+    "Дальние поля",
+    "Расширяет угодья каждой фермы с 3×3 до 5×5",
+    [],
+    500,
+  ),
+  harvest: research(
+    18,
+    6,
+    "Острые серпы",
+    "Удваивает урожай пшеничных полей",
+    [12500000],
+    800,
+  ),
+  ledger: research(
+    3,
+    7,
+    "Книга сборщика",
+    "+3% к доходу поселений",
+    [12000, 18000, 27000, 40500, 60750, 91120, 136690, 205030, 307550, 461320],
+  ),
+  lodging: research(
+    4,
+    8,
+    "Постоялый двор",
+    "+15 минут дохода за время отсутствия",
+    [8000, 12000, 18000, 27000, 40500, 60750, 91120, 136690],
+  ),
+  racks: research(
+    343,
+    8,
+    "Поленницы",
+    `+${RACK_CAPACITY} мест для древесины на складе`,
+    [250000, 375000, 562500],
+    100,
+  ),
+  townDiscount: research(
+    33,
+    8,
+    "Городские мастера",
+    "−1% золота на повышение уровня столицы и деревень",
+    [
+      150000, 225000, 337500, 506250, 759380, 1139060, 1708590, 2562890,
+      3844340, 5766500,
+    ],
+  ),
+  saw: research(
+    23,
+    9,
+    "Двуручная пила",
+    "Удваивает выработку древесины на лесопилках",
+    [25000000],
+    800,
+  ),
+  mining: research(
+    27,
+    9,
+    "Горное дело",
+    "+5% к добыче золотых шахт",
+    [35000, 42000, 50400, 60480, 72580, 87090, 104510, 125410, 150490, 180590],
+  ),
+  guild: research(
+    8,
+    10,
+    "Гильдия строителей",
+    "Для роста деревни нужно на 5 очков развития меньше",
+    [
+      3000, 3750, 4690, 5860, 7320, 9160, 11440, 14310, 17880, 22350, 27940,
+      34920, 43660, 54570, 68210,
+    ],
+  ),
+  masterStrength: research(
+    38,
+    10,
+    "Старшие мастера",
+    "+2 к силе клика на землях и в деревнях",
+    [
+      500000, 750000, 1100000, 1700000, 2500000, 3800000, 5700000, 8500000,
+      13000000, 19000000,
+    ],
+    100,
+  ),
+  steward: research(
+    57,
+    10,
+    "Управляющий",
+    "+20% к базовому доходу за время отсутствия",
+    [],
+    100,
+    5,
+  ),
+  cellar: research(
+    16,
+    11,
+    "Ледник",
+    "Снижает порчу еды с 5% до 1% за цикл",
+    [],
+    700,
+  ),
+  gift: research(
+    31,
+    11,
+    "Дар казначея",
+    "+5 гемов к ежедневному подарку",
+    [],
+    500,
+  ),
+  cartography: research(
+    2,
+    11,
+    "Картография",
+    "Расширяет обзор от границы с одного кольца до двух",
+    [2000000],
+    800,
+  ),
+  logging: research(
+    12,
+    9,
+    "Лесные делянки",
+    "Расширяет охват лесопилок с 3×3 до 5×5",
+    [450000],
+    400,
+  ),
+  training: research(
+    14,
+    10,
+    "Строительные чертежи",
+    "Каждое нажатие даёт втрое больше очков развития деревни",
+    [],
+    300,
+  ),
+  homesteads: research(
+    28,
+    9,
+    "Дальние хутора",
+    "Фермы и лесопилки работают без дороги",
+    [],
+    600,
+  ),
+  grading: research(
+    37,
+    11,
+    "Дорожные мастера",
+    "Бесплатная расчистка холмов под дорогу. Вы получаете глину",
+    [],
+    350,
+  ),
+  uniformTax: research(
+    42,
+    16,
+    "Единая подать",
+    "Нажатие на деревню даёт не меньше золота, чем на столицу",
+    [],
+    4500,
+  ),
+  // Granted only by an external entitlement. Never offer it in the shop.
+  dailySkips: research(
+    336,
+    5,
+    "Пропуски",
+    "+1 пропуск в ежедневном подарке",
+    [],
+    undefined,
+    3,
+  ),
+};
 export type Improvement = keyof typeof IMPROVEMENTS;
-
+export const improvementIds = Object.keys(IMPROVEMENTS) as Improvement[];
+export const emptyResearch = () =>
+  Object.fromEntries(improvementIds.map((id) => [id, 0])) as Record<
+    Improvement,
+    number
+  >;
 // The campaign uses base prices. Distance and terrain affect the work
 // required, never the price of an individual point.
 export const landPointPrice = (discount: number) =>
