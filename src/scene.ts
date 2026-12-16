@@ -9,6 +9,7 @@ import { isGemSite, isMountain } from "./world";
 import { makeCraftTextures } from "./craft-art";
 import { isCraft } from "./levels";
 import Phaser from "phaser";
+import { landLabels } from "./land-labels";
 import { paintAtlas, atlasFrame } from "./atlas";
 import { forestTexture } from "./forest-textures";
 import {
@@ -36,6 +37,7 @@ import {
   HOUSE,
   housePreview,
   isSettlement,
+  carriesRoad,
   townCentre,
   townCells,
   townMidpoint,
@@ -120,6 +122,13 @@ function priceText(gold: number) {
     n.toLocaleString("ru-RU", { maximumFractionDigits: n >= 100 ? 0 : 1 }) +
     (unit === 1000 ? "к" : "М")
   );
+}
+
+function priceMetrics(digits: string | null, road: boolean) {
+  const length = digits?.length ?? 0;
+  const size = length > 4 ? 11 : road ? 12 : 13;
+  const width = digits ? 26 + Math.max(12, length * (size === 11 ? 7 : 8)) : 24;
+  return { width, size };
 }
 
 function scenery(state: State) {
@@ -534,12 +543,26 @@ export class ValleyScene extends Phaser.Scene {
     if (!line || !plan || this.overview) return;
     const color = plan.error ? 0xf5916d : 0xffd36b;
     line.lineStyle(2, color).fillStyle(color, 0.28);
-    for (const t of plan.path)
+    // Only new construction gets an overlay. Existing streets and the
+    // four cells of each courtyard stay clear even when the route continues.
+    const sites = new Set(plan.sites);
+    for (const t of sites)
       line.fillPoints(diamond(t), true).strokePoints(diamond(t), true);
-    if (plan.path.length > 1) {
-      line
-        .lineStyle(5, color, 0.8)
-        .strokePoints(plan.path.map(position), false);
+    line.lineStyle(5, color, 0.8);
+    for (let i = 1; i < plan.path.length; i++) {
+      const a = plan.path[i - 1],
+        b = plan.path[i];
+      if (!sites.has(a) && !sites.has(b)) continue;
+      const p = position(a),
+        q = position(b);
+      const x = (p.x + q.x) / 2,
+        y = (p.y + q.y) / 2;
+      line.lineBetween(
+        sites.has(a) ? p.x : x,
+        sites.has(a) ? p.y : y,
+        sites.has(b) ? q.x : x,
+        sites.has(b) ? q.y : y,
+      );
     }
   }
 
@@ -953,7 +976,7 @@ export class ValleyScene extends Phaser.Scene {
           .setOrigin(0.5, TOWN_GROUND / TOWN_HEIGHT),
       );
     }
-    drawTerrainDetails(this, this.world, s, sorted);
+    drawTerrainDetails(this, this.world, s, sorted, this.ruins);
     // Cover the exposed soil on the adjacent meadow's cut edge. The lot
     // shares a flat surface with it, even while the next plots are veiled.
     for (const t of villageGrounds) previewRuin(t, "-base");
@@ -1178,38 +1201,48 @@ export class ValleyScene extends Phaser.Scene {
               : 46;
         return { tile: t, x, top: y - height, bottom: y + 15, half: 31 };
       });
-    for (const t of frontier) {
+    const quotes = frontier.map((tile) => {
       const courtyard =
-        t.building === "village" && townCells(s, t).length === 4;
-      const badge = position(townMidpoint(s, t));
-      // Keep northern border prices off the roofs and the manor banner.
-      const nearRoof =
-        !courtyard &&
-        s.level <= 11 &&
-        badge.y === -72 &&
-        Math.abs(badge.x) === 48;
-      const x = badge.x + (nearRoof ? Math.sign(badge.x) * 17 : 0),
-        y = badge.y + (courtyard ? 18 : nearRoof ? -27 : 0);
-      if (nearRoof)
+        tile.building === "village" && townCells(s, tile).length === 4;
+      const { x, y } = position(townMidpoint(s, tile));
+      const { cost, left, remaining } = exploration(s, tile);
+      const digits = priceText(s.showLandTotal ? remaining : cost.gold);
+      return {
+        tile,
+        x,
+        y,
+        courtyard,
+        digits,
+        width: priceMetrics(digits, false).width,
+        meter: !!tile.work || left > 1,
+        nearRoof:
+          !courtyard && s.level <= 11 && y === -72 && Math.abs(x) === 48,
+      };
+    });
+    const positions = s.hideLandPrices ? [] : landLabels(quotes);
+    quotes.forEach((q, i) => {
+      if (s.hideLandPrices) {
+        // An unstarted plot has an empty graphics object so the first tap
+        // can paint progress without rebuilding the entire landscape.
+        if (q.meter)
+          this.addMeter(q.tile, q.x, q.y + (q.courtyard ? 22 : 7), 40);
+        return;
+      }
+      const slot = positions[i];
+      const { x, y, compact } = slot;
+      if (q.nearRoof && y !== q.y)
         badges
           .lineStyle(1.75, 0xfde397, 0.95)
-          .lineBetween(
-            x,
-            y + 5,
-            badge.x + 14 * Math.sign(badge.x),
-            badge.y - 7,
-          );
-      const { cost, left, remaining } = exploration(s, t);
-      const digits = priceText(s.showLandTotal ? remaining : cost.gold);
-      const cy = y - (t.work || left > 1 ? 3 : 0);
-      const price = this.priceLabel(badges, x, cy, digits, false)
-        .setData("tile", t)
+          .lineBetween(x, y + 5, q.x + 14 * Math.sign(q.x), q.y - 7);
+      const cy = y - (q.meter ? 3 : 0);
+      const price = this.priceLabel(badges, x, cy, q.digits, false, compact)
+        .setData("tile", q.tile)
         .setData("price", true);
-      const width = price.width;
-      this.world.add(price);
-      if (t.work || left > 1) this.addMeter(t, x, y + 8, 40, price);
-      occupied.push({ x, top: cy - 11, bottom: y + 15, half: width / 2 });
-    }
+      this.world!.add(price);
+      if (q.meter)
+        this.addMeter(q.tile, x, y + (compact ? 6 : 8), 40, price, compact);
+      occupied.push(slot);
+    });
     for (const t of sorted) {
       if (!t.revealed || !isTownCentre(t)) continue;
       const { x, y } = position(townMidpoint(s, t));
@@ -1356,10 +1389,10 @@ export class ValleyScene extends Phaser.Scene {
   private drawEndpoints(start: Tile) {
     const choices = roadChoices(this.state(), start);
     const g = this.add.graphics();
-    this.world!.add(g);
+    this.world!.addAt(g, this.world!.getIndex(this.objects!));
     const squares = new Set<Tile>();
     for (const plan of choices.values())
-      for (const t of plan.path) squares.add(t);
+      for (const t of plan.sites) squares.add(t);
     for (const t of squares) {
       const color = t.terrain === "water" ? 0x8fe6fb : 0xffe6a1;
       g.fillStyle(color, 0.25)
@@ -1368,11 +1401,12 @@ export class ValleyScene extends Phaser.Scene {
         .strokePoints(diamond(t), true);
     }
     this.preview = this.add.graphics();
-    this.world!.add(this.preview);
+    this.world!.addAt(this.preview, this.world!.getIndex(this.objects!));
     this.showPlan(this.plan);
     const labels = this.add.graphics();
     this.world!.add(labels);
     for (const t of [start, ...choices.keys()]) {
+      if (t === start ? isSettlement(t) : carriesRoad(t)) continue;
       const p = position(t);
       const plan = choices.get(t);
       const label = this.priceLabel(
@@ -1395,29 +1429,28 @@ export class ValleyScene extends Phaser.Scene {
     y: number,
     digits: string | null,
     road: boolean,
+    compact = false,
   ) {
-    const length = digits?.length ?? 0;
-    const size = length > 4 ? 11 : road ? 12 : 13;
-    const width = digits
-      ? 26 + Math.max(12, length * (size === 11 ? 7 : 8))
-      : 24;
+    const { width, size } = priceMetrics(digits, road);
     const left = x - width / 2;
+    const h = compact ? 16 : 20;
+    const iconSize = compact ? 14 : 16;
     frame
       .fillStyle(0x48251b, 0.75)
-      .fillRoundedRect(left - 1, y - 10, width + 2, 22, 8)
+      .fillRoundedRect(left - 1, y - h / 2, width + 2, h + (compact ? 1 : 2), 8)
       .fillStyle(road ? 0x254437 : 0xfff3cd)
-      .fillRoundedRect(left, y - 10, width, 20, 7)
+      .fillRoundedRect(left, y - h / 2, width, h, 7)
       .lineStyle(1, road ? 0xc99748 : 0xd39b49)
-      .strokeRoundedRect(left, y - 10, width, 20, 7);
+      .strokeRoundedRect(left, y - h / 2, width, h, 7);
     if (digits)
       this.world!.add(
-        this.add.image(left + 11, y, COIN).setDisplaySize(16, 16),
+        this.add.image(left + 11, y, COIN).setDisplaySize(iconSize, iconSize),
       );
     return this.add
       .text(x, y, digits ?? "А", {
         fontFamily: MAP_FONT,
         fontStyle: "bold",
-        fontSize: size + "px",
+        fontSize: (compact ? Math.min(12, size) : size) + "px",
         color: road ? "#fff6ce" : "#583319",
         resolution: 2,
         fixedWidth: width,
@@ -1436,8 +1469,10 @@ export class ValleyScene extends Phaser.Scene {
     y: number,
     width: number,
     price?: Phaser.GameObjects.Text,
+    compact = false,
   ) {
     const meter = this.add.graphics({ x, y });
+    if (compact) meter.setScale(1, 0.625);
     this.meters.set(t, { meter, width, price });
     this.world!.add(meter);
     this.updateMeter(t);
@@ -1458,6 +1493,7 @@ export class ValleyScene extends Phaser.Scene {
       );
     const total = land?.total ?? (main ? FIRST_TASK_TAPS : villageNeed(s, t));
     const done = t.revealed ? (t.taps ?? 0) : (t.work ?? 0);
+    if (land && s.hideLandPrices && !done) return;
     const start = -width / 2;
     meter
       .clear()
@@ -1714,9 +1750,14 @@ export class ValleyScene extends Phaser.Scene {
       }
     }
     g.lineStyle(5, 0x445d3a, 1).fillStyle(0xffefb5, 0.12);
-    const points = (t.revealed ? this.tool === "road" : !this.ruins.has(t))
-      ? diamond(this.selected)
-      : footprint(this.state(), this.selected);
+    const points =
+      t.revealed || this.ruins.has(t)
+        ? footprint(this.state(), this.selected)
+        : diamond(this.selected);
+    if (this.tool === "road" && isSettlement(t)) {
+      this.highlight.lineStyle(2, 0xffe6a1).strokePoints(points, true);
+      return;
+    }
     this.highlight.fillPoints(points, true).strokePoints(points, true);
     this.highlight.lineStyle(3, 0xfff4bd, 1).strokePoints(points, true);
   }

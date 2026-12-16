@@ -52,6 +52,10 @@ import {
   lostSite,
   build,
   buildError,
+  buildCost,
+  isDecoration,
+  isSettlement,
+  DECORATIONS,
   COSTS,
   coins,
   buyImprovement,
@@ -136,6 +140,7 @@ import {
   workshopPanel,
   buildingsMenu,
   clearancePanel,
+  decorationConfirmation,
   demolitionLabel,
   demolitionPanel,
   roadPanel,
@@ -282,16 +287,19 @@ $("#app").innerHTML = `
     <nav class="tools" aria-label="Инструменты строительства">
       ${(
         [
-          ["inspect", "compass", "Исследовать", "Новые земли"],
-          ["road", "road", "Дорога", "С уровня 2"],
-          ["forest", "leaf", "Лес", "С уровня 2"],
-          ["build", "house", "Постройки", "Мастерская"],
-          ["improve", "crown", "Улучшения", "Исследования"],
+          ["inspect", "Исследовать", "Новые земли"],
+          ["road", "Дорога", "С уровня 2"],
+          ["forest", "Лес", "С уровня 2"],
+          ["build", "Постройки", "Мастерская"],
+          ["improve", "Улучшения", "Исследования"],
         ] as const
       )
         .map(
-          ([id, i, title, caption]) =>
-            `<button class="tool ${id === "inspect" ? "active" : ""}" data-tool="${id}" aria-pressed="${id === "inspect"}">${id === "forest" || id === "build" ? `<span class="tool-pic illustration"><img data-art="${id === "forest" ? "forest" : "house"}" alt=""/></span>` : `<span class="tool-pic"><img src="/icons/${i}.svg" alt=""/></span>`}<span><strong>${title}</strong><small>${caption}</small></span></button>`,
+          ([id, title, caption]) =>
+            `<button class="tool ${id === "inspect" ? "active" : ""}" data-tool="${id}" aria-pressed="${id === "inspect"}">
+              <span class="tool-pic"><img src="/icons/tools/${id}.svg" alt=""/></span>
+              <span><strong>${id === "inspect" ? `<span class="full-name">${title}</span><span class="short-name">Земли</span>` : title}</strong><small>${caption}</small></span>
+            </button>`,
         )
         .join("")}
     </nav>
@@ -509,9 +517,11 @@ function roadPreview(t?: Tile) {
   else
     el.textContent = !from
       ? "Выберите начало дороги или первый берег"
-      : from.building
-        ? "Выберите конец дороги · Цены за весь путь"
-        : "Выберите конец дороги или снова А для одного участка";
+      : isSettlement(from)
+        ? "Выберите конец дороги · Проезд через поселение бесплатный"
+        : from.building
+          ? "Выберите конец дороги · Цены за весь путь"
+          : "Выберите конец дороги или снова А для одного участка";
 }
 scene.gestureStarted = () => {
   scene.stopHold();
@@ -532,7 +542,12 @@ function disarmTap() {
 
 // Even in quick mode, show the lost harvest before replacing wheat with a home.
 function quickPlacement(t: Tile) {
-  return quick && (tool !== "house" || !stats(state).fields.has(t));
+  return (
+    quick &&
+    tool !== "inspect" &&
+    !COSTS[tool].gems &&
+    (tool !== "house" || !stats(state).fields.has(t))
+  );
 }
 
 function tapAction(t: Tile): TapAction | undefined {
@@ -550,7 +565,8 @@ function tapAction(t: Tile): TapAction | undefined {
       : undefined;
   if (t.ruined) return "restore";
   // Inspecting a resource or producer repeatedly must never remove it.
-  if (canClear(t) || isWorkshop(t) || isCraft(t.building)) return;
+  if (canClear(t) || isWorkshop(t) || isCraft(t.building) || isDecoration(t))
+    return;
   if (canDemolish(t)) return "demolish";
   if (t.fallow) return "sow";
   if (!t.building && stats(state).fields.has(t)) return "demolish";
@@ -560,6 +576,8 @@ function tapHint(t: Tile, action: TapAction) {
   const again = "Ещё раз по клетке — ";
   if (action === "restore")
     return again + "восстановить постройку за указанную цену";
+  if (action === "build" && tool !== "inspect" && COSTS[tool].gems)
+    return again + "подтвердить покупку за гемы";
   if (action === "build")
     return again + (tool === "forest" ? "посадить лес" : "построить");
   if (action === "sow") return again + "возобновить посев";
@@ -775,6 +793,27 @@ document.addEventListener("keydown", (e) => {
   gather(village ? selected : getTile(state, 0, 0)!);
 });
 function place(t: Tile, building: Buildable) {
+  const price = buildCost(state, building).gems;
+  if (!price) return finishPlacement(t, building);
+  const error = buildError(state, t, building);
+  if (error) return fail(error);
+  modal(decorationConfirmation(state, t, building, price));
+  const dialog = $<HTMLDialogElement>("#modal");
+  const cancel = $("#decoration-cancel");
+  cancel.focus({ preventScroll: true });
+  cancel.onclick = () => dialog.close();
+  $("#decoration-confirm").onclick = () => {
+    if (!dialog.open) return;
+    dialog.close();
+    if (
+      t === selected &&
+      tool === building &&
+      buildCost(state, building).gems === price
+    )
+      finishPlacement(t, building);
+  };
+}
+function finishPlacement(t: Tile, building: Buildable) {
   tick();
   const error = build(state, t, building);
   if (error) return fail(error);
@@ -840,6 +879,11 @@ function render() {
   );
   $("#map-info").textContent =
     `Земли  ${number(state.explored)} / ${number(WORLD_CELLS)}`;
+  const research = $<HTMLButtonElement>('[data-tool="improve"]');
+  research.disabled = state.level < IMPROVEMENTS.purse.level;
+  research.querySelector("small")!.textContent = research.disabled
+    ? "С уровня " + IMPROVEMENTS.purse.level
+    : "Исследования";
   for (const id of ["road", "forest"] as const) {
     const button = $<HTMLButtonElement>(`[data-tool="${id}"]`);
     button.disabled = state.level < UNLOCK[id];
@@ -1001,7 +1045,13 @@ function selectedArt(t: Tile) {
   if (isMountain(t)) return mountainTexture(t);
   if (t.terrain === "forest" && !t.building) return forestTexture(t);
   if (t.terrain !== "grass") return t.terrain;
-  if (tool === "farm" || tool === "lumber" || tool === "house") return tool;
+  if (
+    tool === "farm" ||
+    tool === "lumber" ||
+    tool === "house" ||
+    DECORATIONS.some((d) => d === tool)
+  )
+    return tool;
   return stats(state).fields.has(t) ? "field" : "grass0";
 }
 function renderArt() {
@@ -1239,20 +1289,22 @@ $("#help").addEventListener("click", () =>
   <li><strong>Подтвердите действие.</strong> Для стройки или сноса дома нажмите на клетку ещё раз или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем.</li>
   <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Фермы и лесопилки сносятся только через карточку. Поместье и деревни защищены.</li>
   <li><strong>Следите за запасами.</strong> С 6-го уровня выберите «Еда» в меню «Ресурсы», чтобы увидеть норму для ваших жителей. Знак ≈ в списке показывает, сколько еды можно накопить с текущим урожаем. С 8-го уровня там же появится древесина. Каждая лесопилка даёт 500 мест для брёвен. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на 30%. Урожай и золото за клик сохраняются.</li>
+  <li><strong>Украсьте долину.</strong> С 3-го уровня в «Постройках» можно купить фонари, цветники и колодцы за гемы. Перед оплатой вы увидите цену и остаток в казне. При сносе гемы не возвращаются.</li>
   <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите часовню или мельницу. Для дохода нужна дорога. Эти постройки защищены от сноса даже до восстановления.</li>
   <li><strong>Получайте доход.</strong> Нажмите на ресурс, чтобы увидеть его источники. Выплаты приходят раз в 9 секунд. Пока вас нет, поступает ${Math.round(offlineRate(state) * 100)}% дохода за первые ${offlineCap(state) / 60} мин.</li></ol>
   <p class="hint">Два пальца или колесо меняют масштаб. «Вся карта» позволяет переместиться без расходов. Стрелки выбирают клетку, Enter выполняет действие. Правая кнопка мыши или Esc отменяет строительство.</p>`),
 );
 $("#settings").addEventListener("click", () => {
-  const sound = `<label class="quick"><input id="bells" type="checkbox" ${state.bellsMuted ? "" : "checked"}/> Колокола при повышении уровня</label>`;
+  const preferences = `<label class="quick"><input id="show-land-prices" type="checkbox" ${state.hideLandPrices ? "" : "checked"}/> Показывать цены клеток</label>
+    <label class="quick"><input id="bells" type="checkbox" ${state.bellsMuted ? "" : "checked"}/> Колокола при повышении уровня</label>`;
   if (demo) {
     modal(
-      `<h2>Пробная долина</h2>${sound}<p>Это отдельная карта. При перезагрузке она вернётся в исходное состояние. Сохранение вашей игры останется прежним.</p><a class="primary" href="/">К моей игре ${icon("arrow")}</a><a class="secondary" href="/art/courtyard/comparison.png">Деревня и столица рядом</a><a class="secondary" href="/art/courtyard/settlements-1-11.zip" download>Скачать 22 спрайта</a><a href="?demo=${demo.name}" class="secondary">Начать проверку заново</a>`,
+      `<h2>Пробная долина</h2>${preferences}<p>Это отдельная карта. При перезагрузке она вернётся в исходное состояние. Сохранение вашей игры останется прежним.</p><a class="primary" href="/">К моей игре ${icon("arrow")}</a><a class="secondary" href="/art/courtyard/comparison.png">Деревня и столица рядом</a><a class="secondary" href="/art/courtyard/settlements-1-11.zip" download>Скачать 22 спрайта</a><a href="?demo=${demo.name}" class="secondary">Начать проверку заново</a>`,
     );
     return;
   }
   modal(
-    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p class="map-edition">${getTile(state, 0, 0)?.biome ? "Новая карта · Долина " + state.worldSeed : "Сохранён стартовый участок прежней карты. Чтобы начать в новой долине, выберите «Начать новую историю»."}</p><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label secondary">Загрузить сохранение ${icon("arrow")}<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?demo=art&level=${Math.min(11, state.level)}">Деревня и столица · уровни 1–11</a><a class="secondary" href="?gallery=towns">Архив эскизов до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
+    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${preferences}<p class="map-edition">${getTile(state, 0, 0)?.biome ? "Новая карта · Долина " + state.worldSeed : "Сохранён стартовый участок прежней карты. Чтобы начать в новой долине, выберите «Начать новую историю»."}</p><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label secondary">Загрузить сохранение ${icon("arrow")}<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?demo=art&level=${Math.min(11, state.level)}">Деревня и столица · уровни 1–11</a><a class="secondary" href="?gallery=towns">Архив эскизов до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
   );
   function download(data: string, filename: string) {
     const url = URL.createObjectURL(
@@ -1329,9 +1381,6 @@ function setTool(next: Tool) {
             .at(-1)!
             .replace(/^./, (c) => c.toUpperCase())
         : "Постройки";
-  $<HTMLImageElement>('[data-tool="build"] img').dataset.art =
-    tool !== "inspect" && extraTools.includes(tool) ? tool : "house";
-  fillArt();
   foldInspector(false);
   renderInspector();
 }
@@ -1387,6 +1436,7 @@ function menuContent() {
 }
 let lastMenu = "";
 function showMenu(menu: NonNullable<typeof panel>) {
+  if (menu === "improve" && state.level < IMPROVEMENTS.purse.level) return;
   if (menu === "gems") {
     tick();
     treasury = "treasury";
@@ -1421,12 +1471,14 @@ function updateMenu() {
       $(`[${gemFocus}="${focused?.getAttribute(gemFocus)}"]`)?.focus({
         preventScroll: true,
       });
-    if (studyFocus)
-      $<HTMLButtonElement>(
+    if (focused?.id === "study-filter")
+      $("#study-filter")?.focus({ preventScroll: true });
+    if (studyFocus) {
+      const target = $<HTMLButtonElement>(
         `[${studyFocus}="${focused?.getAttribute(studyFocus)}"]`,
-      )?.focus({
-        preventScroll: true,
-      });
+      );
+      (target ?? $("#study-filter"))?.focus({ preventScroll: true });
+    }
     if (preset) $(`[data-food="${preset}"]`)?.focus({ preventScroll: true });
     if (trial) $(`[data-trial="${trial}"]`)?.focus({ preventScroll: true });
   }
@@ -1464,6 +1516,12 @@ $("#modal-body").addEventListener("change", (e) => {
     save();
     scene.redraw();
     renderInspector();
+  }
+  if (input.id === "show-land-prices") {
+    if (input.checked) delete state.hideLandPrices;
+    else state.hideLandPrices = true;
+    save();
+    scene.redraw();
   }
   if (input.id === "bells") {
     if (input.checked) delete state.bellsMuted;
@@ -1518,6 +1576,13 @@ $("#modal-body").addEventListener("click", (e) => {
   }
   if (button.hasAttribute("data-open-gems")) return showMenu("gems");
   if (panel === "improve" || panel === "strength") {
+    if (button.id === "study-filter") {
+      if (state.hideCompletedStudies) delete state.hideCompletedStudies;
+      else state.hideCompletedStudies = true;
+      save();
+      updateMenu();
+      return;
+    }
     if (pendingStudy) {
       const { id, price, rank, scroll } = pendingStudy;
       pendingStudy = undefined;
@@ -1536,7 +1601,9 @@ $("#modal-body").addEventListener("click", (e) => {
       }
       updateMenu();
       $("#modal").scrollTop = scroll;
-      $<HTMLButtonElement>(`[data-study-gems="${id}"]`)?.focus({
+      (
+        $<HTMLButtonElement>(`[data-study-gems="${id}"]`) ?? $("#study-filter")
+      )?.focus({
         preventScroll: true,
       });
       return;

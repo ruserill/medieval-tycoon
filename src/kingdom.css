@@ -770,9 +770,6 @@ dialog h3,
   color: #f5dbbd;
 }
 @media (min-width: 761px) {
-  #app {
-    min-height: 450px;
-  }
   #app .game-layout {
     --side: clamp(207px, 19.5vw, 314px);
     --gap: clamp(12px, 1.4vw, 25px);
@@ -1494,10 +1491,6 @@ dialog h3,
   }
   #app .bottom-bar .tool {
     min-height: 54px;
-  }
-  #app .bottom-bar .tool-pic {
-    width: 27px;
-    height: 27px;
   }
 }
 @media (max-width: 365px) {

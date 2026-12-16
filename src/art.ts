@@ -13,6 +13,7 @@ import {
   TILE_HALF_HEIGHT,
 } from "./drawing";
 import { countryTextures } from "./countryside-art";
+import { paintKnoll } from "./quarry-art";
 import { makeRuins } from "./ruins";
 import { paintFigures, pixelKit, ruinedHut } from "./pixel-sprites";
 import { paintLandTextures, paintMist } from "./pixel-terrain";
@@ -27,7 +28,6 @@ export const FOG_HEIGHT = FOG_BLOCK * 2 * TILE_HALF_HEIGHT;
 const footings: Record<string, Point> = {
   manor: [100, 176],
   village: [80, 141],
-  hill: [77, 136],
   meadow: [80, 148],
 };
 export function placeObject(image: Phaser.GameObjects.Image, texture: string) {
@@ -577,58 +577,10 @@ export function makeTextures(scene: Phaser.Scene) {
       ellipse(c, flagX, finial, 2, 2, "#e4c876");
     });
   }
-  texture("hill", 160, 170, (c) => {
-    ellipse(c, 78, 140, 52, 18, "#35452668");
-    poly(
-      c,
-      [
-        [28, 138],
-        [43, 119],
-        [77, 99],
-        [104, 110],
-        [126, 130],
-        [123, 144],
-        [77, 163],
-        [39, 147],
-      ],
-      "#92967a",
-    );
-    poly(
-      c,
-      [
-        [28, 138],
-        [43, 119],
-        [77, 99],
-        [70, 139],
-        [39, 147],
-      ],
-      "#bbc588",
-    );
-    poly(
-      c,
-      [
-        [70, 139],
-        [104, 110],
-        [126, 130],
-        [123, 144],
-        [77, 163],
-      ],
-      "#677560",
-    );
-    poly(
-      c,
-      [
-        [41, 119],
-        [58, 92],
-        [82, 86],
-        [100, 91],
-        [111, 107],
-        [72, 129],
-      ],
-      "#acbe73",
-    );
-    pine(c, 46, 129, 0.53);
-  });
+  texture("hill", 112, 119, (c) => {
+    c.translate(56, 98);
+    paintKnoll(c);
+  }, 1);
   for (const axis of ["x", "y"]) {
     // The inspector uses the complete bridge. On the map the front rail
     // and deck straddle the travellers in the display list.

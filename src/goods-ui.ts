@@ -68,13 +68,19 @@ const onHand = (s: State, r: Good) =>
     ? s.resources[r]
     : s.materials[r];
 export function amount(cost: Price, state?: State) {
-  return priceLines(cost)
-    .map((r) => {
-      const n = cost[r]!;
-      const label = names[r] + " " + number(n);
-      return `<span class="cost ${state && onHand(state, r) < n ? "short" : ""}" aria-label="${label}" title="${label}">${resourceImage(r)}${n < 1e6 ? number(n) : abbreviated(n)}</span>`;
-    })
-    .join("");
+  const gems = cost.gems
+    ? `<span class="cost gem-price ${state && state.gems.balance < cost.gems ? "short" : ""}" aria-label="Гемы ${number(cost.gems)}" title="Гемы">${resourceImage("gems")}${number(cost.gems)}</span>`
+    : "";
+  return (
+    gems +
+    priceLines(cost)
+      .map((r) => {
+        const n = cost[r]!;
+        const label = names[r] + " " + number(n);
+        return `<span class="cost ${state && onHand(state, r) < n ? "short" : ""}" aria-label="${label}" title="${label}">${resourceImage(r)}${n < 1e6 ? number(n) : abbreviated(n)}</span>`;
+      })
+      .join("")
+  );
 }
 export const stockLink = (s: State) =>
   s.level < UNLOCK.quarry

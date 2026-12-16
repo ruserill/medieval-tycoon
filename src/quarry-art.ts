@@ -2,60 +2,30 @@ import type { Ctx, Point } from "./drawing";
 import { corner, pixelBrush } from "./iso-town";
 import { ink, shade, timber as oak } from "./timber-art";
 
-// The low granite knoll retains its grey-violet shoulders. The quarry
-// exposes a lighter, stepped face and a compact hoist over the cutting.
-export function paintHillQuarry(c: Ctx) {
-  const { poly, dot, line, oval } = pixelBrush(c);
-  const cleft = "#423443",
-    deep = "#57495a",
-    flank = "#766879",
-    stone = "#988996",
-    chalk = "#c5b9c3",
-    lip = "#ebdccf",
-    sun = "#fff1d9";
+const granite = {
+  cleft: "#423443",
+  deep: "#57495a",
+  flank: "#766879",
+  stone: "#988996",
+  chalk: "#c5b9c3",
+  lip: "#ebdccf",
+  sun: "#fff1d9",
+};
+const weathered = {
+  cleft: "#302938",
+  deep: "#483e51",
+  flank: "#5c5060",
+  stone: "#766474",
+  chalk: "#99888b",
+  lip: "#beaa96",
+  sun: "#dfc6a9",
+};
+
+// The same back ridge remains in place when the quarry is built.
+function ridge(c: Ctx, palette: typeof granite) {
+  const { poly, line } = pixelBrush(c);
+  const { cleft, deep, flank, stone, chalk, lip } = palette;
   const face = (tone: string, ...p: Point[]) => poly(p, tone, tone);
-
-  // The foot of the cut breaks into an earthen apron along the road.
-  oval([0, 1], 32, 12, "#567537");
-  poly(
-    [
-      [-31, -2],
-      [-16, -12],
-      [14, -10],
-      [31, -1],
-      [25, 4],
-      [12, 10],
-      [3, 15],
-      [-7, 14],
-      [-24, 6],
-    ],
-    "#ae7544",
-    "#774936",
-  );
-  face(
-    "#d9a362",
-    [-29, -2],
-    [-12, -11],
-    [13, -7],
-    [28, -1],
-    [11, 8],
-    [3, 13],
-    [-6, 12],
-    [-22, 5],
-  );
-  face("#876041", [-26, 0], [-13, -10], [23, -2], [18, 6], [4, 9], [-14, 7]);
-  for (const [x, y] of [
-    [4, 11],
-    [9, 9],
-    [-11, 8],
-    [-1, 11],
-    [1, 8],
-    [25, 2],
-  ]) {
-    dot([x, y], oak.deep, 3, 1);
-    dot([x, y - 1], oak.light, 2, 1);
-  }
-
   // Irregular roof of the original outcrop with a fissure down the back.
   poly(
     [
@@ -103,6 +73,276 @@ export function paintHillQuarry(c: Ctx) {
   );
   face(flank, [3, -20], [7, -23], [12, -12], [5, -7], [-2, -11]);
   face(stone, [5, -22], [9, -16], [4, -14], [2, -16]);
+}
+
+// Three overlapping ledges, all low and broad beside the mountain spires.
+// Use the same rock contours under the mist, with dormant, tawny grass.
+export function paintKnoll(c: Ctx, dormant = false, variant = 0) {
+  const b = pixelBrush(c);
+  const { poly, line, dot, oval } = b;
+  const palette = dormant ? weathered : granite;
+  const { cleft, deep, flank, stone, chalk, lip, sun } = palette;
+  const [shadow, bark, moss, grass, leaf, bud] = dormant
+    ? ["#474158", "#564352", "#855e4e", "#a47753", "#c29362", "#f0bf75"]
+    : ["#547535", "#405229", "#67882e", "#86b833", "#bade4d", "#eff67b"];
+  const face = (tone: string, ...p: Point[]) => poly(p, tone, tone);
+
+  oval([1, 2], 34, 12, shadow);
+  face(
+    bark,
+    [-32, 1],
+    [-26, -8],
+    [-8, -14],
+    [22, -9],
+    [31, -3],
+    [33, 2],
+    [23, 8],
+    [5, 15],
+    [-10, 14],
+    [-24, 8],
+  );
+  face(
+    moss,
+    [-32, 0],
+    [-9, -11],
+    [30, -3],
+    [26, 6],
+    [3, 14],
+    [-11, 12],
+    [-23, 7],
+  );
+  ridge(c, palette);
+
+  // The farther shoulder leans away to the shaded side.
+  poly(
+    [
+      [7, -20],
+      [14, -22],
+      [23, -19],
+      [29, -10],
+      [28, -2],
+      [18, 4],
+      [8, 1],
+      [4, -9],
+    ],
+    deep,
+    cleft,
+  );
+  face(stone, [8, -19], [14, -21], [22, -18], [26, -12], [15, -14]);
+  face(chalk, [9, -19], [14, -21], [21, -18], [16, -17]);
+  face(flank, [19, -14], [24, -15], [27, -10], [26, -5], [20, -1], [18, -8]);
+  line([19, -13], [24, -14], stone);
+  face(cleft, [9, -18], [17, -13], [19, -5], [11, -8]);
+  line([24, -10], [22, -7], deep);
+  line([19, -15], [21, -17], deep);
+  line([21, -17], [23, -16], lip);
+
+  // Split overhang below the ridge, cut into terraces after excavation.
+  poly(
+    [
+      [-31, -2],
+      [-29, -12],
+      [-19, -19],
+      [-9, -17],
+      [-2, -21],
+      [7, -18],
+      [10, -12],
+      [8, -3],
+      [2, 4],
+      [-14, 7],
+      [-25, 3],
+    ],
+    deep,
+    cleft,
+  );
+  face(flank, [-29, -3], [-27, -12], [-16, -16], [-6, -9], [-8, 2], [-17, 4]);
+  face(
+    stone,
+    [-29, -4],
+    [-27, -12],
+    [-20, -15],
+    [-15, -8],
+    [-19, -2],
+    [-20, 1],
+  );
+  face(chalk, [-28, -12], [-19, -18], [-10, -16], [-15, -10], [-21, -9]);
+  face(lip, [-28, -12], [-19, -18], [-14, -17], [-19, -15], [-24, -12]);
+  line([-25, -12], [-22, -11], sun);
+  face(cleft, [-10, -16], [-6, -13], [-5, -8], [-8, -4], [-7, -10], [-12, -11]);
+  face(flank, [-5, -16], [2, -16], [8, -13], [6, -5], [-3, 0]);
+  face(stone, [-7, -16], [-2, -19], [5, -17], [7, -13], [0, -12]);
+  face(chalk, [-8, -16], [-2, -20], [5, -17], [-2, -15]);
+  line([-6, -16], [-2, -18], lip);
+  line([-21, -5], [-16, -7], flank);
+  line([-20, -4], [-17, -5], chalk);
+
+  // A low folded slab forms the front toe. Chip its corners and break up
+  // long facets with narrow veins in the same granite, never gold.
+  poly(
+    [
+      [-17, 3],
+      [-13, -5],
+      [-6, -8],
+      [2, -7],
+      [6, -12],
+      [14, -14],
+      [20, -8],
+      [21, -2],
+      [17, 5],
+      [6, 9],
+      [0, 8],
+      [-7, 10],
+      [-14, 7],
+    ],
+    deep,
+    cleft,
+  );
+  face(flank, [-14, 3], [-10, -3], [-2, -2], [-3, 5], [-8, 8], [-13, 6]);
+  face(stone, [-16, 2], [-12, -4], [-7, -1], [-9, 6], [-14, 4]);
+  face(chalk, [-13, -4], [-6, -7], [1, -6], [-4, -2], [-9, -2]);
+  line([-13, -4], [-6, -7], lip);
+  line([-12, -3], [-9, -3], sun);
+  face(cleft, [-3, -2], [3, -7], [1, -1], [-3, 4], [-1, -1]);
+  face(stone, [3, -6], [8, -11], [13, -7], [9, 0], [4, 3], [1, 1]);
+  face(flank, [10, -5], [16, -8], [19, -4], [17, 1], [9, 6], [9, 1]);
+  face(chalk, [4, -7], [7, -11], [14, -13], [17, -9], [11, -7], [8, -8]);
+  line([6, -9], [13, -12], lip);
+  line([13, -3], [16, -6], deep);
+  line([6, 1], [8, -1], chalk);
+
+  const chip = (x: number, y: number, r: number) => {
+    const p = (u: number, z: number): Point => [
+      x + Math.round((r * u) / 5),
+      y - Math.round((r * z) / 5),
+    ];
+    poly(
+      [p(-5, 0), p(-4, 5), p(0, 8), p(4, 6), p(5, 1), p(1, -2)],
+      deep,
+      cleft,
+    );
+    face(stone, p(-4, 1), p(-3, 4), p(0, 3), p(-1, 0));
+    face(flank, p(1, 0), p(2, 4), p(3, 5), p(4, 1));
+    face(chalk, p(-3, 5), p(0, 7), p(3, 5), p(0, 4));
+    dot(p(-2, 5), lip, 2);
+  };
+  chip(-24, 4, 5);
+  chip(-28, 3, 3);
+  chip(23, 3, 6);
+  chip(27, 4, 3);
+  chip(4, 10, 5);
+  chip(-2, 11, 3);
+
+  // Moss overhangs the bright rock lip. Tufts mark the uphill direction.
+  function mossPatch(x: number, y: number, w: number) {
+    for (let i = 0; i < w; i++) {
+      const delta = Math.floor(i / 2);
+      const h = (i * 17 + w) % 4;
+      dot([x + i, y - delta], bark, 1, h + 2);
+      dot([x + i, y - delta], moss, 1, h + 1);
+      dot([x + i, y - 1 - delta], grass, 1, h > 1 ? 3 : 2);
+      if (i % 4 < 3) dot([x + i, y - 1 - delta], leaf);
+    }
+    dot([x + 2, y - 2], bud, 2);
+  }
+  mossPatch(-21, -24, 10);
+  mossPatch(-27, -11, 13);
+  mossPatch(7, -8, 7);
+  for (const [x, y] of [[-25, -5], [-19, -10], [-12, -24], [9, -4], [11, -6]]) {
+    dot([x, y], moss, 2, 1);
+    dot([x, y - 1], leaf);
+  }
+  function tuft(x: number, y: number) {
+    line([x - 3, y - 2], [x, y + 1], bark);
+    line([x + 1, y + 1], [x + 3, y - 3], bark);
+    dot([x, y - 4], grass, 2, 5);
+    dot([x, y - 4], leaf, 1, 3);
+    dot([x - 3, y - 3], leaf, 2, 2);
+    dot([x + 2, y - 2], grass, 2, 2);
+    dot([x + 3, y - 3], bud);
+  }
+  tuft(-19, -26);
+  tuft(-22, -14);
+  tuft(-31, 0);
+  tuft(-16, 7);
+  tuft(17, 7);
+  tuft(30, 0);
+  for (const [x, y] of [
+    [-12, 9],
+    [-10, 10],
+    [9, 10],
+    [13, 9],
+    [23, 6],
+    [-22, 6],
+    [-31, 2],
+  ]) {
+    dot([x, y], grass, 3);
+    dot([x, y - 1], leaf);
+  }
+  for (const [x, y] of variant
+    ? [
+        [14, 7],
+        [-21, 6],
+      ]
+    : [
+        [-14, 7],
+        [-11, 8],
+        [21, 6],
+      ]) {
+    dot([x, y - 3], bark, 1, 4);
+    dot([x - 1, y - 4], dormant ? "#c9915d" : "#fff7cf", 3, 2);
+    dot([x, y - 3], dormant ? "#f5c57f" : "#ff9937");
+  }
+}
+
+// The low granite knoll retains its grey-violet shoulders. The quarry
+// exposes a lighter, stepped face and a compact hoist over the cutting.
+export function paintHillQuarry(c: Ctx) {
+  const { poly, dot, line, oval } = pixelBrush(c);
+  const { cleft, deep, flank, stone, chalk, lip, sun } = granite;
+  const face = (tone: string, ...p: Point[]) => poly(p, tone, tone);
+
+  // The foot of the cut breaks into an earthen apron along the road.
+  oval([0, 1], 32, 12, "#567537");
+  poly(
+    [
+      [-31, -2],
+      [-16, -12],
+      [14, -10],
+      [31, -1],
+      [25, 4],
+      [12, 10],
+      [3, 15],
+      [-7, 14],
+      [-24, 6],
+    ],
+    "#ae7544",
+    "#774936",
+  );
+  face(
+    "#d9a362",
+    [-29, -2],
+    [-12, -11],
+    [13, -7],
+    [28, -1],
+    [11, 8],
+    [3, 13],
+    [-6, 12],
+    [-22, 5],
+  );
+  face("#876041", [-26, 0], [-13, -10], [23, -2], [18, 6], [4, 9], [-14, 7]);
+  for (const [x, y] of [
+    [4, 11],
+    [9, 9],
+    [-11, 8],
+    [-1, 11],
+    [1, 8],
+    [25, 2],
+  ]) {
+    dot([x, y], oak.deep, 3, 1);
+    dot([x, y - 1], oak.light, 2, 1);
+  }
+
+  ridge(c, granite);
   // Clean pick marks in the lit face of each bench.
   for (const [x, y, w, h] of [
     [-5, -14, 16, 6],

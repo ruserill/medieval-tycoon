@@ -8,6 +8,7 @@ import {
 } from "./drawing.ts";
 import { type Tile, type RuinKind, isMountain, ruinKind } from "./world.ts";
 import { mountainVariant, paintCrags } from "./biome-art";
+import { paintKnoll } from "./quarry-art";
 import { paintSeam } from "./mine-art";
 import { pixelBrush } from "./iso-town";
 import { TOWN_GROUND, TOWN_HEIGHT, TOWN_WIDTH, VILLAGE_RUIN } from "./town-art";
@@ -569,88 +570,8 @@ function fracturedPeak(c: Ctx, v: number) {
 }
 
 function rocks(c: Ctx, v: number) {
-  ellipse(c, 51, 27, 31, 11, "#29263e66");
-  poly(
-    c,
-    [
-      [27, 22],
-      [38, 6],
-      [51, 1],
-      [73, 14],
-      [80, 25],
-      [53, 39],
-      [25, 27],
-    ],
-    "#414152",
-  );
-  poly(
-    c,
-    [
-      [27, 22],
-      [38, 6],
-      [49, 2],
-      [44, 18],
-      [37, 29],
-      [25, 27],
-    ],
-    "#8b8889",
-  );
-  poly(
-    c,
-    [
-      [45, 3],
-      [55, 3],
-      [71, 13],
-      [60, 18],
-      [49, 15],
-    ],
-    "#b2a399",
-  );
-  poly(
-    c,
-    [
-      [45, 18],
-      [60, 18],
-      [71, 13],
-      [62, 29],
-      [52, 37],
-      [38, 29],
-    ],
-    "#676476",
-  );
-  line(
-    c,
-    [
-      [51, 4],
-      [49, 11],
-      [55, 17],
-      [50, 23],
-      [53, 29],
-      [48, 34],
-    ],
-    "#343243",
-    2.8,
-  );
-  line(
-    c,
-    [
-      [53, 17],
-      [45, 16],
-      [42, 21],
-    ],
-    "#373445",
-    1.8,
-  );
-  for (const [x, y, r] of [
-    [25, 28, 5],
-    [34, 30, 4],
-    [63, 34, 5],
-    [56, 38, 3],
-    [71, 30, 3.8],
-  ])
-    shard(c, x, y, r);
-  bareTree(c, 39 + v * 16, 12, 0.43);
-  tuft(c, 36, 33, 0.88);
+  c.translate(50, 26);
+  paintKnoll(c, true, v);
 }
 
 function village(c: Ctx) {

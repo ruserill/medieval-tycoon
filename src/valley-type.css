@@ -50,21 +50,149 @@
   outline: 3px solid #066763;
   outline-offset: 2px;
 }
-#app .tool-pic.illustration {
-  /* The 112 × 119 map sprites have transparent space above their base. */
-  overflow: clip;
+#app .tool .short-name {
+  display: none;
 }
-#app .tool-pic.illustration img {
-  image-rendering: pixelated;
-  transform: translateY(-27%) scale(1.55);
+#app .tool-pic img {
+  display: block;
 }
-#app .tool-pic.illustration img[data-art="forest"] {
-  transform: translateY(-17%) scale(1.19);
+#app .tool-pic {
+  width: 40px;
+  height: 40px;
+}
+#app .tool:disabled .tool-pic::after {
+  right: 0;
+  bottom: 0;
+}
+@media (max-width: 1050px) {
+  #app .tool-pic {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (max-width: 389px) {
+  #app .tool .short-name {
+    display: inline;
+  }
+  #app .tool .full-name {
+    display: none;
+  }
 }
 #app :is(.menu-row, .building-thumb, .tool-pic) img {
   image-rendering: pixelated;
 }
 
+/* The artwork is anchored to the ground on the map. Centre the painted
+   pixels in the workshop instead of centring their transparent canvases. */
+#app .menu-row .building-thumb {
+  pointer-events: none;
+}
+#app .building-thumb[data-art="house"] {
+  transform: translate(-3%, -34%) scale(1.78);
+}
+#app .building-thumb[data-art="tower"] {
+  transform: translate(-2%, -5%) scale(1.36);
+}
+#app .building-thumb[data-art="mine"] {
+  transform: translate(-1%, -36%) scale(1.78);
+}
+#app .building-thumb[data-art="farm"] {
+  transform: translate(-3%, -29%) scale(1.68);
+}
+#app .building-thumb[data-art="lumber"] {
+  transform: translateY(-35%) scale(1.78);
+}
+#app .building-thumb[data-art="well"] {
+  transform: translate(4%, -27%) scale(1.8);
+}
+#app .building-thumb[data-art="garden"] {
+  transform: translateY(-60%) scale(2.04);
+}
+#app .building-thumb[data-art="lantern"] {
+  transform: translate(4%, -36%) scale(2.05);
+}
+
+#app .clear-preview img {
+  pointer-events: none;
+  image-rendering: pixelated;
+  transform: translateY(3%);
+}
+#app
+  .clear-preview
+  :is(
+    [data-art="house"],
+    [data-art="farm"],
+    [data-art="lumber"],
+    [data-art="lantern"],
+    [data-art="well"]
+  ) {
+  transform: translateY(-24%) scale(1.34);
+}
+#app .clear-preview [data-art="hill"] {
+  transform: translateY(-33%) scale(1.48);
+}
+#app .clear-preview [data-art="garden"] {
+  transform: translateY(-45%) scale(1.54);
+}
+#app .clear-preview [data-art="tower"] {
+  transform: translateY(-5%) scale(1.1);
+}
+#app .clear-preview :is([data-art^="forest"], [data-art^="pines"]) {
+  transform: translateY(-7%);
+}
+
+#app .cost.gem-price:not(.short) {
+  color: #6c318e;
+}
+#app dialog #decoration-confirm .study-gems {
+  color: inherit;
+}
+#app .clear-yield > span > b:has(.cost) {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+#app #study-filter {
+  margin: 12px 0 0;
+  min-height: 40px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+#app #study-filter .filter-check {
+  display: grid;
+  place-items: center;
+  background: #fffae4;
+  border: 2px solid #734324;
+  border-radius: 3px;
+  box-shadow: inset 0 2px #d6ad73;
+}
+#app #study-filter .icon {
+  width: 15px;
+  height: 15px;
+  visibility: hidden;
+}
+#app #study-filter[aria-pressed="true"] .filter-check {
+  background: var(--forest);
+  box-shadow: inset 0 2px #96bb52;
+}
+#app #study-filter[aria-pressed="true"] .icon {
+  visibility: visible;
+  color: var(--cream);
+}
+#app #study-filter .filter-count {
+  min-width: 23px;
+  background: #6a3d22;
+  color: var(--cream);
+  padding: 2px 4px;
+  border-radius: 3px;
+  line-height: 1.25;
+}
 #app .house-yield {
   display: grid;
   gap: 4px;
@@ -155,9 +283,18 @@
     width: 17px;
     height: 17px;
   }
+  #app .tools {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  #app .bottom-bar .tool {
+    gap: 3px;
+    padding: 4px 1px 6px;
+  }
   #app .tool strong {
-    font-size: clamp(8px, 2.56vw, 12px);
+    font-size: clamp(9px, 2.7vw, 12px);
     line-height: 1.15;
+    white-space: nowrap;
   }
   #app .inspector:has(.production-panel) #do-action {
     white-space: normal;
@@ -205,5 +342,164 @@
   }
   #app .supply-link {
     overflow-wrap: anywhere;
+  }
+}
+
+/* In a short viewport, keep the map between two scrollable panels. */
+@media (max-height: 530px) {
+  #app .topbar {
+    --bar-height: 56px;
+    --control: 39px;
+    --currency-icon: 30px;
+    --units: 15px;
+    --note: 10px;
+    --space: 6px;
+  }
+  #app .bottom-bar {
+    padding: 6px 7px max(6px, env(safe-area-inset-bottom));
+    min-height: 0;
+  }
+  #app .bottom-bar .tool {
+    padding: 4px 2px 5px;
+    min-height: 46px;
+    justify-content: center;
+  }
+  #app .map-instructions {
+    display: none;
+  }
+  #app .topbar .brand .crest {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (min-width: 536px) and (max-height: 530px) {
+  #app .bottom-bar .tool {
+    flex-direction: row;
+    gap: 4px;
+  }
+  #app .bottom-bar .tool span {
+    min-width: 0;
+  }
+  #app .bottom-bar .tool strong {
+    font-size: clamp(10px, 1.7vw, 14px);
+  }
+  #app .bottom-bar .tool small {
+    display: none;
+  }
+  #app .bottom-bar .tool-pic {
+    height: 32px;
+    width: 32px;
+  }
+  #app .tool .full-name {
+    display: none;
+  }
+  #app .tool .short-name {
+    display: inline;
+  }
+  #app .game-layout .inspector-body h2 {
+    font-size: 17px;
+    line-height: 1.12;
+    margin-bottom: 5px;
+  }
+  #app .game-layout .inspector :is(.tile-art, .inspector-foot, .eyebrow) {
+    display: none;
+  }
+  #app .game-layout .inspector #do-action {
+    min-width: 0;
+    white-space: normal;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+  }
+  #app
+    .game-layout
+    .inspector:has(.production-panel):not(.collapsed)
+    .inspector-body {
+    display: block;
+    padding: 8px;
+  }
+  #app .game-layout .demo-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  #app .game-layout .demo-nav .secondary {
+    min-width: 0;
+    font-size: 10px;
+    padding-inline: 2px;
+    justify-content: center;
+    overflow-wrap: anywhere;
+  }
+  #app .game-layout .demo-nav .icon {
+    display: none;
+  }
+}
+@media (min-width: 536px) and (max-width: 760px) and (max-height: 530px) {
+  #app .game-layout {
+    --wing: clamp(148px, 27vw, 192px);
+  }
+  #app .game-layout:is(.demo, .first-steps, :not(.demo)) .journal,
+  #app .game-layout:not(.demo) .journal:has(#upgrade) {
+    width: var(--wing);
+    right: auto;
+    left: 9px;
+    top: 45px;
+    max-height: calc(100% - 96px);
+  }
+  #app .game-layout .journal .quest-card {
+    padding: 6px;
+  }
+  #app .game-layout:not(.overview) .inspector {
+    left: auto;
+    right: 8px;
+    top: 45px;
+    bottom: auto;
+    width: var(--wing);
+    max-height: calc(100% - 54px);
+  }
+  #app .game-layout .inspector-body {
+    padding: 8px;
+  }
+  #app .game-layout .inspector-body h2 {
+    padding-right: 24px;
+  }
+  #app .game-layout .inspector #tile-action {
+    flex-wrap: wrap;
+  }
+  #app .game-layout:not(.overview) .world .map-controls,
+  #app .game-layout:not(.demo) .journal:has(#upgrade) + .world .map-controls {
+    left: 8px;
+    bottom: 8px;
+    right: auto;
+    top: auto;
+    flex-direction: row;
+    padding: 2px;
+  }
+  #app .game-layout .map-controls i {
+    display: none;
+  }
+  #app .game-layout #route-guide {
+    left: 8px;
+    max-width: var(--wing);
+    padding: 4px;
+    gap: 4px;
+  }
+  #app .game-layout #route-guide #route-info {
+    min-width: 0;
+  }
+}
+@media (min-width: 761px) and (max-height: 530px) {
+  #app .game-layout .journal :is(.chronicle-art, h1, .intro, .kingdom-card),
+  #app .game-layout .quest-card .section-label {
+    display: none;
+  }
+  #app .game-layout .journal h2 {
+    font-size: 18px;
+    margin: 2px 0 5px;
+  }
+  #app .game-layout .inspector-body {
+    padding: 8px;
+  }
+  #app .game-layout:not(.overview) .map-controls {
+    bottom: 10px;
   }
 }

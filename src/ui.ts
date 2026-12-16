@@ -431,7 +431,7 @@ export function tilePanel(
     detail = "";
   let label = "",
     error: string | null = null,
-    cost: Resources | undefined;
+    cost: Price | undefined;
   let action:
     | "tap"
     | "build"
@@ -826,6 +826,15 @@ export function tilePanel(
         description = craftDescription(s.level, tool);
         detail = "";
         kicker = "ПЛАН ПОСТРОЙКИ";
+      } else if (cost.gems && t.terrain === "grass") {
+        title = BUILDINGS[tool].name;
+        tag = "Украшение";
+        kicker = "ПОКУПКА ЗА ГЕМЫ";
+        description = BUILDINGS[tool].description;
+        detail = info.fields.has(t)
+          ? '<p class="hint">Украшение займёт пшеничное поле.</p>'
+          : "";
+        label = "К покупке";
       } else if (tool === "house" && t.terrain === "grass") {
         title = BUILDINGS.house.name;
         kicker = "ИЗМЕНЕНИЕ ДОХОДА ДОЛИНЫ";
@@ -917,6 +926,24 @@ export function demolitionLabel(t: Tile) {
   }
 }
 
+export function decorationConfirmation(
+  s: State,
+  t: Tile,
+  building: Buildable,
+  price: number,
+) {
+  return `<div class="eyebrow">УКРАШЕНИЕ · ${t.x} / ${t.y}</div>
+    <h2>${BUILDINGS[building].name}</h2>
+    <div class="clear-preview"><img data-art="${building}" alt=""/></div>
+    <div class="clear-yield"><span>Цена ${gemCost(price)}</span>
+      <span>В казне ${gemCost(s.gems.balance)}</span>
+      <span>Останется ${gemCost(s.gems.balance - price)}</span></div>
+    ${stats(s).fields.has(t) ? '<p class="short">Здесь растёт пшеница. Украшение займёт поле и уменьшит урожай.</p>' : ""}
+    <p class="hint">При сносе гемы не возвращаются.</p>
+    <div class="clear-buttons"><button id="decoration-cancel" class="secondary">Отмена</button>
+    <button id="decoration-confirm" class="primary">Купить за ${gemCost(price)}</button></div>`;
+}
+
 export function demolitionPanel(s: State, t: Tile) {
   const plan = demolitionPlan(s, t);
   if (!plan) return "";
@@ -941,7 +968,7 @@ export function demolitionPanel(s: State, t: Tile) {
   return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
     <h2>${demolitionLabel(t)}?</h2>
     <div class="clear-preview"><img data-art="${from}" alt=""/>${icon("arrow")}<img data-art="${to}" alt=""/></div>
-    <p>${effect}${t.building ? " Снос бесплатный, без возврата ресурсов." : ""}</p>
+    <p>${effect}${isDecoration(t) ? " При сносе гемы не возвращаются." : t.building ? " Снос бесплатный, без возврата ресурсов." : ""}</p>
     ${plan.bridges && t.building === "road" ? `<p class="short"><strong>Дорога служит опорой моста. Вместе с ней разберём настил. Секций — ${plan.bridges}.</strong></p>` : ""}
     ${plan.bridges > 1 && t.building === "bridge" ? `<p class="short">Мост разберём целиком. Секций — ${plan.bridges}.</p>` : ""}
     ${plan.disconnected ? `<p class="short">${plan.disconnected === 1 ? "Деревня потеряет связь с поместьем." : `Потеряют связь с поместьем сразу несколько деревень (${plan.disconnected}).`} Уровни и прогресс сохранятся.</p>` : ""}
@@ -1083,7 +1110,7 @@ export function buildingsMenu(s: State, quick: boolean) {
     )
     .map(
       (b) => `
-    ${b === "well" ? '<div class="eyebrow research-heading">Украшения</div>' : ""}
+    ${b === "well" ? `<div class="eyebrow research-heading">Украшения${s.level >= UNLOCK.well ? " за гемы" : ""}</div>` : ""}
     <button class="menu-row" data-build="${b}" ${s.level < UNLOCK[b] ? "disabled" : ""}>
       <img class="building-thumb" data-art="${b}" alt=""/><span><strong>${BUILDINGS[b].name}</strong><small>${buildingDescription(s, b)}</small></span>
       <span>${s.level < UNLOCK[b] ? "Ур. " + UNLOCK[b] : amount(buildCost(s, b), s)}</span>
@@ -1125,31 +1152,53 @@ function towerDescription(s: State) {
     (towerRadius(s) === 4 ? " клетки." : " клеток.")
   );
 }
+function studyHorizon(s: State) {
+  return Math.min(s.level + 1, Math.max(LEVEL_CAP, s.level));
+}
+
 export function improvementsMenu(s: State) {
-  const studies = improvementIds.filter(
-    (id) =>
-      id !== "dailySkips" && IMPROVEMENTS[id].level <= Math.max(11, s.level),
-  );
-  const levels = [
-    ...new Set([
-      ...studies.map((id) => IMPROVEMENTS[id].level),
-      GEM_STRENGTH_LEVEL,
-    ]),
-  ].sort((a, b) => a - b);
+  if (s.level < IMPROVEMENTS.purse.level) return "";
+  const horizon = studyHorizon(s);
+  const groups = new Map<number, string[]>();
+  let completed = 0;
+  function add(level: number, full: boolean, render: () => string) {
+    if (level > horizon) return;
+    if (full) {
+      completed++;
+      if (s.hideCompletedStudies) return;
+    }
+    if (!groups.has(level)) groups.set(level, []);
+    groups.get(level)!.push(render());
+  }
+  for (const id of improvementIds) {
+    if (id === "dailySkips") continue;
+    const { level, max } = IMPROVEMENTS[id];
+    add(level, s.improvements[id] >= max, () => improvementRow(s, id));
+  }
+  if (!s.powerTrial)
+    add(GEM_STRENGTH_LEVEL, s.gems.rank >= GEM_STRENGTH_PRICES.length, () =>
+      gemPowerRow(s),
+    );
   return `<div class="eyebrow">СОВЕТ МАСТЕРОВ</div><h2>Улучшения</h2>
     <div class="study-balance">${amount(coins(s.resources.gold))}${s.level >= GEM_LEVEL && !s.powerTrial ? gemCost(s.gems.balance) : ""}</div>
-    ${levels
-      .map(
-        (
-          level,
-        ) => `<div class="eyebrow research-heading">Столица · уровень ${level}</div>
-      <div class="menu-list">${studies
-        .filter((id) => IMPROVEMENTS[id].level === level)
-        .map((id) => improvementRow(s, id))
-        .join("")}
-      ${level === GEM_STRENGTH_LEVEL && !s.powerTrial ? gemPowerRow(s) : ""}</div>`,
-      )
-      .join("")}`;
+    <button type="button" class="secondary" id="study-filter" aria-pressed="${!!s.hideCompletedStudies}">
+      <span class="filter-check" aria-hidden="true">${icon("check")}</span>
+      Скрыть изученные <span class="filter-count">${completed}</span>
+    </button>
+    ${
+      groups.size
+        ? [...groups]
+            .sort(([a], [b]) => a - b)
+            .map(
+              ([
+                level,
+                rows,
+              ]) => `<div class="eyebrow research-heading">Столица · уровень ${level}</div>
+      <div class="menu-list">${rows.join("")}</div>`,
+            )
+            .join("")
+        : '<p class="study-empty" role="status">Все исследования этой главы изучены.</p>'
+    }`;
 }
 const gemCost = (n: number) =>
   `<span class="study-gems" aria-label="Гемы ${number(n)}">${resourceImage("gems")}${number(n)}</span>`;
@@ -1288,8 +1337,8 @@ export function strengthPanel(s: State, t: Tile) {
     <p>Очко разведки стоит ${landPointPrice(s.improvements.discount)} золота. Сила сокращает число нажатий при той же цене. На реке сила ×${trial?.river === false ? 1 : 2}, на холме ×${trial?.mountain === false ? 1 : 4}. Удерживайте клетку или кнопку для повтора. Золото за нажатие зависит от уровня выбранного поселения. Сила влияет только на прогресс.</p>
     <div class="power-example">${example}</div>
     <label class="quick"><input id="land-total" type="checkbox" ${s.showLandTotal ? "checked" : ""}/> Показывать на карте остаток до открытия</label>
-    <div class="menu-list">${improvementRow(s, "strength")}</div>
-    ${s.level >= IMPROVEMENTS.masterStrength.level ? `<div class="menu-list">${improvementRow(s, "masterStrength")}</div>` : ""}
+    ${studyHorizon(s) >= IMPROVEMENTS.strength.level ? `<div class="menu-list">${improvementRow(s, "strength")}</div>` : ""}
+    ${studyHorizon(s) >= IMPROVEMENTS.masterStrength.level ? `<div class="menu-list">${improvementRow(s, "masterStrength")}</div>` : ""}
     ${trial ? testPowerPanel(trial, power) : s.level >= GEM_LEVEL ? `<button class="secondary supply-link" data-open-gems>${resourceImage("gems")}Самоцветная кирка · +${s.gems.rank * GEM_STRENGTH_STEP} к силе ${icon("arrow")}</button>` : ""}`;
 }
 export const foodPresets = [0, 50, 100, 150] as const;

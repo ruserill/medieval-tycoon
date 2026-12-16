@@ -141,6 +141,8 @@ export interface State extends Chart {
   banner: Banner;
   bellsMuted?: true;
   showLandTotal?: true;
+  hideCompletedStudies?: true;
+  hideLandPrices?: true;
   powerTrial?: PowerTrial;
   improvements: Record<Improvement, number>;
   tickMs: number;

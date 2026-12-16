@@ -67,6 +67,7 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await load(page, serialize(newGame(Date.parse("2026-01-01T12:00:00Z"), 7)));
   let { click } = await map(page);
   await expect(page.locator("[data-tool=road]")).toBeDisabled();
+  await expect(page.locator("[data-tool=improve]")).toBeDisabled();
   await click(0, 0, 39);
   await expect(page.locator("#goal-progress")).toHaveAttribute(
     "aria-valuenow",
@@ -134,6 +135,9 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await click(-1, 4);
   expect(await gold(page)).toBe(12876);
   await page.locator("[data-tool=improve]").click();
+  await expect(page.locator("[data-study]")).toHaveCount(2);
+  await expect(page.locator("[data-study-gems=collector]")).toBeDisabled();
+  await expect(page.locator("[data-study=discount]")).toHaveCount(0);
   await page.locator("[data-improve=purse]").click();
   await expect(page.locator("[data-improve=purse]")).toContainText("1 / 8");
   await page.locator("#modal-close").click();
@@ -2371,6 +2375,8 @@ test.describe("growing hamlets", () => {
     const { click } = await map(page);
     await click(1, 0);
     await click(1, 0);
+    await expect(page.locator("#decoration-confirm")).toContainText("1");
+    await page.locator("#decoration-confirm").click();
     await page.reload();
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "data-art",

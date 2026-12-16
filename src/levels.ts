@@ -13,7 +13,7 @@ export const MATERIALS = [
 ] as const;
 export type Material = (typeof MATERIALS)[number];
 export type Stock = Record<Material, number>;
-export type Price = Resources & Partial<Stock>;
+export type Price = Resources & Partial<Stock> & { gems?: number };
 export const emptyStock = (): Stock => ({
   stone: 0,
   iron: 0,

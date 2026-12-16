@@ -3,6 +3,7 @@ import { isCraft } from "./levels";
 import {
   type State,
   type Tile,
+  type RuinSight,
   getTile,
   directions,
   routeLink,
@@ -123,7 +124,7 @@ function ripple(c: Ctx, frame: number) {
 const faces = ["turf", "bank", "falls", "shore"] as const;
 type Face = (typeof faces)[number];
 const faceHeight = 66;
-function edge(c: Ctx, kind: Face, side: number, reeds = false) {
+function edge(c: Ctx, kind: Face, side: number, reeds: boolean, trim: boolean) {
   const light = side < 0;
   const rand = die(light ? 341 : 405);
   c.translate(50, centre);
@@ -185,6 +186,16 @@ function edge(c: Ctx, kind: Face, side: number, reeds = false) {
       }
     }
   }
+  // Faces are layered after the ground. At a corner, the first 12 columns
+  // would otherwise overlap the diamond one row in front (centre y = 48).
+  // Match diamond() at pixel centres, including the mirrored left face.
+  if (trim)
+    for (let x = 0; x < 12; x++)
+      c.clearRect(x, 24 + Math.floor((x + 1) / 2), 1, 12);
+  // The foam and grass highlights at the opposite tip also stop at the
+  // corner, even if the neighbouring surface is still in the mist.
+  for (let x = 40; x < 48; x++)
+    c.clearRect(x, -8, 1, 8 - 24 + Math.floor((x + 1) / 2));
 }
 
 function wheat(c: Ctx) {
@@ -332,23 +343,18 @@ export function paintLandTextures(texture: Texture) {
   for (let i = 0; i < waveCount; i++)
     texture(`ripple-${i}`, width, height, (c) => ripple(c, i), 1);
   for (const face of faces)
-    for (const side of [-1, 1]) {
-      texture(
-        `${face}-${side}`,
-        width,
-        faceHeight,
-        (c) => edge(c, face, side),
-        1,
-      );
-      if (face === "bank" || face === "shore")
-        texture(
-          `${face}-${side}-reeds`,
-          width,
-          faceHeight,
-          (c) => edge(c, face, side, true),
-          1,
-        );
-    }
+    for (const side of [-1, 1])
+      for (const reeds of face === "bank" || face === "shore"
+        ? [false, true]
+        : [false])
+        for (const trim of face === "shore" ? [false] : [false, true])
+          texture(
+            edgeKey(face, side, reeds, trim),
+            width,
+            faceHeight,
+            (c) => edge(c, face, side, reeds, trim),
+            1,
+          );
   for (let mask = 0; mask < 16; mask++)
     texture(`track-${mask}`, width, height, (c) => path(c, mask), 1);
 }
@@ -483,11 +489,25 @@ export function drawFieldFences(
   }
 }
 
+function edgeKey(face: Face, side: number, reeds: boolean, trim: boolean) {
+  return `${face}-${side}${reeds ? "-reeds" : ""}${trim ? "-trim" : ""}`;
+}
+
+function visibleFace(t?: Tile, n?: Tile): Face | undefined {
+  if (!t?.revealed) return;
+  const water = t.terrain === "water";
+  if (!n?.revealed) return water ? "falls" : "turf";
+  if (water === (n.terrain === "water")) return;
+  if ((t.bridgeAxis || n.bridgeAxis) && routeLink(t, n)) return;
+  return water ? "shore" : "bank";
+}
+
 export function drawTerrainDetails(
   scene: Phaser.Scene,
   world: Phaser.GameObjects.Container,
   s: State,
   sorted: Tile[],
+  ruins: ReadonlyMap<Tile, RuinSight>,
 ) {
   const moving =
     scene.cameras.main.zoom >= 0.75 &&
@@ -514,30 +534,27 @@ export function drawTerrainDetails(
         });
       world.add(sparkle);
     }
+    const left = getTile(s, t.x, t.y + 1);
+    const right = getTile(s, t.x + 1, t.y);
     for (const side of [-1, 1]) {
-      const n = getTile(
-        s,
-        t.x + (side === 1 ? 1 : 0),
-        t.y + (side === -1 ? 1 : 0),
-      );
-      let face: Face;
-      if (!n?.revealed) face = water ? "falls" : "turf";
-      else if (water === (n.terrain === "water")) continue;
-      else if ((t.bridgeAxis || n.bridgeAxis) && routeLink(t, n)) continue;
-      else face = water ? "shore" : "bank";
+      const n = side === 1 ? right : left;
+      const face = visibleFace(t, n);
+      if (!face) continue;
+      // Extend a straight bank into its next segment. At a bend or a
+      // change of height, leave the foreground plot's surface untouched.
+      const front = getTile(s, t.x + 1, t.y + 1);
+      const trim =
+        face !== "shore" &&
+        !!front &&
+        (front.revealed || ruins.has(front)) &&
+        visibleFace(side === 1 ? left : right, front) !== face;
       const bank = water ? n : t;
       const reeds =
         (face === "bank" || face === "shore") &&
         bank?.terrain === "grass" &&
         !bank.building &&
         Math.abs(t.x * 7 + t.y * 5 + side) % 3 === 0;
-      layer(
-        scene,
-        world,
-        t,
-        `${face}-${side}${reeds ? "-reeds" : ""}`,
-        faceHeight,
-      );
+      layer(scene, world, t, edgeKey(face, side, reeds, trim), faceHeight);
     }
   }
 }

@@ -375,6 +375,14 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       if (data.showLandTotal !== true) return null;
       s.showLandTotal = true;
     }
+    if (data.hideCompletedStudies !== undefined) {
+      if (data.hideCompletedStudies !== true) return null;
+      s.hideCompletedStudies = true;
+    }
+    if (data.hideLandPrices !== undefined) {
+      if (data.hideLandPrices !== true) return null;
+      s.hideLandPrices = true;
+    }
     // Retired expedition orders were spending limits, never prepaid deposits.
     // Ignore them on load so an old save cannot spend or mint any gold.
     for (const r of RESOURCE_KEYS) {

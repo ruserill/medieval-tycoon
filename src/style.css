@@ -63,7 +63,6 @@ a {
 }
 #app {
   height: 100dvh;
-  min-height: 640px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -949,9 +948,6 @@ a {
   object-fit: contain;
   min-height: 0;
   filter: drop-shadow(0 2px 1px #46351e27);
-}
-.tool-pic.illustration img {
-  transform: translateY(-23%) scale(1.64);
 }
 .tool:disabled .tool-pic {
   filter: saturate(0.7);
@@ -1969,9 +1965,6 @@ dialog:has(.clear-buttons) p {
   }
 }
 @media (max-width: 760px) {
-  #app {
-    min-height: 530px;
-  }
   .topbar {
     height: 114px;
     padding: 12px 14px 10px;

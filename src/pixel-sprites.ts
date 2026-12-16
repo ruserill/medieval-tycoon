@@ -109,11 +109,6 @@ function single(c: Ctx, draw: Paint, kind: string) {
       draw(c, "flowers", -15, -3, 13);
       draw(c, "flowers", 14, 10, 9, true);
       break;
-    case "hill":
-      shadow(c, 0, 3, 31);
-      draw(c, kind, 0, 13, 54);
-      draw(c, "flowers", -20, 10, 10);
-      break;
     case "village":
       shadow(c, 0, 3, 30);
       draw(c, "linden", -22, 5, 20);
@@ -144,7 +139,7 @@ export function paintFigures(
     tex.refresh();
     tex.setFilter(nearest);
   }
-  for (const name of ["meadow", "hill", "village"]) {
+  for (const name of ["meadow", "village"]) {
     const [x, y] = anchors[name] ?? [80, 140];
     figure(name, 112, 119, [x * 0.7, y * 0.7], (c) => single(c, draw, name));
   }

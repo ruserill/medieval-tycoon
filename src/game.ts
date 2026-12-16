@@ -17,7 +17,12 @@ import {
   emptyStock,
 } from "./levels.ts";
 export * from "./levels.ts";
-import { ACTIVE_TICKS, ACTIVE_TAPS, GEM_STRENGTH_STEP } from "./gems.ts";
+import {
+  ACTIVE_TICKS,
+  ACTIVE_TAPS,
+  GEM_LEVEL,
+  GEM_STRENGTH_STEP,
+} from "./gems.ts";
 import {
   type Buildable,
   type Building,
@@ -26,6 +31,7 @@ import {
   type Resources,
   type Specialty,
   isLandmark,
+  isDecoration,
   DECORATIONS,
   discoverSite,
   tileSlot,
@@ -122,9 +128,11 @@ export const foodReserve = (s: State, harvest: number) =>
   Math.round(Math.ceil(harvest) / foodDecay(s));
 
 export const canAfford = (s: State, cost: Price) =>
+  s.gems.balance >= (cost.gems ?? 0) &&
   RESOURCE_KEYS.every((r) => s.resources[r] >= cost[r]) &&
   MATERIALS.every((m) => s.materials[m] >= (cost[m] ?? 0));
 function pay(s: State, cost: Price) {
+  if (cost.gems) s.gems.balance -= cost.gems;
   for (const r of RESOURCE_KEYS) s.resources[r] -= cost[r];
   for (const m of MATERIALS) s.materials[m] -= cost[m] ?? 0;
 }
@@ -134,9 +142,9 @@ function collectGold(s: State, gold: number) {
 
 export const COSTS: Record<Buildable, Price> = {
   ...forCrafts((c) => c.price),
-  well: coins(180),
-  garden: coins(140),
-  lantern: coins(90),
+  well: { ...coins(0), gems: 2 },
+  garden: { ...coins(0), gems: 1 },
+  lantern: { ...coins(0), gems: 1 },
   road: coins(8),
   forest: coins(FORESTS[1].gold),
   tower: coins(2000),
@@ -148,9 +156,9 @@ export const COSTS: Record<Buildable, Price> = {
 };
 export const UNLOCK: Record<Buildable, number> = {
   ...forCrafts((c) => c.unlock),
-  well: 2,
-  garden: 2,
-  lantern: 2,
+  well: GEM_LEVEL,
+  garden: GEM_LEVEL,
+  lantern: GEM_LEVEL,
   road: 2,
   forest: FORESTS[1].unlock,
   tower: 3,
@@ -264,6 +272,8 @@ export const BUILDINGS: Record<
   },
 };
 export function roadSiteError(t: Tile): string | null {
+  if (isDecoration(t))
+    return "Сначала уберите украшение через карточку. Гемы не возвращаются.";
   if (isGemSite(t)) return "Самоцветная жила защищена. Проведите дорогу рядом.";
   if (t.forestLevel && t.forestLevel >= 4)
     return "Этот лес улучшен за гемы. Для вырубки откройте его карточку.";
@@ -349,8 +359,11 @@ export function buildError(
         ? "Дом лишит соседей работы и снизит доход. Выберите другой луг."
         : "Доход упадёт из-за нехватки еды. Пополните запас или смените луг.";
   }
-  if (!canAfford(s, buildCost(s, b)))
-    return "Не хватает ресурсов для строительства.";
+  const cost = buildCost(s, b);
+  if (!canAfford(s, cost))
+    return cost.gems
+      ? "Не хватает гемов. Загляните в казну."
+      : "Не хватает ресурсов для строительства.";
   return null;
 }
 export function build(
