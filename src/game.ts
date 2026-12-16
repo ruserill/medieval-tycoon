@@ -1114,7 +1114,7 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         current: s.explored,
         target: 16,
         alternate: { label: "Улучшения", current: ranks, target: 6 },
-        unlock: "Дозорная башня и казна",
+        unlock: "Дозорная башня и подарок дня",
       };
     case 3:
       return {

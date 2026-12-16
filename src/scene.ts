@@ -226,6 +226,7 @@ export class ValleyScene extends Phaser.Scene {
   private lastView?: { x: number; y: number; zoom: number; still: boolean };
   private normalZoom = 1;
   private manualZoom = false;
+  private readonly freshMap: boolean;
   private overview = false;
   private globalAtlas = false;
   private atlasTexture?: Phaser.Textures.CanvasTexture;
@@ -247,6 +248,7 @@ export class ValleyScene extends Phaser.Scene {
     },
   ) {
     super("valley");
+    this.freshMap = !initialView && state().explored === 4;
   }
 
   preload() {
@@ -266,27 +268,10 @@ export class ValleyScene extends Phaser.Scene {
         );
       return this.initialView.zoom;
     }
-    const narrow = this.scale.width < 600;
-    if (!this.initialView && this.state().explored === 4) {
-      // Keep all eight neighbouring plots reachable on the smallest screens.
-      const { width, height } = this.scale;
-      if (width >= 536 && height < 410) {
-        // The landscape HUD places one panel on either side of the estate.
-        const wing =
-          width <= 760
-            ? Math.min(192, Math.max(148, width * 0.27))
-            : width * 0.23;
-        return Math.min(
-          1.6,
-          (width - 2 * (wing + 12)) / 288,
-          (height - 12) / 242,
-        );
-      }
-      return narrow
-        ? Math.min(1.05, Math.floor((this.scale.width - 16) / 2.88) / 100)
-        : 1.6;
-    }
-    return narrow ? 0.92 : 1.15;
+    // Resize events from mobile browser chrome must not change the
+    // opening scale as soon as the player reveals the first plot.
+    if (this.freshMap) return 0.8;
+    return this.scale.width < 600 ? 0.92 : 1.15;
   }
 
   create() {

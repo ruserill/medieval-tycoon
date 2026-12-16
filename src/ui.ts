@@ -1322,7 +1322,7 @@ export function improvementsMenu(s: State) {
       gemPowerRow(s),
     );
   return `<div class="eyebrow">СОВЕТ МАСТЕРОВ</div><h2>Улучшения</h2>
-    <div class="study-balance">${amount(coins(s.resources.gold))}${s.level >= GEM_LEVEL && !s.powerTrial ? gemCost(s.gems.balance) : ""}</div>
+    <div class="study-balance">${amount(coins(s.resources.gold))}${!s.powerTrial ? gemCost(s.gems.balance) : ""}</div>
     <button type="button" class="secondary" id="study-filter" aria-pressed="${!!s.hideCompletedStudies}">
       <span class="filter-check" aria-hidden="true">${icon("check")}</span>
       Скрыть изученные <span class="filter-count">${completed}</span>

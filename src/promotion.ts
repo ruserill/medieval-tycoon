@@ -149,8 +149,8 @@ export function levelUpPanel(s: State, townArt: string) {
   if (level === GEM_LEVEL && !s.powerTrial)
     additions.push({
       key: "gems",
-      name: "Казна",
-      detail: "Забирайте гемы за вход и активную игру.",
+      name: "Подарок дня",
+      detail: "Забирайте ежедневный подарок в казне.",
     });
   for (const [rank, forest] of Object.entries(FORESTS)) {
     if (rank === "1" || forest.unlock !== level) continue;

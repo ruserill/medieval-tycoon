@@ -132,10 +132,17 @@ test.describe("phone controls", () => {
     page,
   }) => {
     await start(page);
-    await expect(page.locator("#gems-card")).toBeHidden();
+    await expect(page.locator("#zoom")).toHaveText("80%");
+    await expect(page.locator("#gems-card")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#gems")).toHaveText("10");
+    await page.locator("#gems-card").tap();
+    await expect(page.locator("#gem-balance")).toHaveText("10");
+    await expect(page.locator("[data-reward=daily]")).toBeDisabled();
+    await expect(page.locator("#modal")).toContainText("Откроется с уровня 3");
+    await page.locator("#modal-close").tap();
     await page.locator("#resources-toggle").tap();
     await expect(page.locator("#resources-list #gems-card")).toHaveCount(0);
-    await expect(page.locator("#gems")).toBeHidden();
+    await expect(page.locator("#gems")).toBeVisible();
     await page.locator("#resources-toggle").tap();
     const box = (await page.locator("#game").boundingBox())!;
     const zoom = parseFloat(await page.locator("#zoom").innerText()) / 100;

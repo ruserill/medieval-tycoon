@@ -66,6 +66,8 @@ test("a fresh start removes the campaign and backup and cannot be undone by stal
   for (const window of [page, other]) {
     await expect(art(window)).toHaveAttribute("data-art", "town-manor-1-amber");
     await expect(window.locator("#tile-kicker")).toContainText("2×2");
+    await expect(window.locator("#zoom")).toHaveText("80%");
+    await expect(window.locator("#gems")).toHaveText("10");
     await expect(window.locator("#modal")).toBeHidden();
   }
   await other.close();

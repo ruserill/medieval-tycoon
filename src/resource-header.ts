@@ -18,7 +18,7 @@ import {
   TICK_SECONDS,
   UNLOCK,
 } from "./game";
-import { GEM_LEVEL, rewardReady } from "./gems";
+import { rewardReady } from "./gems";
 import {
   resourceNames,
   resourceImage,
@@ -176,7 +176,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     el("food-warning").hidden = percent >= 0;
     label(toggle, percent < 0 ? "Ресурсы · Не хватает еды" : "Ресурсы");
     const gems = el("gems-card");
-    gems.hidden = state.level < GEM_LEVEL || !!state.powerTrial;
+    gems.hidden = !!state.powerTrial;
     const ready = rewardReady(state, "daily") || rewardReady(state, "active");
     gems.classList.toggle("reward-ready", ready);
     el("gems").textContent = compact(state.gems.balance);
