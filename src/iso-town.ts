@@ -1056,10 +1056,9 @@ export function paintIsoTown(
     if (capital) {
       hearth(b);
       if (level >= 4) portal(b, colour, true);
-      if (level === 5) chest(b, -45, 19);
+      if (level >= 5) councilBench(b);
     } else {
-      if (level === 5) chest(b, -45, 19);
-      if (level >= 6) pig(b, -35, 16);
+      if (level >= 5) pig(b, -35, 16);
       if (level === 7 || level === 8) well(b, 35, -15);
       tree(b, -72, -2, 11, true);
       if (level >= 4 && level < 6) {
@@ -1441,6 +1440,27 @@ function sheaves(b: Brush, x: number, y: number) {
     line(f(-3, 6), f(3, 6), berry);
     line(f(-3, 5), f(3, 5), bark);
   }
+}
+
+// The spur from the hall ends beside a bench, parallel to the left fence.
+// Its feet sit inside the front rail and clear of the two left-hand roads.
+function councilBench({ line, poly, dot }: Brush) {
+  const p = corner(-31, 20);
+  poly([p(-1, -1), p(19, -1), p(19, 4), p(-1, 4)], "#946038", "#946038");
+  for (const i of [16, 1]) {
+    const [x, y] = p(i, 0);
+    dot([x - 1, y - 4], ink, 3, 5);
+    dot([x, y - 3], board, 1, 3);
+    const [u, v] = p(i, 4);
+    dot([u - 1, v - 9], ink, 3, 10);
+    dot([u, v - 8], wood, 1, 8);
+  }
+  poly([p(0, 4, 7), p(18, 4, 7), p(18, 4, 9), p(0, 4, 9)], wood, bark);
+  line(p(0, 4, 9), p(18, 4, 9), honey);
+  poly([p(0, 0, 4), p(18, 0, 4), p(18, 4, 4), p(0, 4, 4)], board, ink);
+  line(p(0, 1, 4), p(17, 1, 4), honey);
+  line(p(0, 2, 4), p(17, 2, 4), wood);
+  line(p(0, 0, 3), p(17, 0, 3), bark);
 }
 
 function chest(b: Brush, x: number, y: number) {
