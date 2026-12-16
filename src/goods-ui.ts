@@ -16,6 +16,7 @@ import {
   residents,
   townGold,
   townPayout,
+  specialtyRadius,
   adjustedRate,
   tapGold,
   foodDecay,
@@ -149,7 +150,7 @@ export function ledgerPanel(
     newPopulation,
     s.resources.food - price.food,
   );
-  const merchants = specialty === "gold" && !capital;
+  const merchants = specialty === "gold" && !capital && !!specialtyRadius(rank);
   const income = (level: number) =>
     rateNumber(townPayout(level, capital, specialty).total);
   return `<div class="eyebrow">${capital ? "СТОЛИЦА" : "ДЕРЕВНЯ"} · УРОВЕНЬ ${rank} → ${n}</div><h2>Запасы для роста</h2>
@@ -179,7 +180,7 @@ export function ledgerPanel(
       return `<div class="ledger-line ${missing ? "" : "enough"}">${resourceImage(r)}<div><b>${names[r]}</b><span>${number(v)} / ${number(need)}</span><small>${hint}</small></div><strong>${missing ? "Ещё " + number(missing) : "Готово"}</strong></div>`;
     })
     .join("")}</div>
-  <div class="ledger-footer">${merchants ? "С торговцами (+25%)" : "Базовый доход"} ${income(rank)} → ${income(n)} за 9 с до поправки на еду<br>Жители ${number(residents(rank))} → ${number(residents(n))}<br>За нажатие ${tapGold(s, rank, capital)} → ${tapGold(s, n, capital)}
+  <div class="ledger-footer">${merchants ? "С торговцами (+25%)" : specialty === "gold" && !capital && specialtyRadius(n) ? "На следующем уровне вернутся торговцы (+25%)<br>Доход" : "Базовый доход"} ${income(rank)} → ${income(n)} за 9 с до поправки на еду<br>Жители ${number(residents(rank))} → ${number(residents(n))}<br>За нажатие ${tapGold(s, rank, capital)} → ${tapGold(s, n, capital)}
   ${canAfford(s, price) ? `<br>После оплаты останется ${number(after.stock)} еды · ${percentLabel(after.percent)} к доходу` : ""}</div>${stockLink(s)}`;
 }
 export function craftDescription(level: number, b: Craft) {

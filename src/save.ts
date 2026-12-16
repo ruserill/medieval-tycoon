@@ -149,6 +149,8 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     t.terrain !== "grass"
   )
     return false;
+  // Older saves allowed occupations at rank 2. Keep the choice dormant
+  // until the village reaches the first local requirement.
   if (
     t.specialty !== undefined &&
     (typeof t.specialty !== "string" ||

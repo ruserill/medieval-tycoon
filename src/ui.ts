@@ -30,6 +30,11 @@ import {
   goldMineYield,
   fieldYield,
   SPECIALTIES,
+  HEART_LEVEL,
+  GROVE_LEVEL,
+  GROVE_RADIUS,
+  radiusLabel,
+  specialtyRadius,
   workshopOffer,
   specialtyOffer,
   isWorkshop,
@@ -600,23 +605,35 @@ export function tilePanel(
           t.specialty,
         ) + detail;
       if (b === "village") {
-        if ((t.rank ?? 1) >= 2)
-          detail += `<button id="specialty" class="secondary">${icon(t.specialty === "food" ? "wheat" : t.specialty === "wood" ? "axe" : "coin")}${t.specialty ? SPECIALTIES[t.specialty].name : "Выбрать занятие"}</button>`;
-        if (t.specialty === "gold") {
-          description =
-            "Торговцы дают +25% к доходу за 9 секунд. За клик сумма прежняя.";
-        } else if (t.specialty) {
-          const scope = villageScope(s, t, info);
-          const sites = t.specialty === "food" ? "Ферм" : "Лесопилок";
-          description = SPECIALTIES[t.specialty].detail;
-          detail += `<button type="button" class="scope-note" id="show-village-area" title="Показать область деревни">${icon("compass")}${sites} с бонусом +25% · ${scope.marked.length}</button>`;
+        const radius = specialtyRadius(t.rank);
+        if (!radius) {
+          const label = t.specialty
+            ? SPECIALTIES[t.specialty].name
+            : "Специализация";
+          description = t.specialty
+            ? "Выбранное занятие сохранено. Бонус вернётся, когда деревня достигнет нужного уровня."
+            : "Нажимайте на деревню и повышайте её уровень, чтобы выбрать занятие жителей.";
+          detail =
+            `<small class="specialty-unlock">${label} с ${HEART_LEVEL}-го уровня деревни</small>` +
+            detail;
         } else {
-          description =
-            (t.rank ?? 1) < 2
-              ? "Со 2-го уровня можно выбрать занятие."
-              : "Выберите занятие для жителей.";
-          description +=
-            " Контур показывает, где фермы и лесопилки могут получать бонус деревни.";
+          detail += `<button id="specialty" class="secondary">${icon(t.specialty === "food" ? "wheat" : t.specialty === "wood" ? "axe" : "coin")}${t.specialty ? SPECIALTIES[t.specialty].name : "Выбрать специализацию"}</button>`;
+          if (t.specialty === "gold") {
+            description =
+              "Торговцы дают +25% к доходу за 9 секунд. За клик сумма прежняя.";
+          } else {
+            const scope = villageScope(s, t, info);
+            const sites = t.specialty === "food" ? "Ферм" : "Лесопилок";
+            const range = radiusLabel(radius);
+            description = t.specialty
+              ? SPECIALTIES[t.specialty].detail
+              : "Выберите специализацию для жителей.";
+            description += ` Радиус от края двора — ${range}.`;
+            const label = t.specialty
+              ? `${sites} с бонусом +25% · ${scope.marked.length}`
+              : `Показать зону · ${range}`;
+            detail += `<button type="button" class="scope-note" id="show-village-area" title="Показать область деревни">${icon("compass")}${label}</button>`;
+          }
         }
       }
       action = "tap";
@@ -1319,8 +1336,11 @@ export function resourcePanel(
 
 export function specialtyPanel(s: State, selected: Tile) {
   const village = townCentre(s, selected);
-  return `<div class="eyebrow">ДЕРЕВНЯ · УР. ${village.rank ?? 1}</div><h2>Занятие жителей</h2>
- <p>${village.specialty ? "Смена занятия стоит 500 золота." : "Первый выбор бесплатный."} Помощь соседям работает в пределах двух клеток от края деревни, в том числе по диагонали. Две деревни не удваивают один бонус.</p>
+  const radius = specialtyRadius(village.rank);
+  if (!radius)
+    return `<h2>Специализация</h2><p>Откроется на ${HEART_LEVEL}-м уровне деревни.</p>`;
+  return `<div class="eyebrow">ДЕРЕВНЯ · УР. ${village.rank ?? 1}</div><h2>Специализация деревни</h2>
+ <p>${village.specialty ? "Смена занятия стоит 500 золота." : "Первый выбор бесплатный."} Радиус помощи — ${radiusLabel(radius)} от края деревни, включая диагонали.${radius < GROVE_RADIUS ? ` С ${GROVE_LEVEL}-го уровня — ${radiusLabel(GROVE_RADIUS)}.` : ""} Одинаковые бонусы не складываются.</p>
  <div class="specialties">${(Object.keys(SPECIALTIES) as Specialty[])
    .map((id) => {
      const role = SPECIALTIES[id],

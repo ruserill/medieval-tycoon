@@ -33,29 +33,34 @@ import { buildRoad } from "../src/roads.ts";
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("production and village occupations", () => {
   it("allows a fractional harvest to reach the abundance threshold", () => {
-    // Level 6 manor + rank 2 village = 225 residents. The reserve
-    // rises from 113 to 170 if harvest exceeds eight units of spoilage.
+    // Two upgraded farms have eleven fields. With farmers, 19.25 food
+    // per cycle is enough to get past the 19-unit spoilage threshold.
     const s = classicValley(0);
-    s.level = 6;
-    s.resources.food = 113;
+    s.level = 7;
+    s.resources.gold = 13000;
+    s.resources.food = 260;
     for (const t of area(s, at(s, 0, 0), 5)) {
       t.revealed = true;
       t.terrain = "grass";
     }
     s.explored = s.tiles.filter((t) => t.revealed).length;
     const village = at(s, 0, 4);
-    village.rank = 2;
+    village.rank = 7;
     expect(buildRoad(s, at(s, 0, 0), village).error).toBeNull();
-    expect(buildRoad(s, at(s, 0, 2), at(s, -2, 2)).error).toBeNull();
-    expect(build(s, at(s, -2, 3), "road")).toBeNull();
-    expect(build(s, at(s, -2, 4), "farm")).toBeNull();
+    for (const x of [-2, 2]) {
+      expect(buildRoad(s, at(s, 0, 2), at(s, x, 2)).error).toBeNull();
+      expect(build(s, at(s, x, 3), "road")).toBeNull();
+      expect(build(s, at(s, x, 4), "farm")).toBeNull();
+      expect(improveWorkshop(s, at(s, x, 4))).toBeNull();
+    }
+    at(s, -3, 4).fallow = true;
     expect(stats(s)).toMatchObject({
-      income: { food: 7 },
-      supply: { normal: 113, abundant: 170 },
+      income: { food: 16.5 },
+      supply: { normal: 260, abundant: 390 },
     });
-    expect(resourcePanel(s, "food")).toContain("не хватает 2 еды за цикл");
+    expect(resourcePanel(s, "food")).toContain("не хватает 3,5 еды за цикл");
     expect(specialize(s, village, "food")).toBeNull();
-    expect(stats(s).income.food).toBe(8.75);
+    expect(stats(s).income.food).toBe(19.25);
     expect(resourcePanel(s, "food")).toContain("Урожая хватает.");
     advance(s, 3600);
     expect(stats(s).supply.percent).toBe(10);
@@ -64,26 +69,28 @@ describe("production and village occupations", () => {
     const s = demoTowns(),
       edge = at(s, 4, -2),
       hub = at(s, 3, -1);
+    hub.rank = 7;
+    s.resources.food = stats(s).supply.normal;
     const gold = s.resources.gold;
     const before = serialize(s);
     const offer = specialtyOffer(s, edge, "food")!;
     expect(offer.cost.gold).toBe(0);
-    expect(offer.change.food).toBe(1.25);
+    expect(offer.change.food).toBe(2.5);
     expect(serialize(s)).toBe(before);
     const start = stats(s).income;
     expect(specialize(s, edge, "food")).toBeNull();
     expect(hub.specialty).toBe("food");
     expect(edge.specialty).toBeUndefined();
-    expect(stats(s).income.food).toBe(start.food + 1.25);
+    expect(stats(s).income.food).toBe(start.food + 2.5);
     expect(specialize(s, edge, "food")).toBeTruthy();
     expect(s.resources.gold).toBe(gold);
     const change = specialtyOffer(s, hub, "gold")!;
     expect(change).toMatchObject({
       cost: { gold: 500 },
-      change: { food: -1.25, gold: 36.25 },
+      change: { food: -2.5, gold: 38.75 },
     });
     expect(specialize(s, edge, "gold")).toBeNull();
-    expect(stats(s).income.gold).toBe(start.gold + 36.25);
+    expect(stats(s).income.gold).toBe(start.gold + 38.75);
     expect(s.resources.gold).toBe(gold - 500);
     expect(parseSave(serialize(s))).toEqual(s);
     s.resources.gold = 499;
@@ -97,7 +104,7 @@ describe("production and village occupations", () => {
     const left = at(s, -3, 0);
     left.rank = 1;
     expect(specialize(s, left, "wood")).toBeTruthy();
-    left.rank = 2;
+    left.rank = 7;
     const shared = at(s, -5, 1);
     shared.terrain = "grass";
     const farm = at(s, -5, 2);
@@ -188,6 +195,7 @@ describe("production and village occupations", () => {
   it("itemizes every source once before the food modifier and prices the riverbank separately", () => {
     const s = demoTowns();
     expect(restoreLandmark(s, at(s, 3, 2))).toBeNull();
+    at(s, 3, -1).rank = 7;
     s.improvements.ledger = 2;
     expect(improveWorkshop(s, at(s, 2, -2))).toBeNull();
     expect(specialize(s, at(s, 3, -1), "gold")).toBeNull();
@@ -198,8 +206,8 @@ describe("production and village occupations", () => {
       chapel: { gold: 24 },
       mines: { gold: 100 },
       upgrades: { gold: 50 },
-      specialties: { gold: 145 * 0.25 },
-      ledger: { gold: 59 },
+      specialties: { gold: 155 * 0.25 },
+      ledger: { gold: 60 },
     });
     const banks = [...info.fields].filter((t) => fertile(s, t));
     expect(banks).toHaveLength(2);

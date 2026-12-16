@@ -13,6 +13,16 @@ export const MOUNTAIN_LEVEL = 35;
 // User's 3×3 layout replaces the PDF's wider farm radius in this prototype.
 export const FARM_RADIUS = 1;
 export const SCOUT_RADIUS = 4;
+// Village occupations follow the two local objectives in the first chapter.
+export const HEART_LEVEL = 7;
+export const HEART_RADIUS = 4;
+export const GROVE_LEVEL = 10;
+export const GROVE_RADIUS = 5;
+export const specialtyRadius = (rank = 1) =>
+  rank >= GROVE_LEVEL ? GROVE_RADIUS : rank >= HEART_LEVEL ? HEART_RADIUS : 0;
+export const radiusLabel = (radius: number) =>
+  `${radius} ${radius === 4 ? "клетки" : "клеток"}`;
+
 // Preview distance from the nearest restored plot, in side-to-side steps.
 export const RUIN_RADIUS = 1;
 export const FOOD_DECAY = 0.05;

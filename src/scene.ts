@@ -130,12 +130,20 @@ function footprint(s: State, t: Tile) {
     : diamond(t);
 }
 
+type MapObstacle = {
+  tile?: Tile;
+  x: number;
+  top: number;
+  bottom: number;
+  half: number;
+};
 export class ValleyScene extends Phaser.Scene {
   private world?: Phaser.GameObjects.Container;
   private ruins = new Map<Tile, RuinSight>();
   private highlight?: Phaser.GameObjects.Graphics;
   private scopeMarkers?: Phaser.GameObjects.Graphics;
   private drawnTiles: Tile[] = [];
+  private scopeObstacles: MapObstacle[] = [];
   private landscape?: ReturnType<typeof scenery>;
   private preview?: Phaser.GameObjects.Graphics;
   private plan?: RoadPlan;
@@ -749,6 +757,7 @@ export class ValleyScene extends Phaser.Scene {
       this.highlight = undefined;
       this.scopeMarkers = undefined;
       this.drawnTiles = [];
+      this.scopeObstacles = [];
       this.objects = undefined;
       const frame = atlasFrame(s, this.globalAtlas);
       const canvas = (this.atlasTexture ??= this.textures.createCanvas(
@@ -1120,15 +1129,11 @@ export class ValleyScene extends Phaser.Scene {
     });
     this.movePeople();
     // Prices and partial progress stay above trees and roofs.
+    this.scopeMarkers = this.add.graphics();
+    this.world.add(this.scopeMarkers);
     const badges = this.add.graphics();
     this.world.add(badges);
-    const occupied: {
-      tile?: Tile;
-      x: number;
-      top: number;
-      bottom: number;
-      half: number;
-    }[] = sorted
+    const occupied: MapObstacle[] = sorted
       .filter(
         (t) =>
           t.revealed &&
@@ -1341,8 +1346,7 @@ export class ValleyScene extends Phaser.Scene {
         this.world.add(tag);
       }
     }
-    this.scopeMarkers = this.add.graphics();
-    this.world.add(this.scopeMarkers);
+    this.scopeObstacles = occupied;
     if (this.roadStart) this.drawEndpoints(this.roadStart);
     this.drawSelection();
   }
@@ -1534,11 +1538,34 @@ export class ValleyScene extends Phaser.Scene {
           }),
           true,
         );
-      // Attach a check to the tree, not the roof or crown in the next row.
-      const tree = cell.terrain === "forest";
-      const x = tree ? c.x + 12 : points[2].x,
-        y = tree ? c.y - 6 : points[2].y - 10;
       const r = Math.min(1.6, Math.max(1, 0.78 / this.cameras.main.zoom));
+      // Try both sides of the crown so the check clears nearby roofs and labels.
+      let x = points[2].x,
+        y = points[2].y - 10;
+      if (cell.terrain === "forest") {
+        const radius = 8 * r;
+        const offsets = [
+          [12, -12],
+          [-12, -12],
+          [10, -25],
+          [-10, -25],
+          [19, 0],
+          [-19, 0],
+          [0, 2],
+        ];
+        const [dx, dy] =
+          offsets.find(
+            ([a, b]) =>
+              !this.scopeObstacles.some(
+                (o) =>
+                  Math.abs(c.x + a - o.x) < o.half + radius &&
+                  c.y + b + radius > o.top &&
+                  c.y + b - radius < o.bottom,
+              ),
+          ) ?? offsets[0];
+        x = c.x + dx;
+        y = c.y + dy;
+      }
       marks
         .fillStyle(0x184336)
         .fillCircle(x, y, 7.8 * r)

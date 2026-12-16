@@ -1890,3 +1890,23 @@ dialog h3,
     margin: 4px 0;
   }
 }
+
+#app #quest-count {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  #app .inspector:not(.collapsed):has(.town-base) .tile-art {
+    position: sticky;
+    top: 8px;
+    align-self: start;
+  }
+}
+
+#app .specialty-unlock {
+  display: block;
+  font-size: clamp(11px, 0.87vw, 13px);
+  line-height: 1.28;
+  font-weight: 600;
+  color: #764921;
+  margin-bottom: 5px;
+}

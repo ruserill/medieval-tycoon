@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   advance,
+  upgradeVillage,
+  villageNeed,
+  nearbySpecialist,
   getTile,
   levelGoal,
   townCells,
@@ -62,14 +65,15 @@ describe("town cards and mapped areas", () => {
       );
     }
   });
-  it("reaches two spaces from each edge of a village, including the corners, for working producers only", () => {
+  it("reaches four spaces from each edge of a rank seven village, including the corners, for working producers only", () => {
     const s = demoTowns(),
       hub = at(s, 3, -1),
       v = at(s, 4, -2);
+    hub.rank = 7;
     const before = villageScope(s, v, stats(s));
-    expect(before.zone).toHaveLength(36);
-    expect(before.zone).toContain(at(s, 6, -4));
-    expect(before.zone).not.toContain(at(s, 7, -4));
+    expect(before.zone).toHaveLength(100);
+    expect(before.zone).toContain(at(s, 8, -6));
+    expect(before.zone).not.toContain(at(s, 9, -6));
     expect(before.active).toBe(false);
     expect(before.marked).toEqual([]);
     expect(specialize(s, v, "food")).toBeNull();
@@ -94,35 +98,96 @@ describe("town cards and mapped areas", () => {
     const s = demoTowns(),
       v = at(s, 4, -2),
       hub = at(s, 3, -1);
+    hub.rank = 7;
+    s.resources.food = stats(s).supply.normal;
     const before = stats(s),
       click = settlementTapGold(s, v);
-    expect(townPayout(2, false, "gold")).toEqual({
-      base: 90,
-      bonus: 22.5,
-      total: 112.5,
+    expect(townPayout(2, false, "gold").bonus).toBe(0);
+    expect(townPayout(7, false, "gold")).toEqual({
+      base: 155,
+      bonus: 38.75,
+      total: 193.75,
     });
-    expect(townPayout(2, true, "gold").bonus).toBe(0);
+    expect(townPayout(7, true, "gold").bonus).toBe(0);
     expect(specialize(s, v, "gold")).toBeNull();
     expect(settlementTapGold(s, v)).toBe(click);
     const info = stats(s);
-    expect(info.income.gold - before.income.gold).toBe(36.25);
+    expect(info.income.gold - before.income.gold).toBe(38.75);
     for (const t of townCells(s, v)) {
       const detail = tilePanel(s, t, "inspect", info).detail;
-      expect(detail).toContain("+181,25 / 9 с");
-      expect(detail).toContain("+36,25 от торговцев (+25%)");
+      expect(detail).toContain("+193,75 / 9 с");
+      expect(detail).toContain("+38,75 от торговцев (+25%)");
     }
     expect(
       ledgerPanel(s, villageCost(s, v), hub.rank!, false, hub.specialty),
-    ).toContain("181,25 → 193,75");
+    ).toContain("193,75 → 218,75");
     const saved = parseSave(serialize(s))!;
     expect(advance(saved, 9).gold).toBe(info.income.gold);
     s.resources.food = info.supply.abundant;
     expect(tilePanel(s, v, "inspect", stats(s)).detail).toContain(
-      "+199,38 / 9 с",
+      "+213,13 / 9 с",
     );
     expect(specialize(s, hub, "wood")).toBeNull();
     const after = tilePanel(s, v, "inspect", stats(s)).detail;
-    expect(after).toContain("+159,5 / 9 с");
+    expect(after).toContain("+170,5 / 9 с");
     expect(after).not.toContain("merchant-bonus");
+  });
+  it("keeps a legacy selection inactive until the village itself reaches seven", () => {
+    const old = demoTowns();
+    at(old, 3, -1).specialty = "gold";
+    const s = parseSave(serialize(old))!,
+      q = at(s, 4, -2),
+      v = at(s, 3, -1);
+    expect(v.specialty).toBe("gold");
+    const saved = serialize(s);
+    for (const role of ["gold", "food", "wood"] as const) {
+      expect(specialize(s, q, role)).toContain("7-го уровня деревни");
+    }
+    expect(serialize(s)).toBe(saved);
+    const info = stats(s);
+    expect(info.sources.specialties.gold).toBe(0);
+    expect(villageScope(s, v, info).zone).toHaveLength(4);
+    expect(tilePanel(s, q, "inspect", info).detail).toContain(
+      "Торговцы с 7-го уровня",
+    );
+    expect(upgradeVillage(s, q)).toBeNull();
+    expect(stats(s).sources.specialties.gold).toBe(38.75);
+    expect(
+      parseSave(serialize(s))!.tiles.find((t) => t.rank === 7)?.specialty,
+    ).toBe("gold");
+  });
+  it("adds the fifth ring to both the preview and real harvest on promotion to ten", () => {
+    const s = demoGrowth(10),
+      v = at(s, 3, -1),
+      q = at(s, 4, -2);
+    v.rank = 9;
+    v.taps = villageNeed(s, v);
+    s.improvements.homesteads = 1;
+    const site = at(s, 1, -7),
+      plot = at(s, 1, -8);
+    Object.assign(site, { terrain: "grass", building: "farm", revealed: true });
+    Object.assign(plot, {
+      terrain: "grass",
+      building: undefined,
+      revealed: true,
+    });
+    expect(specialize(s, q, "food")).toBeNull();
+    const before = stats(s);
+    expect(villageScope(s, q, before).zone).toHaveLength(100);
+    expect(villageScope(s, q, before).marked).not.toContain(site);
+    expect(before.plots.get(plot)?.bonus).toBe(0);
+    expect(nearbySpecialist(s, site, "farm")).toBeUndefined();
+    expect(upgradeVillage(s, q)).toBeNull();
+    const after = stats(s),
+      scope = villageScope(s, q, after);
+    expect(scope.zone).toHaveLength(144);
+    expect(scope.marked).toContain(site);
+    expect(scope.marked).not.toContain(plot);
+    expect(nearbySpecialist(s, site, "farm")).toBe(v);
+    expect(nearbySpecialist(s, plot, "farm")).toBeUndefined();
+    expect(nearbySpecialist(s, at(s, 9, -7), "farm")).toBe(v);
+    expect(nearbySpecialist(s, at(s, 9, -7), "lumber")).toBeUndefined();
+    expect(after.plots.get(plot)?.bonus).toBeGreaterThan(0);
+    expect(after.income.food).toBeGreaterThan(before.income.food);
   });
 });

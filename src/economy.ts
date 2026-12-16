@@ -22,10 +22,15 @@ import {
   residents,
   townGold,
 } from "./levels.ts";
-import { FARM_RADIUS, FOOD_LEVEL, WOOD_LEVEL } from "./balance.ts";
+import {
+  FARM_RADIUS,
+  FOOD_LEVEL,
+  WOOD_LEVEL,
+  GROVE_RADIUS,
+  specialtyRadius,
+} from "./balance.ts";
 
 export type Producer = "farm" | "lumber";
-export const SPECIALTY_RADIUS = 2;
 export const SPECIALTY_BONUS = 0.25;
 export const isForestPlot = (t: Tile) =>
   t.revealed && t.terrain === "forest" && !t.building && t.partOf === undefined;
@@ -37,18 +42,21 @@ export function townPayout(
   specialty?: Specialty,
 ) {
   const base = townGold(rank, capital);
-  const bonus = !capital && specialty === "gold" ? base * SPECIALTY_BONUS : 0;
+  const bonus =
+    !capital && specialtyRadius(rank) && specialty === "gold"
+      ? base * SPECIALTY_BONUS
+      : 0;
   return { base, bonus, total: base + bonus };
 }
 export const SPECIALTIES: Record<Specialty, { name: string; detail: string }> =
   {
     food: {
       name: "Хлебопашцы",
-      detail: "+25% к урожаю ферм в двух клетках от деревни.",
+      detail: "+25% к урожаю ферм в зоне деревни.",
     },
     wood: {
       name: "Лесники",
-      detail: "+25% к выработке лесопилок в двух клетках от деревни.",
+      detail: "+25% к выработке лесопилок в зоне деревни.",
     },
     gold: {
       name: "Торговцы",
@@ -105,13 +113,20 @@ export function nearbySpecialist(
   roads = network(s),
 ) {
   const role = workshopResource[b];
-  const neighbour = area(s, t, SPECIALTY_RADIUS).find(
-    (n) =>
-      n.building === "village" &&
-      townCentre(s, n).specialty === role &&
-      isConnected(s, n, roads),
-  );
-  return neighbour && townCentre(s, neighbour);
+  // Check each quarter in reach. A distant village may have a larger radius
+  // than the nearest one, but only one specialist can boost a producer.
+  for (const n of area(s, t, GROVE_RADIUS)) {
+    if (n.building !== "village" || !n.revealed) continue;
+    const v = townCentre(s, n);
+    if (v.specialty !== role) continue;
+    const radius = specialtyRadius(v.rank);
+    if (
+      radius &&
+      Math.max(Math.abs(n.x - t.x), Math.abs(n.y - t.y)) <= radius &&
+      isConnected(s, v, roads)
+    )
+      return v;
+  }
 }
 
 type PlotYield = {

@@ -9,10 +9,15 @@ import {
   type Tile,
   type State,
 } from "./world.ts";
-import { SPECIALTY_RADIUS, isForestPlot, type economy } from "./economy.ts";
+import {
+  specialtyRadius,
+  HEART_RADIUS,
+  GROVE_RADIUS,
+  HEART_LEVEL,
+  GROVE_LEVEL,
+} from "./balance.ts";
+import { isForestPlot, type economy } from "./economy.ts";
 
-export const GROVE_RADIUS = 5;
-export const HEART_RADIUS = 4;
 export const grove = (s: State) => area(s, getTile(s, 0, 0)!, GROVE_RADIUS);
 export const heart = (s: State) =>
   area(s, getTile(s, 0, 0)!, HEART_RADIUS).filter(
@@ -35,8 +40,10 @@ export function villageScope(
   const town = townCentre(s, selected);
   const active = isConnected(s, town, info.roads);
   const lot = townCells(s, town);
+  const radius = specialtyRadius(town.rank);
+  if (!radius) return { zone: lot, marked: [], active: false };
   if (town.specialty === "gold") return { zone: lot, marked: [], active };
-  const zone = new Set(lot.flatMap((t) => area(s, t, SPECIALTY_RADIUS)));
+  const zone = new Set(lot.flatMap((t) => area(s, t, radius)));
   const marked = new Set<Tile>();
   if (active && town.specialty) {
     const building = town.specialty === "food" ? "farm" : "lumber";
@@ -83,9 +90,9 @@ export function capitalScope(
     }
     case 4:
       return { zone: [], marked: visible.filter(isForestPlot), active: true };
-    case 7:
+    case HEART_LEVEL:
       return { zone: heart(s), marked: [], active: true };
-    case 10: {
+    case GROVE_LEVEL: {
       const zone = grove(s);
       return { zone, marked: zone.filter(isForestPlot), active: true };
     }

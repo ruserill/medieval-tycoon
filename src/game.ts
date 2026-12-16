@@ -52,6 +52,9 @@ import {
   townCells,
 } from "./world.ts";
 import {
+  HEART_LEVEL,
+  GROVE_LEVEL,
+  specialtyRadius,
   FLATTEN_GOLD,
   MOUNTAIN_LEVEL,
   CLAY_PER_HILL,
@@ -507,8 +510,8 @@ export function specialtyOffer(s: State, t: Tile, role: Specialty) {
   const cost = coins(village.specialty ? 500 : 0);
   const error = !isConnected(s, village)
     ? "Нужна дорога."
-    : (village.rank ?? 1) < 2
-      ? "С уровня деревни 2"
+    : !specialtyRadius(village.rank)
+      ? `Специализация с ${HEART_LEVEL}-го уровня деревни`
       : village.specialty === role
         ? "Выбрано"
         : !canAfford(s, cost)
@@ -1047,7 +1050,7 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         current: info.villages4 + 1,
         target: 5,
       };
-    case 7:
+    case HEART_LEVEL:
       return {
         title: "Сердце долины",
         description:
@@ -1082,7 +1085,7 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         target: 10,
         unlock: "Гильдия и старшие мастера",
       };
-    case 10:
+    case GROVE_LEVEL:
       return {
         title: "Королевская роща",
         description:

@@ -14,6 +14,7 @@ import {
   reveal,
   tapSettlement,
   upgrade,
+  stats,
 } from "../src/game";
 import { serialize, SAVE_KEY } from "../src/save";
 import { playChapter } from "../tests/route";
@@ -2068,6 +2069,10 @@ test.describe("growing hamlets", () => {
       );
     }
     expect(await gold(page)).toBe(s.resources.gold + 4 * 140);
+    await expect(page.locator("#specialty")).toHaveCount(0);
+    await expect(page.locator(".specialty-unlock")).toContainText(
+      "с 7-го уровня деревни",
+    );
     await page.locator("#village-upgrade").click();
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "data-art",
@@ -2078,9 +2083,9 @@ test.describe("growing hamlets", () => {
       "0",
     );
     await page.locator("#specialty").click();
-    await expect(page.locator("[data-specialty=food]")).toContainText("+1,25");
+    await expect(page.locator("[data-specialty=food]")).toContainText("+2,5");
     await page.locator("[data-specialty=food]").click();
-    await expect(page.locator("#food-rate")).toHaveText("+13,25 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+14,5 / 9 с");
     await page.locator("#resources-toggle").click();
     await page.locator("[data-resource=food]").click();
     for (const text of [
@@ -2099,7 +2104,7 @@ test.describe("growing hamlets", () => {
     await expect(page.locator("#wood-rate")).toHaveText("+8,64 / 9 с");
     await page.reload();
     await expect(page.locator("#wood-rate")).toHaveText("+8,64 / 9 с");
-    await expect(page.locator("#food-rate")).toHaveText("+13,25 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+14,5 / 9 с");
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "src",
       /^data:image/,
@@ -2445,26 +2450,30 @@ test("the merchants update a village card on every quarter and only its passive 
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const s = demoTowns();
+  getTile(s, 3, -1)!.rank = 7;
+  getTile(s, 3, -1)!.taps = 0;
+  s.resources.food = stats(s).supply.normal;
   s.lastSaved = Date.parse("2026-01-01T12:00:00Z");
   await load(page, serialize(s));
   await (await map(page)).click(4, -2);
-  await expect(page.locator(".town-income")).toHaveText("+145 / 9 с");
+  await expect(page.locator(".town-income")).toHaveText("+155 / 9 с");
   const button = page.locator("#do-action");
   const click = await button.innerText();
   await page.locator("#specialty").click();
-  await expect(page.locator("[data-specialty=gold]")).toContainText("+36,25");
+  await expect(page.locator("[data-specialty=gold]")).toContainText("+38,75");
   await page.locator("[data-specialty=gold]").click();
-  await expect(page.locator(".town-income")).toHaveText("+181,25 / 9 с");
+  await expect(page.locator(".town-income")).toHaveText("+193,75 / 9 с");
   await expect(page.locator(".merchant-bonus")).toContainText(
-    "+36,25 от торговцев (+25%)",
+    "+38,75 от торговцев (+25%)",
   );
   await expect(button).toHaveText(click);
-  await expect(page.locator("#gold-rate")).toHaveText(/1\s?183,25/);
+  await expect(page.locator("#gold-rate")).toHaveText(/1\s?195,75/);
   await expect(page.locator("#toast")).not.toHaveClass(/visible/);
   await page.screenshot({ path: "test-results/merchant-income.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator(".merchant-bonus").scrollIntoViewIfNeeded();
   await expect(page.locator(".merchant-bonus")).toBeInViewport();
+  await expect(page.locator("#tile-image")).toBeInViewport({ ratio: 0.98 });
   await page.screenshot({ path: "test-results/merchant-phone.png" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
@@ -2473,10 +2482,10 @@ test("the merchants update a village card on every quarter and only its passive 
     /^data:image/,
   );
   await (await map(page)).click(3, -1);
-  await expect(page.locator(".town-income")).toHaveText("+181,25 / 9 с");
+  await expect(page.locator(".town-income")).toHaveText("+193,75 / 9 с");
   await page.locator("#specialty").click();
   await page.locator("[data-specialty=food]").click();
-  await expect(page.locator(".town-income")).toHaveText("+145 / 9 с");
+  await expect(page.locator(".town-income")).toHaveText("+155 / 9 с");
   await expect(page.locator(".merchant-bonus")).toHaveCount(0);
   await expect(page.locator(".scope-note")).toContainText(
     /Ферм с бонусом \+25% · [1-9]/,
