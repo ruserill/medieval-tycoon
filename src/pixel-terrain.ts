@@ -12,7 +12,7 @@ import {
   carriesRoad,
   townCentre,
 } from "./world.ts";
-import { type Ctx, ellipse } from "./drawing.ts";
+import type { Ctx } from "./drawing.ts";
 
 type Texture = (
   name: string,
@@ -557,87 +557,4 @@ export function drawTerrainDetails(
       layer(scene, world, t, edgeKey(face, side, reeds, trim), faceHeight);
     }
   }
-}
-
-// Paint a single seamless bank shared by the 10×10 fog blocks. The adjacent
-// isometric block begins half a width and half a height away, so repeat the
-// drawing on that diagonal too. Keep this backdrop softer than revealed land.
-export function paintMist(c: Ctx, width: number, height: number) {
-  const sky = document.createElement("canvas");
-  sky.width = width / 2;
-  sky.height = height / 2;
-  const ink = sky.getContext("2d")!;
-  ink.scale(0.5, 0.5);
-  ink.fillStyle = "#a5bdd6";
-  ink.fillRect(0, 0, width, height);
-  const rows = 12,
-    columns = 8;
-  const stepX = width / columns,
-    stepY = height / rows;
-  for (let row = -2; row <= rows + 1; row++) {
-    const rowKey = (row + rows) % (rows / 2);
-    const y = row * stepY;
-    const bank = new Path2D();
-    const wisps: number[][] = [];
-    for (let col = -2; col <= columns + 1; col++) {
-      const colKey =
-        (col + columns * 2 + (Math.floor(row / (rows / 2)) * columns) / 2) %
-        columns;
-      const rand = die(50341 + rowKey * 2971 + colKey * 971);
-      const x = (col + (rowKey % 2) * 0.5) * stepX;
-      const rise = 15 + rand(23);
-      const r = 15 + rand(24);
-      const lift = rand(16);
-      if (col === -2) bank.moveTo(x - 60, y + 3);
-      bank.bezierCurveTo(
-        x - 54,
-        y - 7 - lift,
-        x - 36,
-        y - 14 - lift,
-        x - 22,
-        y - lift,
-      );
-      bank.bezierCurveTo(
-        x - 10,
-        y - rise - 10,
-        x + r - 4,
-        y - rise,
-        x + r,
-        y - 7,
-      );
-      bank.bezierCurveTo(x + 45, y - 12, x + 56, y - 7, x + 60, y + 3);
-      wisps.push([x - r, y + rand(7), r]);
-    }
-    bank.lineTo(width + 160, y + 55);
-    bank.lineTo(-160, y + 55);
-    bank.closePath();
-    const tone = ink.createLinearGradient(0, y - 33, 0, y + 29);
-    tone.addColorStop(0, "#e7f7ff");
-    tone.addColorStop(0.31, "#cfe6f5");
-    tone.addColorStop(0.73, "#adcbe4");
-    tone.addColorStop(1, "#88a8cd");
-    ink.fillStyle = tone;
-    ink.fill(bank);
-    ink.save();
-    ink.clip(bank);
-    ink.strokeStyle = "#f5fdff99";
-    ink.lineWidth = 5;
-    ink.stroke(bank);
-    for (const [x, base, r] of wisps) {
-      ellipse(ink, x, base, r * 0.72, 3, "#dff4ff58");
-      ellipse(ink, x + 35, base - 8, 11, 2, "#f1ffff61");
-    }
-    ink.restore();
-  }
-  c.save();
-  c.beginPath();
-  c.moveTo(width / 2, 0);
-  c.lineTo(width, height / 2);
-  c.lineTo(width / 2, height);
-  c.lineTo(0, height / 2);
-  c.closePath();
-  c.clip();
-  c.imageSmoothingEnabled = false;
-  c.drawImage(sky, 0, 0, width, height);
-  c.restore();
 }

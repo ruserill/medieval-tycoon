@@ -87,7 +87,7 @@ export function paintKnoll(c: Ctx, dormant = false, variant = 0) {
     : ["#547535", "#405229", "#67882e", "#86b833", "#bade4d", "#eff67b"];
   const face = (tone: string, ...p: Point[]) => poly(p, tone, tone);
 
-  oval([1, 2], 34, 12, shadow);
+  oval([0, 2], 34, 12, shadow);
   face(
     bark,
     [-32, 1],

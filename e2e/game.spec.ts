@@ -2608,3 +2608,145 @@ test("quick build still previews the lost harvest before replacing wheat with a 
   expect(await gold(page)).toBe(s.resources.gold - 1500);
   await expect(page.locator(".house-yield")).toContainText("Работа рядом +4");
 });
+
+test("map price and completed study filters survive a reload and include the last purchased rank", async ({
+  page,
+}) => {
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"), 7);
+  s.level = 4;
+  s.improvements.collector = 1;
+  s.improvements.purse = 7;
+  s.gems.rank = 5;
+  await load(page, serialize(s));
+  const research = page.locator("[data-tool=improve]");
+  const filter = page.locator("#study-filter");
+  const prices = page.locator("#show-land-prices");
+  const close = page.locator("#modal-close");
+  await page.locator("#settings").click();
+  await expect(prices).toBeChecked();
+  await prices.uncheck();
+  await close.click();
+  await research.click();
+  await expect(
+    page.locator("[data-study=collector],[data-study=gemStrength]"),
+  ).toHaveCount(2);
+  await expect(page.locator("[data-study=strength] button")).toBeDisabled();
+  await expect(page.locator("[data-study=farmRadius]")).toHaveCount(0);
+  await filter.click();
+  await expect(
+    page.locator("[data-study=collector],[data-study=gemStrength]"),
+  ).toHaveCount(0);
+  await page.locator("[data-improve=purse]").click();
+  await expect(page.locator("[data-study=purse]")).toHaveCount(0);
+  await expect(filter).toBeFocused();
+  await close.click();
+  await page.reload();
+  await page.locator("#settings").click();
+  await expect(prices).not.toBeChecked();
+  await prices.check();
+  await close.click();
+  await research.click();
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-study=purse]")).toHaveCount(0);
+  await filter.click();
+  await expect(page.locator("[data-study=purse]")).toContainText("8 / 8");
+  const after = await saved(page);
+  expect(after.hideLandPrices).toBeUndefined();
+  expect(after.hideCompletedStudies).toBeUndefined();
+  expect(after.improvements.purse).toBe(8);
+});
+
+test("quick placement still asks before spending gems and inspecting a well cannot demolish it", async ({
+  page,
+}) => {
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"), 7);
+  s.level = 4;
+  const t = getTile(s, 1, 0)!;
+  t.revealed = true;
+  s.explored++;
+  await load(page, serialize(s));
+  await page.locator("[data-tool=build]").click();
+  await page.locator("#quick").check();
+  await page.locator("[data-build=well]").click();
+  const { click } = await map(page);
+  await click(1, 0);
+  const confirm = page.locator("#decoration-confirm");
+  await expect(confirm).toHaveCount(0);
+  await click(1, 0);
+  await expect(confirm).toContainText("2");
+  const sprite = page.locator('#modal .decoration-offer [data-art="well"]');
+  await expect(sprite).toHaveAttribute("src", /^data:image/);
+  await expect
+    .poll(() => sprite.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  const cancel = page.locator("#decoration-cancel");
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  expect((await saved(page)).gems.balance).toBe(s.gems.balance);
+  await page.locator("#do-action").click();
+  await confirm.click();
+  await expect(page.locator("#tile-title")).toHaveText("Колодец");
+  expect((await saved(page)).gems.balance).toBe(s.gems.balance - 2);
+  await page.locator("[data-tool=inspect]").click();
+  await click(1, 0, 2);
+  await expect(page.locator("#modal")).not.toBeVisible();
+  await expect(page.locator("#tile-title")).toHaveText("Колодец");
+  expect(await gold(page)).toBe(s.resources.gold);
+});
+
+test("all five pixel tools fit on screen in portrait and short landscape", async ({
+  page,
+}) => {
+  await load(page, serialize(newGame(Date.parse("2026-01-01T12:00:00Z"), 7)));
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [667, 375],
+    [812, 375],
+    [1024, 768],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            await document.fonts.ready;
+            const tools = [
+              ...document.querySelectorAll<HTMLElement>(".bottom-bar .tool"),
+            ];
+            return tools.filter((btn) => {
+              const image =
+                btn.querySelector<HTMLImageElement>(".tool-pic img")!;
+              const box = btn.getBoundingClientRect();
+              const icon = image.getBoundingClientRect();
+              const text = btn.querySelector<HTMLElement>("strong")!;
+              const label = text.getBoundingClientRect();
+              const top = document.elementFromPoint(
+                box.x + box.width / 2,
+                box.y + box.height / 2,
+              );
+              return (
+                btn.contains(top) &&
+                image.naturalWidth > 0 &&
+                image.src.includes("/icons/tools/") &&
+                box.bottom <= innerHeight + 1 &&
+                box.left >= -1 &&
+                box.right <= innerWidth + 1 &&
+                Math.min(icon.width, icon.height) >= 28 &&
+                icon.left >= box.left - 1 &&
+                icon.top >= box.top - 1 &&
+                icon.bottom <= box.bottom + 1 &&
+                icon.right <= box.right + 1 &&
+                label.left >= box.left - 1 &&
+                label.right <= box.right + 1 &&
+                text.scrollWidth <= text.clientWidth + 1
+              );
+            }).length;
+          }),
+        { message: `tool visibility at ${width}x${height}` },
+      )
+      .toBe(5);
+  }
+});

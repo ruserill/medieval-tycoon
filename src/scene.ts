@@ -23,10 +23,8 @@ import {
   drawTerrainDetails,
   drawFieldFences,
   placeObject,
-  FOG_BLOCK,
-  FOG_WIDTH,
-  FOG_HEIGHT,
 } from "./art";
+import { FOG_BLOCK, mistFrame, paintMist } from "./mist";
 import { RUIN_CENTER, RUIN_HEIGHT, ruinTexture, hasRuinDetail } from "./ruins";
 import {
   type State,
@@ -267,6 +265,19 @@ export class ValleyScene extends Phaser.Scene {
     const narrow = this.scale.width < 600;
     if (!this.initialView && this.state().explored === 4) {
       // Keep all eight neighbouring plots reachable on the smallest screens.
+      const { width, height } = this.scale;
+      if (width >= 536 && height < 410) {
+        // The landscape HUD places one panel on either side of the estate.
+        const wing =
+          width <= 760
+            ? Math.min(192, Math.max(148, width * 0.27))
+            : width * 0.23;
+        return Math.min(
+          1.6,
+          (width - 2 * (wing + 12)) / 288,
+          (height - 12) / 242,
+        );
+      }
       return narrow
         ? Math.min(1.05, Math.floor((this.scale.width - 16) / 2.88) / 100)
         : 1.6;
@@ -848,21 +859,23 @@ export class ValleyScene extends Phaser.Scene {
       if (left > right || top > bottom) continue;
       for (let x = c.left; x <= c.right; x += FOG_BLOCK) {
         for (let y = c.top; y <= c.bottom; y += FOG_BLOCK) {
-          const px = (x - y) * W,
-            py = (x + y + FOG_BLOCK - 1) * H;
-          if (!visible(px, py, FOG_WIDTH / 2, FOG_HEIGHT / 2)) continue;
-          if (x + FOG_BLOCK <= c.right + 1 && y + FOG_BLOCK <= c.bottom + 1) {
-            this.world.add(this.add.image(px, py, "mist"));
-          } else {
-            // The outside strips are only five or six cells wide.
-            for (let a = x; a <= Math.min(x + FOG_BLOCK - 1, c.right); a++)
-              for (let b = y; b <= Math.min(y + FOG_BLOCK - 1, c.bottom); b++) {
-                const fog = this.add
-                  .image((a - b) * W, (a + b) * H, "fog")
-                  .setDisplaySize(2 * W, 2 * H);
-                this.world.add(fog);
-              }
+          const frame = mistFrame(
+            x,
+            y,
+            Math.min(FOG_BLOCK, c.right - x + 1),
+            Math.min(FOG_BLOCK, c.bottom - y + 1),
+          );
+          const { key, left, top, width, height } = frame;
+          if (!visible(left + width, top + height, width, height)) continue;
+          if (!this.textures.exists(key)) {
+            const tex = this.textures.createCanvas(key, width, height)!;
+            paintMist(tex.context, frame);
+            tex.refresh();
+            tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
           }
+          this.world.add(
+            this.add.image(left, top, key).setOrigin(0).setScale(2),
+          );
         }
       }
       for (let y = top; y <= bottom; y++) {

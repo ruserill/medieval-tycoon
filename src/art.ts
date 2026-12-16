@@ -2,26 +2,14 @@ import Phaser from "phaser";
 import { makePeopleSheet } from "./people-art";
 import { paintForest, type ForestPaint } from "./forest-art";
 import { FOREST_GROUND, forestFamily, forestFrame } from "./forest-textures";
-import {
-  type Point,
-  type Ctx,
-  poly,
-  ellipse,
-  line,
-  shadeEdges,
-  TILE_HALF_WIDTH,
-  TILE_HALF_HEIGHT,
-} from "./drawing";
+import { type Point, type Ctx, poly, ellipse, line } from "./drawing";
 import { countryTextures } from "./countryside-art";
 import { paintKnoll } from "./quarry-art";
 import { makeRuins } from "./ruins";
 import { paintFigures, pixelKit, ruinedHut } from "./pixel-sprites";
-import { paintLandTextures, paintMist } from "./pixel-terrain";
+import { paintLandTextures } from "./pixel-terrain";
+import { paintMist, mistFrame } from "./mist";
 export { drawTerrainDetails, drawRoad, drawFieldFences } from "./pixel-terrain";
-
-export const FOG_BLOCK = 10;
-export const FOG_WIDTH = FOG_BLOCK * 2 * TILE_HALF_WIDTH;
-export const FOG_HEIGHT = FOG_BLOCK * 2 * TILE_HALF_HEIGHT;
 
 // Points are in the original drawing coordinates, before texture resolution
 // and camera zoom. Match the centre of the foundation to the tile centre.
@@ -399,42 +387,9 @@ export function makeTextures(scene: Phaser.Scene) {
     c.scale(resolution, resolution);
     draw(c);
     tex.refresh();
-    if (resolution === 1 && name !== "mist")
-      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    if (resolution === 1) tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
   paintLandTextures(texture);
-  texture("fogShade", 100, 58, (c) => shadeEdges(c, "#364e7534"));
-  const shade = scene.textures
-    .get("fogShade")
-    .getSourceImage() as HTMLCanvasElement;
-  texture(
-    "mist",
-    FOG_WIDTH,
-    FOG_HEIGHT,
-    (c) => {
-      paintMist(c, FOG_WIDTH, FOG_HEIGHT);
-      for (let a = 0; a < FOG_BLOCK; a++) {
-        for (let b = 0; b < FOG_BLOCK; b++) {
-          const x = FOG_WIDTH / 2 + (a - b) * TILE_HALF_WIDTH;
-          const y = (a + b + 1) * TILE_HALF_HEIGHT;
-          c.drawImage(shade, x - 50, y - 26, 100, 58);
-          line(
-            c,
-            [
-              [x - 48, y],
-              [x, y - 24],
-              [x + 48, y],
-              [x, y + 24],
-              [x - 48, y],
-            ],
-            "#415b854f",
-            1,
-          );
-        }
-      }
-    },
-    1,
-  );
   makeRuins(
     (name, w, h, paint) => texture(name, w, h, paint, 1),
     draw && ((c) => ruinedHut(c, draw)),
@@ -442,39 +397,8 @@ export function makeTextures(scene: Phaser.Scene) {
   countryTextures((name, w, h, paint) =>
     texture(name, w, h, paint, name === "interest" ? 2 : 1),
   );
-  texture(
-    "fog",
-    96,
-    48,
-    (c) => {
-      const fog = scene.textures
-        .get("mist")
-        .getSourceImage() as HTMLCanvasElement;
-      poly(
-        c,
-        [
-          [0, 24],
-          [48, 0],
-          [96, 24],
-          [48, 48],
-        ],
-        "#bfdaee",
-      );
-      c.clip();
-      c.drawImage(
-        fog,
-        FOG_WIDTH / 2 - 48,
-        FOG_HEIGHT / 2 - 48,
-        96,
-        48,
-        0,
-        0,
-        96,
-        48,
-      );
-    },
-    1,
-  );
+  const fog = mistFrame(0, 0, 1, 1);
+  texture("fog", fog.width, fog.height, (c) => paintMist(c, fog), 1);
   for (const kind of ["forest", "pines"] as const) {
     for (let level = 1; level <= 5; level++) {
       for (let variant = 0; variant < 3; variant++) {
@@ -577,10 +501,16 @@ export function makeTextures(scene: Phaser.Scene) {
       ellipse(c, flagX, finial, 2, 2, "#e4c876");
     });
   }
-  texture("hill", 112, 119, (c) => {
-    c.translate(56, 98);
-    paintKnoll(c);
-  }, 1);
+  texture(
+    "hill",
+    112,
+    119,
+    (c) => {
+      c.translate(56, 98);
+      paintKnoll(c);
+    },
+    1,
+  );
   for (const axis of ["x", "y"]) {
     // The inspector uses the complete bridge. On the map the front rail
     // and deck straddle the travellers in the display list.

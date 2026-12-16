@@ -49,6 +49,42 @@ function fixture() {
   return { s, tile, home };
 }
 
+describe("gem decorations", () => {
+  it.each([
+    ["lantern", 1],
+    ["garden", 1],
+    ["well", 2],
+  ] as const)(
+    "charges %s once, protects it from roads and gives no demolition refund",
+    (kind, price) => {
+      const { s, tile } = fixture();
+      const t = tile(1, 1);
+      const stock = { ...s.resources };
+      s.level = 2;
+      expect(build(s, t, kind)).toMatch(/уровне 3/);
+      s.level = 3;
+      s.gems.balance = price - 1;
+      expect(build(s, t, kind)).toMatch(/гемов/);
+      expect(s.gems.balance).toBe(price - 1);
+      s.gems.balance = price;
+      t.terrain = "forest";
+      expect(build(s, t, kind)).toMatch(/луг/);
+      expect(s.gems.balance).toBe(price);
+      t.terrain = "grass";
+      expect(build(s, t, kind)).toBeNull();
+      expect(s.gems.balance).toBe(0);
+      expect(build(s, t, "road", true)).toMatch(/украшение/);
+      expect(
+        buildRoad(s, tile(0, 1), tile(2, 1), { replace: true }).error,
+      ).toMatch(/украшение/);
+      expect(t.building).toBe(kind);
+      expect(s.resources).toEqual(stock);
+      expect(demolish(s, t)).toBeNull();
+      expect(s.gems.balance).toBe(0);
+    },
+  );
+});
+
 describe("settler families", () => {
   it("rejects a loss to the whole treasury, even if the house by itself earns gold", () => {
     const s = demoTowns();

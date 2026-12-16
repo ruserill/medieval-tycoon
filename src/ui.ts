@@ -934,10 +934,11 @@ export function decorationConfirmation(
 ) {
   return `<div class="eyebrow">УКРАШЕНИЕ · ${t.x} / ${t.y}</div>
     <h2>${BUILDINGS[building].name}</h2>
+    <div class="decoration-offer">
     <div class="clear-preview"><img data-art="${building}" alt=""/></div>
     <div class="clear-yield"><span>Цена ${gemCost(price)}</span>
       <span>В казне ${gemCost(s.gems.balance)}</span>
-      <span>Останется ${gemCost(s.gems.balance - price)}</span></div>
+      <span>Останется ${gemCost(s.gems.balance - price)}</span></div></div>
     ${stats(s).fields.has(t) ? '<p class="short">Здесь растёт пшеница. Украшение займёт поле и уменьшит урожай.</p>' : ""}
     <p class="hint">При сносе гемы не возвращаются.</p>
     <div class="clear-buttons"><button id="decoration-cancel" class="secondary">Отмена</button>
