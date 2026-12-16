@@ -33,7 +33,7 @@ const ink = "#38212c",
   jade = "#51b895",
   sky = "#88e5d6";
 
-function pixelBrush(c: CanvasRenderingContext2D) {
+function pixelBrush(c: CanvasRenderingContext2D, grounded = false) {
   function dot([x, y]: Point, colour: string, w = 1, h = 1) {
     c.fillStyle = colour;
     c.fillRect(x, y, w, h);
@@ -86,7 +86,7 @@ function pixelBrush(c: CanvasRenderingContext2D) {
       dot([x - r, y + i], colour, 2 * r + 1);
     }
   }
-  return { dot, line, poly, oval };
+  return { dot, line, poly, oval, grounded };
 }
 
 // A corner touches the ground at x,y. u runs back along the gable wall,
@@ -117,6 +117,77 @@ function block(
   line(p(1, 1, h), p(w - 1, 1, h), pale);
 }
 
+// Thatch on the inhabited plots is cut in overlapping courses, with the
+// tufts staggered along the ridge. Avoid the bright straight bands of the
+// original style and vary both the edge and length of adjacent bundles.
+function reedBundles(
+  b: Brush,
+  p: Plan,
+  w: number,
+  d: number,
+  peak: number,
+  flip: boolean,
+) {
+  const { poly, line } = b;
+  const mid = w / 2,
+    run = mid + 3;
+  for (const s of [1, -1]) {
+    const lit = (s === 1) !== flip;
+    const strand = (i: number, v: number, z = 0) =>
+      p(mid + s * i, v, peak - Math.floor(i * 1.5) + z);
+    const tones = lit
+      ? ["#a9542c", "#d57c36", "#e9a549", "#f5ba5f", "#ffcf7e"]
+      : ["#8b422c", "#ae542d", "#d17b32", "#e29238", "#f2aa48"];
+    poly(
+      [strand(0, -3), strand(0, d + 3), strand(run, d + 3), strand(run, -3)],
+      tones[1],
+    );
+    for (let i = run - 1; i > 0; i -= 6) {
+      const high = Math.max(0, i - 6);
+      for (let v = -3; v < d + 3; ) {
+        const seed = (v * 13 + i * 7 + 112) % 17;
+        const span = Math.min(d + 3 - v, 3 + (seed % 3));
+        const hem = i - (seed % 2);
+        const shade = tones[seed % 4 === 0 ? 2 : 3];
+        poly(
+          [
+            strand(high, v),
+            strand(high, v + span),
+            strand(hem, v + span),
+            strand(hem + 1, v + 1),
+            strand(hem, v),
+          ],
+          shade,
+          shade,
+        );
+        line(strand(hem, v), strand(hem + 1, v + 1), tones[1]);
+        line(strand(hem + 1, v + 1), strand(hem, v + span), tones[0]);
+        if (hem > high + 2) {
+          line(strand(high + 1, v + 1), strand(hem - 1, v + 1), tones[4]);
+          line(strand(high + 2, v + 2), strand(hem, v + 2), tones[2]);
+          line(strand(hem - 1, v), strand(hem, v), tones[1]);
+        }
+        v += span;
+      }
+    }
+    line(strand(0, -3), strand(run, -3), tones[1]);
+    line(strand(0, -3, 1), strand(run, -3, 1), tones[3]);
+    line(strand(0, -3, 2), strand(run, -3, 2), ink);
+    for (let v = -2; v < d + 1; v += 4) {
+      line(strand(run - 1, v), strand(run, v), tones[1]);
+      line(strand(run, v, -1), strand(run, v + 1, -1), ink);
+    }
+  }
+  for (let z = -1; z <= 1; z++)
+    line(
+      p(mid, -4, peak + z),
+      p(mid, d + 4, peak + z),
+      [bark, board, ink][z + 1],
+    );
+  for (let v = -2; v < d + 4; v += 6)
+    line(p(mid - 1, v, peak - 2), p(mid + 1, v, peak + 1), darkWood);
+}
+
 function thatch(
   b: Brush,
   p: Plan,
@@ -129,6 +200,7 @@ function thatch(
   const { line, poly } = b;
   const mid = w / 2,
     peak = h + rise;
+  if (b.grounded) return reedBundles(b, p, w, d, peak, flip);
   // Bound reed bundles roll over the eaves. All horizontal rows and the
   // ridge use the depth axis, including the small stepped overhangs.
   for (const side of [1, -1]) {
@@ -222,11 +294,12 @@ function house(
     peak = h + Math.floor(mid * 1.5) + 1;
   const p = corner(x, y, flip);
   const shadow = corner(x + 2, y + 2, flip);
-  poly(
-    [shadow(0, 0), shadow(w, 0), shadow(w, d), shadow(0, d)],
-    grassShadow,
-    grassShadow,
-  );
+  if (!b.grounded)
+    poly(
+      [shadow(0, 0), shadow(w, 0), shadow(w, d), shadow(0, d)],
+      grassShadow,
+      grassShadow,
+    );
   // Wall planks and oak posts. Mirrored buildings keep the same sunlight.
   for (const front of [true, false]) {
     const lit = front !== flip;
@@ -317,10 +390,43 @@ function house(
   } else {
     for (const z of [3, tall - 3])
       line(p(mid - half + 1, 0, z), p(mid + half - 1, 0, z), bark);
-    dot(p(mid - half + 2, 0, 6), pale, 2, 2);
+    dot(p(mid - half + 2, 0, 6), b.grounded ? honey : pale, 2, 2);
   }
-  const sill = 5,
-    top = flip ? 12 : 14,
+  if (b.grounded) {
+    if (flip || level < 3) {
+      // A low timber sill and a plain wooden step directly on the path.
+      const k = half + 1;
+      poly(
+        [
+          p(mid - k, 0, 1),
+          p(mid + k, 0, 1),
+          p(mid + k, -3, 1),
+          p(mid - k, -3, 1),
+        ],
+        board,
+        bark,
+      );
+      line(p(mid - k, -2, 1), p(mid + k, -2, 1), honey);
+    }
+    if (!barn) {
+      line(p(mid + half + 1, 0, 2), p(mid + half + 1, 0, tall), bark);
+      line(p(mid - half - 1, 0, 2), p(mid - half - 1, 0, tall), bark);
+      line(
+        p(mid - half - 1, 0, tall + 1),
+        p(mid + half + 1, 0, tall + 1),
+        bark,
+      );
+      line(
+        p(mid - half + 1, 0, tall - 2),
+        p(mid + half - 1, 0, tall - 2),
+        board,
+      );
+      line(p(mid - half + 1, 0, 1), p(mid + half - 1, 0, 1), honey);
+    }
+  }
+  const storeWood = b.grounded && level >= 8 && !flip;
+  const sill = storeWood ? 10 : 5,
+    top = flip ? 12 : storeWood ? 16 : 14,
     side = d / 2;
   if ((!barn && level >= 2) || hall) {
     poly(
@@ -332,6 +438,16 @@ function house(
       ],
       ink,
     );
+    if (b.grounded) {
+      // A cloth curtain and a little warm light from the open shutters.
+      for (const dir of [-1, 1]) {
+        const v = side + 3 * dir;
+        line(p(0, v, top - 1), p(0, v, sill + 1), rust);
+        line(p(0, v - dir, sill + 2), p(0, v - dir, top - 2), board);
+        line(p(0, v - dir, sill + 2), p(0, v - dir, top - 4), honey);
+      }
+      line(p(0, side, sill + 1), p(0, side, top), darkWood);
+    }
     for (const dir of [-1, 1]) {
       const near = side + 4 * dir,
         far = near + dir * (d > 20 ? 4 : 3);
@@ -341,7 +457,11 @@ function house(
         bark,
       );
       for (const z of [sill + 2, top - 2])
-        line(p(0, near, z), p(0, far, z), hall ? pale : sky);
+        line(
+          p(0, near, z),
+          p(0, far, z),
+          b.grounded ? (hall ? honey : jade) : hall ? pale : sky,
+        );
     }
     line(p(0, side - 5, sill - 1), p(0, side + 5, sill - 1), bark);
     if (level >= 2)
@@ -351,6 +471,21 @@ function house(
       }
   } else {
     for (const i of [3, d - 7]) line(p(0, i, 2), p(0, i + 4, h - 1), bark);
+    if (b.grounded && !barn) {
+      poly(
+        [
+          p(0, side - 3, 6),
+          p(0, side + 3, 6),
+          p(0, side + 3, 13),
+          p(0, side - 3, 13),
+        ],
+        rust,
+      );
+      for (const offset of [-2, 1])
+        line(p(0, side + offset, 8), p(0, side + offset, 11), honey);
+      line(p(0, side, 6), p(0, side, 13), bark);
+      line(p(0, side - 4, 5), p(0, side + 4, 5), board);
+    }
   }
   thatch(b, p, w, d, h, peak - h, flip);
   if (rich) {
@@ -402,6 +537,10 @@ function house(
     for (let u = mid - porch + 3; u < mid + porch; u += 4)
       line(p(u, 0, tall + 3), p(u, -5, tall + 1), darkWood);
   }
+  if (storeWood) {
+    // Set the stack farther along the elder's longer wall, clear of the arch.
+    stackedFirewood(b, (u, v, z) => p(u, v + (hall ? 4 : 0), z));
+  }
   return p(mid, Math.floor(d / 2), peak);
 }
 
@@ -411,9 +550,10 @@ export function paintIsoTown(
   capital: boolean,
   level: number,
   colour: string,
+  withYard = false,
 ) {
-  const b = pixelBrush(c);
-  courtyard(b, capital, level);
+  const b = pixelBrush(c, withYard);
+  if (!withYard) courtyard(b, capital, level);
   if (capital) {
     const chief = house(b, -28, -5, "hall", level, colour);
     pennant(b, chief, colour);
@@ -422,28 +562,36 @@ export function paintIsoTown(
     hearth(b);
     if (level >= 4) portal(b, colour);
     if (level === 5) chest(b, -45, 19);
-    if (level >= 6 && level < 9) sheaves(b, -43, 19);
-    if (level >= 8) woodpile(b, 32, 23);
+    if (withYard && level >= 6) haystack(b, -43, 19);
+    if (!withYard && level >= 6 && level < 9) sheaves(b, -43, 19);
+    if (!withYard && level >= 8) woodpile(b, 32, 23);
     if (level >= 11) {
       fir(b, -75, 4);
       tree(b, 77, 2, 8);
-      flowers(b, -54, 13);
+      if (!withYard) flowers(b, -54, 13);
     }
   } else {
     house(b, 0, -1, "cottage", level, teal);
     if (level >= 11) {
-      fir(b, -65, 3);
-      tree(b, -45, 0, 9);
-      flowers(b, -49, 12);
-    } else tree(b, -50, 3, 12, true);
-    if (level >= 9) house(b, 57, 10, "barn", level, teal);
-    else if (level >= 6) sheaves(b, 49, 6);
-    else if (level >= 4) fence(b, 61, 7);
-    else flowers(b, 45, 2);
-    if (level === 5) chest(b, 14, 27);
-    else if (level === 6) pig(b, 14, 24);
-    else if (level === 7) well(b, 17, 28);
-    else if (level >= 8) woodpile(b, 16, 25);
+      if (withYard) {
+        fir(b, -75, 0);
+        tree(b, -48, -14, 9);
+      } else {
+        fir(b, -65, 3);
+        tree(b, -45, 0, 9);
+        flowers(b, -49, 12);
+      }
+    } else tree(b, withYard ? -74 : -50, withYard ? 0 : 3, 12, true);
+    if (level >= 9) house(b, 57, withYard ? 8 : 10, "barn", level, teal);
+    if (withYard && level >= 6) haystack(b, 34, 21);
+    else if (!withYard && level >= 6 && level < 9) sheaves(b, 49, 6);
+    else if (level >= 4 && level < 6)
+      fence(b, withYard ? 51 : 61, withYard ? -12 : 7);
+    else if (level < 4) flowers(b, withYard ? 71 : 45, withYard ? 0 : 2);
+    if (level === 5) chest(b, withYard ? -40 : 14, withYard ? 19 : 27);
+    else if (level === 6) pig(b, withYard ? -40 : 14, withYard ? 20 : 24);
+    else if (level === 7) well(b, withYard ? -39 : 17, withYard ? 22 : 28);
+    else if (!withYard && level >= 8) woodpile(b, 16, 25);
   }
 }
 
@@ -545,6 +693,168 @@ function hearth(b: Brush) {
     ochre,
   );
   poly([f(-3, -5), f(0, -11), f(2, -7), f(3, -5), f(0, -4)], sun, straw);
+}
+
+// Store split billets across the right-hand wall, cut faces out. The same
+// wall projection sets the sill, log ends and contact shadow, so the stack
+// remains planted when the house gains a loft.
+function stackedFirewood(b: Brush, p: Plan) {
+  const { oval, line, poly, dot } = b;
+  poly([p(0, 1), p(-8, 1), p(-8, 17), p(0, 17)], "#965928", "#995c2a");
+  for (const [v, z] of [
+    [14, 2],
+    [10, 2],
+    [6, 2],
+    [2, 2],
+    [12, 6],
+    [8, 6],
+    [4, 6],
+  ]) {
+    const end = p(-7, v, z);
+    for (let i = -2; i <= 2; i++)
+      line(
+        p(0, v, z + i),
+        p(-7, v, z + i),
+        [ink, bark, wood, board, ink][i + 2],
+      );
+    line(p(-1, v, z + 1), p(-4, v, z + 1), honey);
+    oval(end, 2, 2, ink);
+    dot([end[0] - 1, end[1] - 1], honey, 3, 3);
+    dot([end[0] - 1, end[1] - 1], pale, 2);
+    dot(end, board);
+  }
+}
+
+// A single rick of loose hay. Light tufts follow the slope of the heap;
+// the short upright peg at the summit holds the straw against the wind.
+function haystack(b: Brush, x: number, y: number) {
+  const { oval, line, poly, dot } = b;
+  const a = (u: number, z: number): Point => [x + u, y - z];
+  oval(a(1, 0), 12, 5, "#708231");
+  oval(a(0, 1), 11, 4, "#744c20");
+  line(a(-1, 15), a(-1, 21), bark);
+  line(a(0, 15), a(0, 20), board);
+  poly(
+    [
+      a(-11, 1),
+      a(-10, 6),
+      a(-7, 12),
+      a(-4, 15),
+      a(-3, 18),
+      a(0, 19),
+      a(3, 17),
+      a(5, 13),
+      a(8, 10),
+      a(10, 6),
+      a(11, 1),
+      a(8, -1),
+      a(3, -2),
+      a(-3, -2),
+      a(-8, -1),
+    ],
+    "#d48125",
+    "#694023",
+  );
+  poly(
+    [
+      a(-10, 2),
+      a(-8, 8),
+      a(-5, 13),
+      a(-2, 17),
+      a(1, 17),
+      a(5, 12),
+      a(8, 7),
+      a(6, 5),
+      a(8, 2),
+      a(3, 0),
+      a(-5, 0),
+    ],
+    "#eea529",
+    "#eea529",
+  );
+  poly(
+    [
+      a(-9, 3),
+      a(-7, 10),
+      a(-2, 17),
+      a(1, 17),
+      a(4, 11),
+      a(2, 9),
+      a(5, 4),
+      a(1, 2),
+      a(-5, 1),
+    ],
+    straw,
+    straw,
+  );
+  for (const [u, z] of [
+    [-2, 16],
+    [0, 17],
+    [-4, 13],
+    [1, 13],
+    [-5, 10],
+    [-2, 10],
+    [3, 9],
+    [-6, 7],
+    [-2, 6],
+    [2, 6],
+    [5, 7],
+    [-7, 4],
+    [1, 4],
+    [7, 4],
+    [8, 8],
+  ]) {
+    const out = u + Math.sign(u);
+    line(a(u, z), a(out, z - 3), u < 2 ? pale : straw);
+    dot(a(u - 1, z - 2), u < 2 ? "#edac27" : ochre);
+    if (u < 0) dot(a(u, z), sun);
+  }
+  for (const [u, z] of [
+    [-10, 2],
+    [-7, 1],
+    [-3, 1],
+    [0, 0],
+    [4, 1],
+    [7, 2],
+    [9, 4],
+  ]) {
+    line(a(u, z), a(u + Math.sign(u), z - 2), u < 4 ? straw : ochre);
+  }
+  // The loose skirt overlaps a darker second layer. The tufts hang in
+  // groups instead of converging on a mathematically smooth cone.
+  for (const [u, z] of [
+    [-8, 8],
+    [-6, 7],
+    [-4, 7],
+    [-2, 6],
+    [1, 6],
+    [3, 7],
+    [5, 7],
+    [7, 8],
+  ]) {
+    const s = Math.sign(u);
+    line(a(u, z), a(u + s, z - 3), u > 3 ? rust : "#d17c23");
+    line(a(u - s, z + 4), a(u + s, z + 1), u < 2 ? pale : straw);
+    dot(a(u, z - 1), ochre, 2);
+    line(a(u, z + 2), a(u + s, z), u < 0 ? straw : "#efab2e");
+  }
+  for (const [u, z] of [
+    [-5, 13],
+    [-3, 14],
+    [1, 15],
+    [3, 13],
+    [5, 11],
+  ]) {
+    line(a(u, z), a(u + Math.sign(u), z - 3), u < 1 ? "#efb22f" : "#cc7520");
+    line(a(u - 1, z + 1), a(u + Math.sign(u) - 1, z - 2), u < 1 ? sun : pale);
+  }
+  line(a(-2, 17), a(-5, 20), ochre);
+  line(a(0, 17), a(3, 19), straw);
+  dot(a(-2, 17), sun, 3);
+  dot(a(-2, 16), rust, 5);
+  dot(a(-2, 16), ochre, 2);
+  dot(a(-12, 0), ochre, 2);
+  dot(a(7, -2), straw, 3);
 }
 
 function woodpile(b: Brush, x: number, y: number) {
@@ -835,14 +1145,23 @@ function fir(b: Brush, x: number, y: number) {
 
 function fence(b: Brush, x: number, y: number) {
   const p = corner(x, y);
+  const length = b.grounded ? 14 : 24;
   for (const z of [4, 8]) {
-    b.line(p(0, 0, z), p(24, 0, z), ink);
-    b.line(p(0, 0, z + 1), p(24, 0, z + 1), board);
-    b.line(p(0, 0, z + 2), p(24, 0, z + 2), honey);
+    b.line(p(0, 0, z), p(length, 0, z), ink);
+    b.line(p(0, 0, z + 1), p(length, 0, z + 1), board);
+    b.line(p(0, 0, z + 2), p(length, 0, z + 2), honey);
   }
-  for (const u of [0, 12, 24]) {
+  for (const u of b.grounded ? [0, length] : [0, length / 2, length]) {
     const [dx, dy] = p(u, 0);
     block(b, corner(dx, dy), 3, 3, 11);
+  }
+  if (b.grounded) {
+    for (const z of [4, 8]) {
+      b.line(p(1, 0, z), p(length - 1, 0, z), bark);
+      b.line(p(1, 0, z + 1), p(length - 1, 0, z + 1), board);
+      b.line(p(1, 0, z + 2), p(length - 1, 0, z + 2), honey);
+    }
+    b.line(p(2, 0, 4), p(length - 2, 0, 8), darkWood);
   }
 }
 
