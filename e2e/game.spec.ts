@@ -2690,6 +2690,9 @@ test("the merchants update a village card on every quarter and only its passive 
   await expect(page.locator("#toast")).not.toHaveClass(/visible/);
   await page.screenshot({ path: "test-results/merchant-income.png" });
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".merchant-bonus")).toBeHidden();
+  await page.locator("#tile-expand").click();
+  await expect(page.locator(".merchant-bonus")).toBeVisible();
   await page.locator(".merchant-bonus").scrollIntoViewIfNeeded();
   await expect(page.locator(".merchant-bonus")).toBeInViewport();
   await expect(page.locator("#tile-image")).toBeInViewport({ ratio: 0.98 });
