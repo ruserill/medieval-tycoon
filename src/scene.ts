@@ -10,7 +10,7 @@ import { isGemSite, isMountain } from "./world";
 import { makeCraftTextures } from "./craft-art";
 import { isCraft } from "./levels";
 import Phaser from "phaser";
-import { landLabels } from "./land-labels";
+import { landLabels, type LabelObstacle } from "./land-labels";
 import { paintAtlas, atlasFrame } from "./atlas";
 import { forestTexture } from "./forest-textures";
 import {
@@ -72,7 +72,7 @@ import {
   manorArt,
 } from "./game";
 
-import { MILL_AXLE } from "./windmill-art";
+import { MILL_AXLE, MILL_SAIL_SIZE } from "./windmill-art";
 import { celebrate, mountFireworks } from "./festival";
 import { courtyardTexture } from "./courtyard";
 import { courtyardRoads } from "./pixel-terrain";
@@ -153,13 +153,52 @@ function footprint(s: State, t: Tile) {
     : diamond(t);
 }
 
-type MapObstacle = {
-  tile?: Tile;
-  x: number;
-  top: number;
-  bottom: number;
-  half: number;
-};
+type MapObstacle = LabelObstacle & { tile?: Tile };
+
+// Building textures have very different transparent margins. Measure each
+// canvas once, keeping the flag, roof and base in separate horizontal strips.
+const silhouettes = new WeakMap<HTMLCanvasElement, LabelObstacle[]>();
+function protectBuilding(img: Phaser.GameObjects.Image, art: LabelObstacle[]) {
+  const canvas = img.texture.getSourceImage();
+  if (!(canvas instanceof HTMLCanvasElement)) return;
+  const { width, height } = canvas;
+  let bands = silhouettes.get(canvas);
+  if (!bands) {
+    bands = [];
+    const pixels = canvas
+      .getContext("2d")!
+      .getImageData(0, 0, width, height).data;
+    const stride = Math.max(1, Math.round((height * 6) / img.displayHeight));
+    for (let top = 0; top < height; top += stride) {
+      const bottom = Math.min(height, top + stride);
+      let left = width,
+        right = -1;
+      for (let y = top; y < bottom; y++)
+        for (let x = 0; x < width; x++) {
+          if (pixels[(y * width + x) * 4 + 3] < 80) continue;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+        }
+      if (right >= left)
+        bands.push({
+          x: (left + right + 1) / 2,
+          half: (right - left + 1) / 2,
+          top,
+          bottom,
+        });
+    }
+    silhouettes.set(canvas, bands);
+  }
+  const dx = img.x - img.displayWidth * img.originX;
+  const dy = img.y - img.displayHeight * img.originY;
+  for (const b of bands)
+    art.push({
+      x: dx + b.x * img.scaleX,
+      half: b.half * img.scaleX,
+      top: dy + b.top * img.scaleY,
+      bottom: dy + b.bottom * img.scaleY,
+    });
+}
 export class ValleyScene extends Phaser.Scene {
   private world?: Phaser.GameObjects.Container;
   private ruins = new Map<Tile, RuinSight>();
@@ -1057,6 +1096,9 @@ export class ValleyScene extends Phaser.Scene {
     // Keep the ground outline beneath houses, trees and the barn roof.
     this.highlight = this.add.graphics();
     this.world.add(this.highlight);
+    const leaders = this.add.graphics();
+    this.world.add(leaders);
+    const buildings: LabelObstacle[] = [];
     const objects = (this.objects = this.add.container());
     this.world.add(objects);
     for (const t of sorted) {
@@ -1069,10 +1111,12 @@ export class ValleyScene extends Phaser.Scene {
             this.add.image(p.x, p.y, texture),
             texture,
           );
+          protectBuilding(sprite, buildings);
           sprite.setTint(0xb7afbe).setDepth(p.y);
           objects.add(sprite);
         } else if (hasRuinDetail(t)) {
           const sprite = previewRuin(t, "-detail");
+          if (t.building === "village") protectBuilding(sprite, buildings);
           if (!this.overview && t.building === "village")
             sprite
               .setInteractive({
@@ -1153,6 +1197,7 @@ export class ValleyScene extends Phaser.Scene {
         !(t.building === "tower" && s.improvements.scouts)
       )
         img.setTint(0xdbdac3);
+      if (t.building) protectBuilding(img, buildings);
       objects.add(img.setDepth(at.y + (wide ? H : 0)));
       if (
         wide &&
@@ -1172,6 +1217,14 @@ export class ValleyScene extends Phaser.Scene {
         const sails = this.add
           .image(p.x + MILL_AXLE.x, p.y + MILL_AXLE.y, "mill-sails")
           .setDepth(at.y + 0.2);
+        // The rotor must stay clear at every angle.
+        const half = MILL_SAIL_SIZE / 2;
+        buildings.push({
+          x: sails.x,
+          half,
+          top: sails.y - half,
+          bottom: sails.y + half,
+        });
         this.sails.push(sails);
         objects.add(sails);
       }
@@ -1207,7 +1260,7 @@ export class ValleyScene extends Phaser.Scene {
       return { sprite, trip };
     });
     this.movePeople();
-    // Prices and partial progress stay above trees and roofs.
+    // Each price and its work bar move together, clear of the art.
     this.scopeMarkers = this.add.graphics();
     this.world.add(this.scopeMarkers);
     const badges = this.add.graphics();
@@ -1252,21 +1305,35 @@ export class ValleyScene extends Phaser.Scene {
           !courtyard && s.level <= 11 && y === -72 && Math.abs(x) === 48,
       };
     });
-    const positions = s.hideLandPrices ? [] : landLabels(quotes);
-    quotes.forEach((q, i) => {
-      if (s.hideLandPrices) {
-        // An unstarted plot has an empty graphics object so the first tap
-        // can paint progress without rebuilding the entire landscape.
-        if (q.meter)
-          this.addMeter(q.tile, q.x, q.y + (q.courtyard ? 22 : 7), 40);
-        return;
-      }
-      const slot = positions[i];
+    if (s.hideLandPrices) {
+      const bars = quotes
+        .filter((q) => q.meter)
+        .map((q) => ({
+          ...q,
+          y: q.y + (q.courtyard ? 25 : 10),
+          width: 40,
+          nearRoof: false,
+          courtyard: false,
+          meterOnly: true,
+        }));
+      landLabels(bars, buildings).forEach(({ x, y, hidden }, i) => {
+        if (!hidden) this.addMeter(bars[i].tile, x, y - 3, 40);
+      });
+    }
+    const positions = s.hideLandPrices ? [] : landLabels(quotes, buildings);
+    positions.forEach((slot, i) => {
+      if (slot.hidden) return;
+      const q = quotes[i];
       const { x, y, compact } = slot;
-      if (q.nearRoof && y !== q.y)
-        badges
+      if (Math.abs(y - q.y) > 18 || Math.abs(x - q.x) > 16)
+        leaders
           .lineStyle(1.75, 0xfde397, 0.95)
-          .lineBetween(x, y + 5, q.x + 14 * Math.sign(q.x), q.y - 7);
+          .lineBetween(
+            x,
+            y,
+            q.x + (q.nearRoof ? 14 * Math.sign(q.x) : 0),
+            q.y - 7,
+          );
       const cy = y - (q.meter ? 3 : 0);
       const price = this.priceLabel(badges, x, cy, q.digits, false, compact)
         .setData("tile", q.tile)
@@ -1415,11 +1482,15 @@ export class ValleyScene extends Phaser.Scene {
       }
     }
     this.scopeObstacles = occupied;
-    if (this.roadStart) this.drawEndpoints(this.roadStart);
+    if (this.roadStart) this.drawEndpoints(this.roadStart, buildings, leaders);
     this.drawSelection();
   }
 
-  private drawEndpoints(start: Tile) {
+  private drawEndpoints(
+    start: Tile,
+    buildings: LabelObstacle[],
+    leaders: Phaser.GameObjects.Graphics,
+  ) {
     const choices = roadChoices(this.state(), start);
     const g = this.add.graphics();
     this.world!.addAt(g, this.world!.getIndex(this.objects!));
@@ -1438,22 +1509,35 @@ export class ValleyScene extends Phaser.Scene {
     this.showPlan(this.plan);
     const labels = this.add.graphics();
     this.world!.add(labels);
-    for (const t of [start, ...choices.keys()]) {
-      if (isPassage(t) || (t === start ? isSettlement(t) : carriesRoad(t)))
-        continue;
-      const p = position(t);
-      const plan = choices.get(t);
-      const label = this.priceLabel(
-        labels,
-        p.x,
-        p.y,
-        plan ? String(plan.price) : null,
-        true,
+    const endpoints = [start, ...choices.keys()]
+      .filter(
+        (t) =>
+          !isPassage(t) && !(t === start ? isSettlement(t) : carriesRoad(t)),
       )
+      .map((t) => {
+        const plan = choices.get(t);
+        const digits = plan ? String(plan.price) : null;
+        return {
+          ...position(t),
+          tile: t,
+          digits,
+          width: priceMetrics(digits, true).width,
+          meter: false,
+        };
+      });
+    landLabels(endpoints, [
+      ...buildings,
+      ...this.scopeObstacles.filter((b) => !b.tile),
+    ]).forEach(({ x, y, hidden }, i) => {
+      if (hidden) return;
+      const p = endpoints[i];
+      if (Math.abs(y - p.y) > 18 || Math.abs(x - p.x) > 16)
+        leaders.lineStyle(1.75, 0xfde397, 0.95).lineBetween(x, y, p.x, p.y);
+      const label = this.priceLabel(labels, x, y, p.digits, true)
         .setData("endpoint", true)
-        .setData("tile", t);
+        .setData("tile", p.tile);
       this.world!.add(label);
-    }
+    });
   }
 
   // The text box covers the coin too, so both halves share one tap target.

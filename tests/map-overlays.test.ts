@@ -89,6 +89,36 @@ describe("frontier labels", () => {
       expect(landLabels([b, a])[1].y).toBe(-72);
     }
   });
+  it("moves prices and progress off tower roofs without covering a neighbour", () => {
+    const tower = { x: 0, top: -81, bottom: 12, half: 22 };
+    const items = [plot(0, -48), plot(-48, -72), plot(48, -24)];
+    for (const style of [
+      {},
+      { meter: false },
+      { meterOnly: true, width: 40 },
+    ]) {
+      const slots = landLabels(
+        items.map((i) => ({ ...i, ...style })),
+        [tower],
+      );
+      expect(slots[0].bottom).toBeLessThan(tower.top);
+      for (const [i, a] of slots.entries()) {
+        expect(a.hidden).toBe(false);
+        for (const b of [tower, ...slots.slice(i + 1)]) {
+          expect(
+            Math.abs(a.x - b.x) >= a.half + b.half ||
+              a.top >= b.bottom ||
+              a.bottom <= b.top,
+          ).toBe(true);
+        }
+      }
+    }
+  });
+  it("omits a badge only when all nearby positions are blocked", () => {
+    const art = [{ x: 0, top: -180, bottom: 20, half: 90 }];
+    const slots = landLabels([plot(0, -48), plot(180, -48)], art);
+    expect(slots.map((s) => s.hidden)).toEqual([true, false]);
+  });
   it("leaves room for five-digit prices on adjacent rows even when all meters show", () => {
     const items: LandLabel[] = [];
     for (let x = -3; x <= 3; x++)
