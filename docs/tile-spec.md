@@ -1,6 +1,6 @@
 # Изометрические спрайты «Тихой долины»
 
-Версия 1.0 от 16 декабря 2026 г. Ответственный — `art_designer`.
+Версия 1.0 от 16 декабря 2026 г. За спрайты отвечает `sprite_designer`. За [игровой интерфейс](ui-spec.md) отвечает `art_designer`.
 
 Правила относятся к игровому полю и ресурсам для Phaser. Навык [isometric-ops](../.agents/skills/isometric-ops/SKILL.md) установлен в репозитории вместе с MIT-лицензией. [Исходная версия](https://github.com/0xdarkmatter/claude-mods/tree/25a03abe26f6c595243a81104e831ab8c597bdbf/skills/isometric-ops). Для игровых тайлов используем маршрут B.
 
