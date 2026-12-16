@@ -1,4 +1,5 @@
 import { gemYield, BIOME_NAME } from "./realms.ts";
+import { FOREST_CAPTIONS, forestTexture } from "./forest-textures.ts";
 import { GEM_LEVEL, GEM_STRENGTH_STEP } from "./gems.ts";
 import {
   type Price,
@@ -249,7 +250,7 @@ export function journal(s: State, info: Info) {
 
 export const terrainNames = {
   grass: "Солнечный луг",
-  forest: "Старый лес",
+  forest: FORESTS[1].name,
   water: "Тихая река",
   hill: "Холм",
   vein: "Золотая жила",
@@ -632,11 +633,12 @@ export function tilePanel(
     if (t.terrain === "forest") {
       const kind = forestKind(t);
       const next = forestOffer(s, t);
-      if (t.forestLevel || t.planted) title = kind.name;
+      title = kind.name;
       const stages = Object.values(FORESTS).filter(
         (f) => f.unlock <= Math.max(LEVEL_CAP, s.level),
       );
-      kicker = `ЛЕС · СТУПЕНЬ ${t.forestLevel ?? 1} / ${stages.length}`;
+      const stage = t.forestLevel ?? 1;
+      kicker = `${FOREST_CAPTIONS[stage].toUpperCase()} · СТУПЕНЬ ${stage} / ${stages.length}`;
       const yieldWood = kind.wood * productivity(s.level).timber;
       const rate = (kind.income * (100 + info.supply.percent)) / 100;
       yieldPanel = `<div class="forest-yield"><div>${resourceImage("gold")}<b>+${rateNumber(rate)} золота</b><span>/ 9 с</span></div>${info.supply.percent ? `<small>Базовый доход +${kind.income} · еда ${percentLabel(info.supply.percent)}</small>` : ""}${info.timber.has(t) ? `<div>${resourceImage("wood")}<b>+${rateNumber((info.plots.get(t)!.total * (100 + info.supply.percent)) / 100)} древесины</b><span>/ 9 с</span></div>` : ""}</div>`;
@@ -860,7 +862,7 @@ export function clearancePanel(s: State, t: Tile) {
       : `Вы получите ${clay} глины. На этом участке больше нельзя будет поставить дозорную башню.`;
   return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
     <h2>${clearLabel(t)}?</h2>
-    <div class="clear-preview"><img data-art="${t.forestLevel && t.forestLevel > 1 ? `forest${t.forestLevel}` : t.terrain}" alt=""/>${icon("arrow")}<img data-art="${income.food ? "field" : "grass0"}" alt=""/></div>
+    <div class="clear-preview"><img data-art="${t.terrain === "forest" ? forestTexture(t) : t.terrain}" alt=""/>${icon("arrow")}<img data-art="${income.food ? "field" : "grass0"}" alt=""/></div>
     <p>${effect} ${income.food ? "Ферма сразу засеет поле пшеницей." : "Здесь появится свободный луг."}</p>
     ${incomeChange(income)}
     ${price ? `<p>Для работы нужны землекопы. Наём стоит <strong>${number(price)} золота</strong> один раз на всю долину. Дальше расчистка бесплатна.</p>` : ""}

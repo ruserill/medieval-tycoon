@@ -206,12 +206,6 @@ export function countryTextures(
     building(c, "windmill", false, true);
   });
   texture("mill-sails", 88, 88, (c) => sails(c, 44, 44, 1.18 * 0.94, 0));
-  texture("pines", 160, 170, (c) => {
-    pineTree(c, 80, 126, 1.71);
-    pineTree(c, 54, 139, 1.4);
-    pineTree(c, 108, 140, 1.47);
-    pineTree(c, 78, 155, 1.49);
-  });
   texture("rich", 100, 58, (c) => {
     poly(
       c,

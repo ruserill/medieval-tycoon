@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { type Tile, regionAt } from "./world";
+import { paintForest, type ForestPaint } from "./forest-art";
+import { FOREST_GROUND, forestFamily, forestFrame } from "./forest-textures";
 import {
   type Point,
   type Ctx,
@@ -7,6 +8,9 @@ import {
   ellipse,
   line,
   shadeEdges,
+  TILE_HALF_WIDTH,
+  TILE_HALF_HEIGHT,
+  terrainVariant,
 } from "./drawing";
 import { countryTextures } from "./countryside-art";
 import { makeRuins } from "./ruins";
@@ -14,8 +18,6 @@ import { paintFigures, pixelKit, ruinedHut } from "./pixel-sprites";
 import { paintLandTextures, paintMist } from "./pixel-terrain";
 export { drawTerrainDetails, drawRoad } from "./pixel-terrain";
 
-export const TILE_HALF_WIDTH = 48;
-export const TILE_HALF_HEIGHT = 24;
 export const FOG_BLOCK = 10;
 export const FOG_WIDTH = FOG_BLOCK * 2 * TILE_HALF_WIDTH;
 export const FOG_HEIGHT = FOG_BLOCK * 2 * TILE_HALF_HEIGHT;
@@ -33,30 +35,21 @@ const footings: Record<string, Point> = {
   mine: [77, 136],
   tower: [77, 136],
   "tower-scout": [77, 136],
-  forest: [80, 146],
   meadow: [80, 148],
-  pines: [80, 140],
 };
-export function forestTexture(t: Tile) {
-  const name = regionAt(t) === "pines" ? "pines" : "forest";
-  const level = t.forestLevel ?? 1;
-  return level > 1 ? name + level : name;
-}
-
 export function placeObject(image: Phaser.GameObjects.Image, texture: string) {
-  const forest = texture.startsWith("forest")
-    ? "forest"
-    : texture.startsWith("pines")
-      ? "pines"
-      : undefined;
-  if (forest || texture === "mountain") {
-    const variant =
-      ((Math.imul(image.x, 73856093) ^ Math.imul(image.y, 19349663)) >>> 0) % 3;
+  const forest = forestFamily(texture);
+  if (forest)
+    return image
+      .setOrigin(0.5, FOREST_GROUND[forest] / 119)
+      .setDisplaySize(112, 119);
+  if (texture === "mountain") {
+    const variant = terrainVariant(image);
     const frame = texture + "-" + variant;
     if (variant && image.scene.textures.exists(frame)) image.setTexture(frame);
   }
   const manor = texture.startsWith("manor");
-  const [x, y] = footings[manor ? "manor" : (forest ?? texture)] ?? [80, 140];
+  const [x, y] = footings[manor ? "manor" : texture] ?? [80, 140];
   return image
     .setOrigin(x / (manor ? 200 : 160), y / (manor ? 220 : 170))
     .setDisplaySize(manor ? 130 : 112, manor ? 143 : 119);
@@ -167,6 +160,24 @@ function pine(c: Ctx, x: number, y: number, size = 1) {
   );
   c.restore();
 }
+// Keep the same layouts and silhouettes if the sprite sheets fail to load.
+const fallbackTree: ForestPaint = (c, key, x, y, width, mirror) => {
+  c.save();
+  c.translate(x, y);
+  if (mirror) c.scale(-1, 1);
+  if (key === "spruce") {
+    c.scale(width / 38, (width * 1.29) / 62);
+    pine(c, 0, 0);
+  } else if (key === "oak" || key === "linden") {
+    c.scale(width / 41, (width * 1.1) / 57);
+    tree(c, 0, 0, 1, key === "linden" ? 1 : 0);
+  } else {
+    ellipse(c, 0, -2, width / 2, 3, "#527d35");
+    if (key === "flowers") ellipse(c, -1, -4, 2, 2, "#fff3b7");
+  }
+  c.restore();
+};
+
 function house(
   c: Ctx,
   x: number,
@@ -475,24 +486,19 @@ export function makeTextures(scene: Phaser.Scene) {
     },
     1,
   );
-  texture("forest", 160, 170, (c) => {
-    tree(c, 62, 139, 0.85, 1);
-    pine(c, 89, 134, 1);
-    tree(c, 101, 151, 0.9, 0);
-    tree(c, 62, 159, 0.78, 0);
-  });
-  if (!draw) {
-    for (let level = 2; level <= 5; level++) {
-      for (const type of ["forest", "pines"]) {
-        texture(type + level, 160, 170, (c) => {
-          const height = footings[type][1];
-          const trunk = type === "pines" ? pine : tree;
-          trunk(c, 80, height - 12, 0.95 + 0.2 * level);
-          pine(c, 106, height, 1 + 0.07 * level);
-          trunk(c, 54, height, 1 + 0.08 * level);
-          trunk(c, 80, height + 15, 0.75 + level * 0.11);
-          if (level >= 4) pine(c, 105, height + 10, 0.68);
-        });
+  for (const kind of ["forest", "pines"] as const) {
+    for (let level = 1; level <= 5; level++) {
+      for (let variant = 0; variant < 3; variant++) {
+        texture(
+          forestFrame(kind, level, variant),
+          112,
+          119,
+          (c) => {
+            c.translate(56, FOREST_GROUND[kind]);
+            paintForest(c, draw ?? fallbackTree, kind, variant, level);
+          },
+          1,
+        );
       }
     }
   }

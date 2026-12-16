@@ -521,6 +521,10 @@ dialog h3,
 #app .tile-art {
   isolation: isolate;
 }
+#app .tile-art.forest-preview #tile-image {
+  max-height: calc(100% - 34px);
+  margin: 0 0 20px;
+}
 #app .art-halo {
   background: radial-gradient(
     closest-side,

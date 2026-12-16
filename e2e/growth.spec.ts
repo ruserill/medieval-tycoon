@@ -212,15 +212,28 @@ test("a paid forest tier needs confirmation and updates both gains", async ({
 }, testInfo) => {
   await show(page, "?demo=forests");
   const income = page.locator(".forest-yield");
+  const preview = page.locator("#tile-image");
+  const stages = page.locator(".forest-stages");
+  const current = await preview.getAttribute("src");
+  await expect(page.locator("#tile-title")).toHaveText("Малый лес");
   await expect(income).toContainText("+1,1 золота");
   const timber = await page.locator("#wood-rate").textContent();
   await page.locator("#grow-forest").click();
+  await expect(stages.locator("figcaption")).toHaveText([
+    "1 дерево",
+    "3 дерева",
+  ]);
+  await expect(stages.locator("img").first()).toHaveAttribute("src", current!);
+  const upcoming = await stages.locator("img").last().getAttribute("src");
+  expect(upcoming).not.toBe(current);
   await expect(page.locator(".forest-rates")).toContainText("+1 → +2");
   await page.locator("#forest-cancel").click();
+  await expect(preview).toHaveAttribute("src", current!);
   await expect(income).toContainText("+1,1 золота");
   await page.locator("#grow-forest").click();
   await page.locator("#forest-confirm").click();
   await expect(page.locator("#tile-title")).toHaveText("Густой лес");
+  await expect(preview).toHaveAttribute("src", upcoming!);
   await expect(income).toContainText("+2,2 золота");
   await expect(page.locator("#wood-rate")).not.toHaveText(timber!);
   if (testInfo.config.metadata.production) {
@@ -230,11 +243,28 @@ test("a paid forest tier needs confirmation and updates both gains", async ({
     return;
   }
   await page.locator("#grow-forest").click();
+  await expect(stages.locator("figcaption")).toHaveText([
+    "3 дерева",
+    "5 деревьев",
+  ]);
   await page.locator("#forest-confirm").click();
   await page.locator("#grow-forest").click();
+  await expect(stages.locator("figcaption")).toHaveText([
+    "5 деревьев",
+    "Сплошная чаща",
+  ]);
   await page.locator("#forest-confirm").click();
   await expect(page.locator("#gems")).toHaveText("90");
   await expect(page.locator("#tile-title")).toHaveText("Заповедный лес");
+  await page.locator("#grow-forest").click();
+  await expect(stages.locator("figcaption")).toHaveText([
+    "Сплошная чаща",
+    "Золотая крона",
+  ]);
+  await page.locator("#forest-confirm").click();
+  await expect(page.locator("#tile-title")).toHaveText("Древний лес");
+  await expect(page.locator("#grow-forest")).toHaveCount(0);
+  await expect(page.locator("#gems")).toHaveText("80");
 });
 
 test("stock and currency controls line up without clipping on small phones and wide screens", async ({

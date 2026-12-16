@@ -1,3 +1,4 @@
+import { FOREST_CAPTIONS, forestTexture } from "./forest-textures.ts";
 import {
   CRAFT_KEYS,
   CRAFTS,
@@ -203,8 +204,10 @@ export function forestPanel(s: State, t: Tile) {
   const next = forestOffer(s, t);
   if (!next) return "";
   const kind = forestKind(t);
+  const stage = (level: typeof next.level, name: string) =>
+    `<figure><img data-art="${forestTexture(t, level)}" alt="${name}"/><figcaption>${FOREST_CAPTIONS[level]}</figcaption></figure>`;
   return `<div class="eyebrow">ЛЕСНИЧЕСТВО · ${t.x} / ${t.y}</div><h2>${next.name}</h2>
- <div class="forest-stages"><img data-art="forest${(t.forestLevel ?? 1) === 1 ? "" : t.forestLevel}" alt="${kind.name}"/> → <img data-art="forest${next.level}" alt="${next.name}"/></div>
+ <div class="forest-stages">${stage(t.forestLevel ?? 1, kind.name)}<span aria-hidden="true">→</span>${stage(next.level, next.name)}</div>
  <div class="forest-rates"><span>${resourceImage("gold")}Золото с клетки <b>+${kind.income} → +${next.income}</b></span><span>${resourceImage("wood")}У лесопилки <b>+${number(kind.wood * productivity(s.level).timber)} → +${number(next.wood * productivity(s.level).timber)}</b></span></div>
  <p>Базовый доход за 9 секунд. Золото поступает и без дороги. Для древесины нужна соседняя работающая лесопилка.</p>
  <div class="clear-buttons"><button id="forest-cancel" class="secondary">Отмена</button>

@@ -106,90 +106,6 @@ function patch(c: Ctx, x: number, y: number, r: number, colour = "#dbab64") {
   line(c, lip, "#764531a9", 1.3);
 }
 
-function plants(c: Ctx, draw: Paint, kind: "forest" | "pines", variant = 0) {
-  const pine = kind === "pines";
-  shadow(c, -12, 1, 25);
-  shadow(c, 13, 5, 21);
-  if (variant === 1) {
-    draw(c, pine ? "spruce" : "oak", 11, -4, pine ? 35 : 39);
-    draw(c, pine ? "spruce" : "linden", -17, 5, pine ? 32 : 37, true);
-    draw(c, "spruce", 9, 14, 32);
-    draw(c, "bush", 27, 6, 12);
-    draw(c, "flowers", -7, 13, 9);
-    return;
-  }
-  if (variant === 2) {
-    draw(c, "spruce", -10, -6, 32);
-    draw(c, pine ? "spruce" : "linden", 18, 2, pine ? 28 : 37);
-    draw(c, pine ? "spruce" : "oak", -6, 14, pine ? 35 : 40);
-    draw(c, "bush", -24, 8, 14);
-    draw(c, "flowers", 14, 12, 10);
-    return;
-  }
-  draw(c, pine ? "spruce" : "linden", 2, -8, pine ? 33 : 34);
-  draw(c, pine ? "spruce" : "oak", -19, 3, pine ? 31 : 35);
-  draw(c, "spruce", 20, 4, 29, pine);
-  draw(c, pine ? "spruce" : "oak", 0, 15, pine ? 30 : 34, true);
-  draw(c, "bush", -16, 11, 13);
-}
-
-// Mature woods grow above the old canopy, keeping their trunks and the
-// smaller trees within the same tile. Vary the grouping, never its yield.
-function grove(
-  c: Ctx,
-  draw: Paint,
-  kind: "forest" | "pines",
-  variant: number,
-  level: number,
-) {
-  const pine = kind === "pines";
-  const side = variant === 1 ? -1 : 1;
-  const rank = level - 2;
-  const crown = pine ? "spruce" : variant === 2 ? "linden" : "oak";
-  const middle = pine ? "spruce" : "linden";
-  const crownWidth = (pine ? 38 : 43) + rank * 7;
-  shadow(c, -12, 1, 25);
-  shadow(c, 11, 4, 26);
-  if (level >= 4) draw(c, "spruce", side * 16, -4, 33 + rank * 6);
-  draw(c, crown, -side * (variant === 2 ? 2 : 6), -7, crownWidth, side < 0);
-  draw(c, middle, -side * 21, 2, 30 + rank * 4, side > 0);
-  draw(
-    c,
-    variant === 2 || pine ? "spruce" : "oak",
-    side * 20,
-    3,
-    29 + rank * 4,
-    side < 0,
-  );
-  if (level >= 3) draw(c, "spruce", side * 10, 8, 21 + rank * 5);
-  draw(
-    c,
-    pine ? "spruce" : variant === 1 ? "oak" : "linden",
-    -side * 4,
-    15,
-    32 + rank * 3,
-    true,
-  );
-  draw(c, "bush", side * 22, 10, 12 + rank * 2);
-  draw(c, "bush", -side * 26, 7, 12);
-  if (level >= 3) draw(c, "flowers", -side * 20, 12, 10);
-  if (level >= 5) {
-    draw(c, "bush", -side * 15, 14, 13);
-    for (const [x, y] of [
-      [13, 11],
-      [17, 14],
-      [-9, 15],
-    ]) {
-      c.fillStyle = "#ffdda5";
-      c.fillRect(side * x, y - 2, 2, 3);
-      c.fillStyle = "#c33021";
-      c.fillRect(side * x - 1, y - 3, 4, 2);
-      c.fillStyle = "#ffdc97";
-      c.fillRect(side * x, y - 3, 1, 1);
-    }
-  }
-}
-
 function blade(c: Ctx) {
   for (let i = 0; i < 4; i++) {
     c.rotate(Math.PI / 2);
@@ -448,10 +364,6 @@ function single(c: Ctx, draw: Paint, kind: string) {
     case "ruined-chapel":
       remnant(c, draw, kind);
       break;
-    case "pines":
-    case "forest":
-      plants(c, draw, kind);
-      break;
     case "meadow":
       draw(c, "flowers", -15, -3, 13);
       draw(c, "flowers", 14, 10, 9, true);
@@ -645,8 +557,6 @@ export function paintFigures(
     tex.setFilter(nearest);
   }
   for (const name of [
-    "forest",
-    "pines",
     "meadow",
     "hill",
     "vein",
@@ -670,20 +580,6 @@ export function paintFigures(
   ]) {
     const [x, y] = anchors[name] ?? [80, 140];
     figure(name, 112, 119, [x * 0.7, y * 0.7], (c) => single(c, draw, name));
-    if (name === "forest" || name === "pines") {
-      for (let level = 2; level <= 5; level++) {
-        for (let variant = 0; variant < 3; variant++) {
-          const key = name + level + (variant ? "-" + variant : "");
-          figure(key, 112, 119, [x * 0.7, y * 0.7], (c) =>
-            grove(c, draw, name, variant, level),
-          );
-        }
-      }
-      for (let variant = 1; variant <= 2; variant++)
-        figure(name + "-" + variant, 112, 119, [x * 0.7, y * 0.7], (c) =>
-          plants(c, draw, name, variant),
-        );
-    }
   }
   figure("mill-sails", 62, 62, [31, 31], blade);
   for (let rank = 1; rank <= ranks; rank++) {

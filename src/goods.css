@@ -64,14 +64,35 @@
 }
 .forest-stages {
   justify-content: center;
-  font-size: 26px;
+  gap: clamp(4px, 2vw, 14px);
+  margin: 14px 0;
+}
+.forest-stages figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-self: stretch;
+  margin: 0;
+  width: min(32vw, 132px);
+  min-width: 0;
+}
+.forest-stages span {
+  font-size: 28px;
   color: #945827;
+  margin-bottom: 20px;
 }
 .forest-stages img {
-  width: 105px;
-  height: 108px;
-  object-fit: contain;
+  width: 100%;
+  height: auto;
   image-rendering: pixelated;
+}
+.forest-stages figcaption {
+  margin-top: 5px;
+  font-size: clamp(11px, 3.2vw, 14px);
+  line-height: 1.15;
+  text-align: center;
+  font-weight: 650;
+  color: var(--green);
 }
 .forest-rates span + span {
   margin-top: 9px;

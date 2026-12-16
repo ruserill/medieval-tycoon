@@ -140,7 +140,7 @@ export const FORESTS: Record<
     wood: 10,
   },
   5: {
-    name: "Высокий бор",
+    name: "Древний лес",
     unlock: 206,
     gold: 0,
     gems: 10,

@@ -1,5 +1,5 @@
 import { BIOME_NAME, gemYield } from "./realms";
-import { forestTexture } from "./art";
+import { forestTexture, forestTile, forestFamily } from "./forest-textures";
 import { stockPanel, ledgerPanel, forestPanel } from "./goods-ui";
 import Phaser from "phaser";
 import { setTownLook, townTexture, courtyardStyle } from "./town-art";
@@ -906,9 +906,9 @@ const artURL = new Map<string, string>();
 function textureURL(name: string) {
   if (!game?.textures?.exists(name)) return;
   if (!artURL.has(name)) {
-    const canvas = game.textures
-      .get(name)
-      .getSourceImage() as HTMLCanvasElement;
+    const source = (key: string) =>
+      game.textures.get(key).getSourceImage() as HTMLCanvasElement;
+    const canvas = forestFamily(name) ? forestTile(name, source) : source(name);
     artURL.set(name, canvas.toDataURL());
   }
   return artURL.get(name);
@@ -989,9 +989,12 @@ function renderArt() {
   else delete img.dataset.composite;
   $(".tile-art").classList.toggle("has-courtyard", !!img.dataset.composite);
   $(".tile-art").classList.toggle("town-pedestal", name.startsWith("town-"));
+  const forest = !!forestFamily(name);
+  $(".tile-art").classList.toggle("forest-preview", forest);
   $(".tile-art").classList.toggle(
     "land-pedestal",
     selected.revealed &&
+      !forest &&
       !name.startsWith("town-") &&
       !["water", "grass0", "field", "road", "bridge-x", "bridge-y"].includes(
         name,

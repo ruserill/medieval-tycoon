@@ -1,5 +1,14 @@
 export type Point = [number, number];
 export type Ctx = CanvasRenderingContext2D;
+export const TILE_HALF_WIDTH = 48;
+export const TILE_HALF_HEIGHT = 24;
+export const position = (t: { x: number; y: number }) => ({
+  x: (t.x - t.y) * TILE_HALF_WIDTH,
+  y: (t.x + t.y) * TILE_HALF_HEIGHT,
+});
+export const terrainVariant = ({ x, y }: { x: number; y: number }) =>
+  ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) % 3;
+
 export function poly(c: Ctx, pts: Point[], fill: string, stroke?: string) {
   c.beginPath();
   c.moveTo(...pts[0]);

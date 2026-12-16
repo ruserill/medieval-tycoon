@@ -4,17 +4,20 @@ import { makeCraftTextures } from "./craft-art";
 import { isCraft } from "./levels";
 import Phaser from "phaser";
 import { paintAtlas, atlasFrame } from "./atlas";
+import { forestTexture } from "./forest-textures";
+import {
+  position,
+  TILE_HALF_WIDTH as W,
+  TILE_HALF_HEIGHT as H,
+} from "./drawing";
 import {
   makeTextures,
-  forestTexture,
   drawRoad,
   drawTerrainDetails,
   placeObject,
   FOG_BLOCK,
   FOG_WIDTH,
   FOG_HEIGHT,
-  TILE_HALF_WIDTH as W,
-  TILE_HALF_HEIGHT as H,
 } from "./art";
 import { RUIN_CENTER, RUIN_HEIGHT, ruinTexture, hasRuinDetail } from "./ruins";
 import {
@@ -77,10 +80,6 @@ import {
   CART_HEIGHT,
   CART_GROUND,
 } from "./cart-art";
-const position = (t: Pick<Tile, "x" | "y">) => ({
-  x: (t.x - t.y) * W,
-  y: (t.x + t.y) * H,
-});
 function diamond(t: Pick<Tile, "x" | "y">, scale = 1) {
   const { x, y } = position(t);
   return [
