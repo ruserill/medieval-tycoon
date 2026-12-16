@@ -16,6 +16,8 @@ export const HOUSE = {
   radius: 2,
 } as const;
 export const CLAY_PER_HILL = 1;
+// Prototype payout per cleared plot, independent of sawmill production.
+export const WOOD_PER_FOREST = 1;
 export const FLATTEN_GOLD = 5000;
 export const MOUNTAIN_LEVEL = 35;
 // User's 3×3 layout replaces the PDF's wider farm radius in this prototype.

@@ -111,6 +111,8 @@ import {
   sitePlans,
   isMountain,
   FLATTEN_GOLD,
+  WOOD_PER_FOREST,
+  earthworksPlan,
   MOUNTAIN_LEVEL,
   collectMine,
   isCraft,
@@ -147,6 +149,7 @@ import {
   workshopPanel,
   buildingsMenu,
   clearancePanel,
+  clearanceReward,
   gemBuildingConfirmation,
   siteMenu,
   demolitionLabel,
@@ -670,13 +673,13 @@ function performTap(action: TapAction) {
 
 function confirmClearance() {
   tick();
-  const clay = state.clay;
+  const gain = earthworksPlan(state, [selected], true);
   const error = clearTerrain(state, selected, true);
   if (error) return fail(error);
-  const gain = state.clay - clay;
+  const reward = clearanceReward(state, gain);
+  const stock = gain.wood ? state.resources.wood : state.clay;
   changed(
-    "Земля расчищена." +
-      (gain ? ` +${gain} глины. В запасе — ${state.clay}.` : ""),
+    reward ? `${reward} · В запасе — ${number(stock)}` : "Земля расчищена.",
   );
 }
 
@@ -717,9 +720,7 @@ function selectedRoadPlan() {
 
 // Losing a hill still needs consent when road grading is free.
 function roadClearsLand(plan: RoadPlan) {
-  return (
-    plan.earthworks.hills > 0 || plan.sites.some((t) => t.terrain === "forest")
-  );
+  return plan.earthworks.hills > 0 || plan.earthworks.forests > 0;
 }
 
 function requestRoad(source: "map" | "card" | "confirm" = "map") {
@@ -753,12 +754,13 @@ function requestRoad(source: "map" | "card" | "confirm" = "map") {
     return;
   }
   const added = stats(state).villagePopulation - before;
+  const reward = clearanceReward(state, plan.earthworks);
   const message =
     (plan.bridges ? "Дорога и мост готовы" : "Дорога готова") +
     " · −" +
     number(plan.price) +
     " золота" +
-    (plan.earthworks.clay ? ` · +${plan.earthworks.clay} глины` : "");
+    (reward ? ` · ${reward}` : "");
   setTool(added ? "inspect" : "road");
   scene.floating(t, added ? "+" + number(added) : "−" + plan.price);
   changed(message + (added ? ` · +${number(added)} жителей` : ""));
@@ -1360,7 +1362,7 @@ $("#help").addEventListener("click", () =>
   <li><strong>Пригласите семью.</strong> Столица и каждая подключённая деревня дают по одному месту для дома. У дороги поселятся четыре человека. Семья приносит 18 золота за 9 секунд или 22, если в двух клетках работает хотя бы одна ферма, лесопилка или золотая шахта. Если из-за нехватки еды общий доход золота снизится, игра не даст построить дом. На поле всегда нужно подтверждение.</li>
   <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. «Дальние поля» расширяют площадь фермы до 5×5, «Лесные делянки» так же расширяют площадь лесопилки. С «Дальними хуторами» обе постройки работают и без дороги. На речном лугу с цветами урожай вдвое выше. Общий участок приносит доход один раз по лучшей выработке. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
   <li><strong>Осмотрите золотую жилу.</strong> В режиме «Исследовать» нажмите на открытую жилу. С 5-го уровня можно построить обычную шахту у дороги за ${number(COSTS.mine.gold)} золота. Она даёт ${MINE_INCOME} золота за ${TICK_SECONDS} с. С 8-го уровня доступна королевская шахта за ${COSTS.royalMine.gems} гемов. Она даёт ${ROYAL_MINE_INCOME} золота за тот же срок и работает без дороги. Выбирайте внимательно, обе шахты защищены от сноса.</li>
-  <li><strong>Расчистите участок.</strong> В карточке клетки выберите «Вырубить лес» или «Убрать камни» и подтвердите расчистку. В режиме «Исследовать» повторные нажатия на лес и холм безопасны. Если через них пройдёт дорога, игра попросит подтвердить маршрут. Вырубка бесплатна. С 5-го уровня землекопов нанимают один раз за ${number(IMPROVEMENTS.earthworks.price)} золота. Расчистка каждого холма стоит ${number(FLATTEN_GOLD)} золота и приносит 1 глину. «Дорожные мастера» убирают эту плату при строительстве дороги. Горы можно сносить с ${MOUNTAIN_LEVEL}-го уровня. Золотые жилы и шахты защищены от расчистки и сноса.</li>
+  <li><strong>Расчистите участок.</strong> В карточке клетки выберите «Вырубить лес» или «Убрать камни» и подтвердите расчистку. В режиме «Исследовать» повторные нажатия на лес и холм безопасны. Если через них пройдёт дорога, игра попросит подтвердить маршрут. Вырубка бесплатна и даёт +${WOOD_PER_FOREST} древесины за клетку. Запас виден в меню с уровня ${UNLOCK.lumber}. С 5-го уровня землекопов нанимают один раз за ${number(IMPROVEMENTS.earthworks.price)} золота. Расчистка каждого холма стоит ${number(FLATTEN_GOLD)} золота и приносит 1 глину. «Дорожные мастера» убирают эту плату при строительстве дороги. Горы можно сносить с ${MOUNTAIN_LEVEL}-го уровня. Золотые жилы и шахты защищены от расчистки и сноса.</li>
   <li><strong>Подтвердите действие.</strong> Для стройки или сноса дома нажмите на клетку ещё раз или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем.</li>
   <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Поместье и деревни защищены.</li>
   <li><strong>Расчистите несколько клеток.</strong> Выберите топор на нижней панели. В режиме «Расчистка» каждое нажатие сразу убирает доступный объект, включая ферму, дорогу и мост. Плата за работы на холме сохраняется. Чтобы выйти, нажмите на топор ещё раз, нажмите Esc или правую кнопку мыши.</li>
@@ -1799,7 +1801,11 @@ $("#modal-body").addEventListener("click", (e) => {
       tick();
       const p = repairRoad(state, selected);
       if (!p || p.error) return fail(p?.error ?? "Путь недоступен.");
-      changed(`Связь восстановлена · −${number(p.price)} золота`);
+      const reward = clearanceReward(state, p.earthworks);
+      changed(
+        `Связь восстановлена · −${number(p.price)} золота` +
+          (reward ? ` · ${reward}` : ""),
+      );
     }
     return;
   }

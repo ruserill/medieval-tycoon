@@ -666,13 +666,21 @@ describe("earthworks for roads", () => {
     tile(2, 0).terrain = "water";
     tile(3, 0).terrain = "forest";
     end.terrain = "hill";
+    const wood = s.resources.wood;
     const original = serialize(s);
     const quote = planRoad(s, home, end);
     expect(quote).toMatchObject({
       price: 29032,
       bridges: 1,
       error: null,
-      earthworks: { price: 29000, hire: 19000, fee: 10000, hills: 2, clay: 2 },
+      earthworks: {
+        price: 29000,
+        hire: 19000,
+        fee: 10000,
+        hills: 2,
+        clay: 2,
+        wood: 1,
+      },
     });
     expect(roadChoices(s, home).get(end)).toEqual(quote);
     expect(buildRoad(s, home, end).error).toMatch(/землекопы/);
@@ -693,6 +701,7 @@ describe("earthworks for roads", () => {
     delete tile(3, 0).building;
     expect(buildRoad(s, home, end, { hire: true })).toEqual(quote);
     expect(s.resources.gold).toBe(0);
+    expect(s.resources.wood).toBe(wood + 1);
     expect(s.clay).toBe(2);
     expect(s.improvements.earthworks).toBe(1);
     expect(tile(2, 0)).toMatchObject({ terrain: "water", building: "bridge" });

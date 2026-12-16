@@ -34,6 +34,8 @@ import {
   adjustedRate,
   sitePlans,
   FLATTEN_GOLD,
+  WOOD_PER_FOREST,
+  CLAY_PER_HILL,
   WINDMILL_RADIUS,
   millReport,
   fieldYield,
@@ -498,8 +500,7 @@ export function tilePanel(
       title: "Снос в один клик",
       kicker: "БЕЗ ПОДТВЕРЖДЕНИЯ",
       tag: "В один клик",
-      description:
-        "Нажимайте на лес, постройки, поля и дороги для сноса. Гемы не возвращаются.",
+      description: `Лес даёт +${WOOD_PER_FOREST} древесины, холм — +${CLAY_PER_HILL} глины. Можно сносить постройки, поля и дороги. Гемы не возвращаются.`,
       yieldPanel: "",
       detail: `<div class="clear-rate">${hill}</div>`,
       actions: '<button class="secondary" id="end-clear">Завершить</button>',
@@ -1124,6 +1125,21 @@ function turnOptions(s: State, plan: RoadPlan) {
   const variants = roadVariants(s, plan.path[0], plan.path.at(-1)!);
   return `<div class="turns">${variants.map((v, i) => `<button data-bend="${i === 0 ? "x" : "y"}" aria-pressed="${v.axis === plan.axis}" ${v.error && !v.price ? "disabled" : ""}>${routeDiagram(v)}<b>Через ${v.turn!.x} / ${v.turn!.y}</b><span>${v.price ? amount(coins(v.price), s) : v.error}</span>${v.price ? `<small>Мосты · ${v.bridges} ${v.earthworks.price ? " · Землекопы" : ""}</small>` : ""}</button>`).join("")}</div>`;
 }
+export function clearanceReward(
+  s: State,
+  gain: { wood: number; clay: number },
+) {
+  return [
+    gain.wood
+      ? `+${gain.wood} древесины` +
+        (s.level < UNLOCK.lumber ? ` (в запас до ур. ${UNLOCK.lumber})` : "")
+      : "",
+    gain.clay ? `+${gain.clay} глины` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function roadPanel(s: State, plan: RoadPlan, repair = false) {
   const { price, earthworks, sites } = plan;
   const removed = sites.length === 1 ? sites[0].building : undefined;
@@ -1135,11 +1151,11 @@ export function roadPanel(s: State, plan: RoadPlan, repair = false) {
     ${plan.turn ? turnOptions(s, plan) : ""}
     ${repair ? `<p>Путь по открытым землям. Новых участков — ${sites.length}, из них мостов — ${plan.bridges}. Действующие дороги и улицы останутся на месте.</p>` : ""}
     ${wheat ? `<p class="short">Дорога займёт пшеничные поля · ${wheat}. Урожай с них пропадёт.</p>` : ""}
-    ${sites.some((t) => t.terrain === "forest") ? `<p class="short">На пути вырубят лес. Клеток — ${sites.filter((t) => t.terrain === "forest").length}.</p>` : ""}
+    ${earthworks.forests ? `<p class="short">На пути вырубят лес. Клеток — ${earthworks.forests}.</p>` : ""}
     ${plan.error && (!plan.price || earthworks.locked) ? `<p class="short">${plan.error}</p>` : ""}
     ${removed ? `<p class="short">Постройка «${BUILDINGS[removed].name}» будет снесена без возврата ресурсов.</p>` : ""}
     ${earthworks.hire ? "<p>Камни уберут землекопы. Вы нанимаете их один раз на всю долину.</p>" : ""}
-    ${earthworks.clay ? `<p>За расчистку холмов вы получите <strong>${earthworks.clay} глины</strong>.</p>` : ""}
+    ${earthworks.wood || earthworks.clay ? `<p>За расчистку <strong>${clearanceReward(s, earthworks)}</strong></p>` : ""}
     <div class="clear-yield road-price">
       <span>Участки × ${sites.length} <b>${amount(coins(price - earthworks.price))}</b></span>
       ${earthworks.hire ? `<span>Наём землекопов <b>${amount(coins(earthworks.hire))}</b></span>` : ""}
@@ -1164,17 +1180,18 @@ export function clearLabel(t: Tile) {
 export function clearancePanel(s: State, t: Tile) {
   const plan = clearancePlan(s, t);
   if (!plan) return "";
-  const { price, clay, income, cost, hire, fee, mountains } = plan;
+  const { price, income, cost, hire, fee, mountains } = plan;
   const enough = canAfford(s, cost);
   const effect =
     t.terrain === "forest"
-      ? "Лесов в долине станет на один меньше. На свободном лугу можно снова посадить лес."
+      ? "На свободном лугу можно снова посадить лес."
       : mountains
         ? "Восстановить гору после сноса нельзя."
-        : `Вы получите ${clay} глины. На этом участке больше нельзя будет поставить дозорную башню.`;
+        : "На этом участке больше нельзя будет поставить дозорную башню.";
   return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
     <h2>${clearLabel(t)}?</h2>
     <div class="clear-preview"><img data-art="${t.terrain === "forest" ? forestTexture(t) : mountains ? mountainTexture(t) : t.terrain}" alt=""/>${icon("arrow")}<img data-art="${income.food ? "field" : "grass0"}" alt=""/></div>
+    ${mountains ? "" : `<p>Разово <strong>${clearanceReward(s, plan)}</strong></p>`}
     <p>${effect} ${income.food ? "Ферма сразу засеет поле пшеницей." : "Здесь появится свободный луг."}</p>
     ${incomeChange(income)}
     ${plan.locked ? `<p class="short">${mountains ? "Снос горы" : "Наём землекопов"} с ${mountains ? MOUNTAIN_LEVEL : IMPROVEMENTS.earthworks.level}-го уровня столицы.</p>` : ""}
@@ -1554,7 +1571,7 @@ export function resourcePanel(
     return foodPanel(s, info, demoFood) + breakdown(info, id);
   const hints = {
     gold: `Столица даёт ${tapGold(s, s.level, true, villages)} золота за нажатие. ${s.improvements.uniformTax ? "Единая подать позволяет деревням собирать по ставке старшего поселения." : "В деревне ставка зависит от её собственного уровня."} Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота. Первая подключённая деревня добавляет всем +25, вторая ещё +15. Столица получает ещё по 5 за каждую подключённую деревню.${s.improvements.collector ? " Королевская печать удваивает итоговую сумму." : ""}`,
-    wood: `${capacity(s, "wood") === 0 ? "Для заготовки и хранения древесины постройте лесопилку. " : ""}Лесопилка даёт ${number(timberYield(s))} ед. древесины за клетку леса в квадрате ${2 * productionRadius(s, "lumber") + 1}×${2 * productionRadius(s, "lumber") + 1} до бонусов. Сейчас таких клеток — ${timber.size}. Общий лес даёт древесину один раз, по лучшей лесопилке. Каждая лесопилка добавляет ${MILL_CAPACITY} мест на складе.${s.improvements.racks ? ` Поленницы дают ещё ${number(s.improvements.racks * RACK_CAPACITY)} мест.` : ""}`,
+    wood: `${capacity(s, "wood") === 0 ? "Для постоянной заготовки древесины постройте лесопилку. " : ""}Лесопилка даёт ${number(timberYield(s))} ед. древесины за клетку леса в квадрате ${2 * productionRadius(s, "lumber") + 1}×${2 * productionRadius(s, "lumber") + 1} до бонусов. Сейчас таких клеток — ${timber.size}. Общий лес даёт древесину один раз, по лучшей лесопилке. Каждая лесопилка добавляет ${MILL_CAPACITY} мест на складе. Вырубка даёт +${WOOD_PER_FOREST} древесины за клетку даже при полном складе.${s.improvements.racks ? ` Поленницы дают ещё ${number(s.improvements.racks * RACK_CAPACITY)} мест.` : ""}`,
     food: `С уровня ${UNLOCK.farm} можно строить фермы. Пшеница растёт на свободных лугах вокруг фермы в квадрате ${s.improvements.farmRadius ? "5×5" : "3×3"}. Большой запас еды даёт до +${TEST_BALANCE.surplusBonus}% к доходу золота и древесины. До уровня ${UNLOCK.farm + 1} нехватка еды на доход не влияет.`,
     population: `В поместье живут ${number(info.manorPopulation)} человек. Подключено деревень — ${villages}. В них живут ${number(info.villagePopulation)} человек. Каждый подключённый дом даёт ещё ${HOUSE.residents} жителей. В домах живут ${info.housing.occupied.size * HOUSE.residents} человек. Золото приносят сами постройки. Число жителей определяет норму запаса еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}. Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды.`,
   };

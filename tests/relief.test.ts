@@ -50,7 +50,11 @@ function roadTo(s: State, t: Tile) {
   s.explored = s.tiles.length;
   const entrance = getTile(s, t.x + 1, t.y)!;
   expect(build(s, entrance, "road")).toBeNull();
-  expect(repairRoad(s, entrance)?.error).toBeNull();
+  const stock = s.resources.wood;
+  const repair = repairRoad(s, entrance)!;
+  expect(repair.error).toBeNull();
+  expect(repair.earthworks.wood).toBe(1);
+  expect(s.resources.wood).toBe(stock + 1);
 }
 
 describe("mountains and hills", () => {
@@ -131,9 +135,12 @@ describe("mountains and hills", () => {
     s.level = 12;
     expect(buildError(s, mountain, "quarry")).toMatch(/дорога/);
     roadTo(s, mountain);
-    const before = s.resources.gold;
+    const before = { ...s.resources };
     expect(build(s, mountain, "quarry")).toBeNull();
-    expect(s.resources).toMatchObject({ gold: before - 35000, wood: 0 });
+    expect(s.resources).toMatchObject({
+      gold: before.gold - 35000,
+      wood: before.wood - 300,
+    });
     expect(s.materials.resin).toBe(30000);
     expect(s.clay).toBe(0);
     expect(s.improvements.earthworks).toBe(0);

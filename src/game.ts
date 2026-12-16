@@ -66,6 +66,7 @@ import {
   FLATTEN_GOLD,
   MOUNTAIN_LEVEL,
   CLAY_PER_HILL,
+  WOOD_PER_FOREST,
   DISCOVERY_GOLD,
   FIRST_TASK_TAPS,
   MINE_INCOME,
@@ -993,6 +994,7 @@ export function earthworksPlan(
   sites: readonly Tile[],
   clearing = false,
 ) {
+  const forests = sites.filter((t) => t.terrain === "forest").length;
   const hills = sites.filter(
     (t) => t.terrain === "hill" && !isMountain(t),
   ).length;
@@ -1015,6 +1017,8 @@ export function earthworksPlan(
     fee,
     cost,
     locked,
+    forests,
+    wood: forests * WOOD_PER_FOREST,
     clay: hills * CLAY_PER_HILL,
   };
 }
@@ -1052,6 +1056,8 @@ export function prepareGround(
     delete t.forestLevel;
     delete t.fallow;
   }
+  // One-off rewards, like gifts, survive even without a working mill.
+  if (job.wood) s.resources.wood = roundStock(s.resources.wood + job.wood);
   s.clay += job.clay;
   return null;
 }

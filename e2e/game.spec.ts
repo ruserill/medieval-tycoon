@@ -1157,6 +1157,39 @@ test("buying click strength changes the number of taps but keeps the full land p
   expect((await saved(page)).showLandTotal).toBeUndefined();
 });
 
+test("early clearing banks wood once and only unlocks its resource row at level eight", async ({
+  page,
+}) => {
+  const s = productiveValley();
+  s.level = 1;
+  s.resources.wood = 0;
+  getTile(s, 0, 2)!.terrain = "forest";
+  await load(page, serialize(s));
+  const { click } = await map(page);
+  await page.locator("[data-tool=clear]").click();
+  await click(0, 2);
+  await expect(page.locator("#toast")).toContainText(
+    "+1 древесины (в запас до ур. 8)",
+  );
+  await click(0, 2);
+  expect((await saved(page)).resources.wood).toBe(1);
+  await page.reload();
+  await page.locator("#resources-toggle").click();
+  await expect(page.locator("[data-resource=wood]")).toBeHidden();
+  const next = await saved(page);
+  next.level = 8;
+  // The old page writes its level once more on pagehide. Start the new
+  // document with the same stock at the wood unlock.
+  await page.addInitScript(
+    ([key, json]) => localStorage.setItem(key, json),
+    [SAVE_KEY, JSON.stringify(next)],
+  );
+  await page.reload();
+  await page.locator("#resources-toggle").click();
+  await expect(page.locator("#wood")).toBeVisible();
+  await expect(page.locator("#wood")).toHaveText("1");
+});
+
 test("forest and rock clearing asks for confirmation, forecasts the harvest and persists after reload", async ({
   page,
 }) => {
@@ -1174,6 +1207,7 @@ test("forest and rock clearing asks for confirmation, forecasts the harvest and 
   await click(0, 2);
   await expect(page.locator("#do-action")).toHaveText("Вырубить лес");
   await page.locator("#do-action").click();
+  await expect(page.locator("#modal")).toContainText("Разово +1 древесины");
   await expect(page.locator(".clear-yield")).toContainText("Древесина -1");
   await expect(page.locator(".clear-yield")).toContainText("Еда +1");
   await expect(page.locator(".clear-yield")).toContainText("Золото -1");
@@ -1191,6 +1225,7 @@ test("forest and rock clearing asks for confirmation, forecasts the harvest and 
   await expect(page.locator("#tile-title")).toHaveText("Пшеничное поле");
   const stored = await saved(page);
   expect(stored.clay).toBe(1);
+  expect(stored.resources.wood).toBe(start.resources.wood + 1);
   expect(stored.resources.gold).toBe(s.resources.gold - 24000);
   await page.reload();
   await expect(page.locator("#tile-image")).toHaveAttribute(
@@ -1441,6 +1476,7 @@ test("a road clearing trees needs approval even for one tile or a straight path"
   await road.click();
   await click(0, 2, 2);
   await expect(page.locator("#modal")).toContainText("вырубят лес");
+  await expect(page.locator("#modal")).toContainText("+1 древесины");
   await page.locator("#road-cancel").click();
   expect(await saved(page)).toEqual(before);
   await page.keyboard.press("Escape");
@@ -1451,6 +1487,7 @@ test("a road clearing trees needs approval even for one tile or a straight path"
   expect(await saved(page)).toEqual(before);
   await page.locator("#road-confirm").click();
   expect(await gold(page)).toBe(s.resources.gold - 24);
+  expect((await saved(page)).resources.wood).toBe(before.resources.wood + 1);
   expect((await saved(page)).tiles).toContainEqual(
     expect.objectContaining({ x: 0, y: 2, building: "road", terrain: "grass" }),
   );
@@ -2866,6 +2903,7 @@ test("clear removes a road, a house and a forest on single presses, protects tow
     expect(cell.terrain).toBe("grass");
     await expect(page.locator("#end-clear")).toBeVisible();
   }
+  expect((await saved(page)).resources.wood).toBe(original.resources.wood + 1);
   await page.keyboard.press("Escape");
   await expect(page.locator("#end-clear")).toHaveCount(0);
   const after = await saved(page);

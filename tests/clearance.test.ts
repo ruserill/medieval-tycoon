@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  advance,
   area,
+  capacity,
   build,
   buyImprovement,
   clearTerrain,
@@ -49,6 +51,7 @@ describe("clearing open terrain", () => {
     expect(plan).toMatchObject({
       price: 0,
       clay: 0,
+      wood: 1,
       income: { food: 1, wood: -1, gold: -1 },
     });
     expect(serialize(s)).toBe(old);
@@ -67,9 +70,60 @@ describe("clearing open terrain", () => {
     expect(wild.terrain).toBe("forest");
     expect(clearancePlan(s, wild)?.income.gold).toBe(-1);
     expect(clearTerrain(s, wild)).toBeNull();
-    expect(s.resources).toEqual(stock);
+    expect(s.resources).toEqual({ ...stock, wood: stock.wood + 2 });
     expect(decodeSave(serialize(s))).toEqual(s);
     expect(build(s, plot, "forest")).toBeNull();
+  });
+  it("keeps a single reward through a reload and the first harvest without a mill", () => {
+    const { s, tile } = fixture();
+    s.level = 1;
+    s.resources.food = 0;
+    const plot = tile(-1, 1);
+    expect(capacity(s, "wood")).toBe(0);
+    expect(clearTerrain(s, plot)).toBeNull();
+    expect(clearTerrain(s, plot)).toBeTruthy();
+    expect(s.resources.wood).toBe(1);
+    const copy = decodeSave(serialize(s))!;
+    advance(copy, 90, true);
+    copy.level = 8;
+    advance(copy, 9);
+    expect(copy.resources.wood).toBe(1);
+    expect(copy.clay).toBe(0);
+  });
+  it("retains a one-off reward at a full mill without boosting automatic production", () => {
+    const { s, tile } = fixture();
+    const plot = tile(-1, 1);
+    plot.forestLevel = 2;
+    expect(build(s, tile(0, 1), "road")).toBeNull();
+    expect(build(s, tile(1, 1), "lumber")).toBeNull();
+    const full = capacity(s, "wood");
+    expect(full).toBeGreaterThan(0);
+    s.resources.wood = full;
+    expect(clearTerrain(s, plot)).toBeNull();
+    advance(s, 90);
+    expect(s.resources.wood).toBe(full + 1);
+    expect(capacity(s, "wood")).toBe(full);
+  });
+  it("awards wood and clay for each unique cleared plot even when grading is free", () => {
+    const { s, tile, home } = fixture();
+    s.level = 11;
+    s.improvements.grading = 1;
+    s.resources.gold = 24;
+    tile(0, 1).terrain = "forest";
+    tile(0, 2).terrain = "hill";
+    const end = tile(0, 3);
+    end.terrain = "forest";
+    const road = buildRoad(s, home, end);
+    expect(road).toMatchObject({
+      error: null,
+      price: 24,
+      earthworks: { wood: 2, clay: 1, hire: 0, fee: 0 },
+    });
+    expect(s.resources.wood).toBe(2);
+    expect(s.clay).toBe(1);
+    expect(buildRoad(s, home, end).error).toBeTruthy();
+    expect(s.resources.wood).toBe(2);
+    expect(s.clay).toBe(1);
   });
   it("requires a single crew purchase for rocks, pays clay only on hills and preserves the new ground", () => {
     const { s, tile } = fixture();
