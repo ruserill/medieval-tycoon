@@ -18,6 +18,7 @@ import {
   getTile,
   isConnected,
   isRoute,
+  expandTown,
   townCentre,
   townCells,
 } from "./world.ts";
@@ -175,8 +176,12 @@ export function roadSiteError(t: Tile): string | null {
     return t.building === "mine"
       ? "Шахта защищена. Подведите дорогу к соседней клетке."
       : "Золотая жила защищена. Проведите дорогу в обход.";
-  if (isWorkshop(t) || isLandmark(t))
-    return "Проведите дорогу рядом с постройкой.";
+  if (isWorkshop(t)) {
+    const name = t.building === "farm" ? "Ферму" : "Лесопилку";
+    return `${name} можно снести только через карточку. Проведите дорогу рядом.`;
+  }
+  if (isLandmark(t))
+    return "Старинная постройка защищена. Проведите дорогу в обход.";
   return null;
 }
 
@@ -441,6 +446,16 @@ export function revealError(s: State, t: Tile): string | null {
     return "Не хватает золота. Нажмите на поместье, чтобы пополнить казну.";
   return null;
 }
+// A temporarily disconnected farm or mill still owns its surrounding plots.
+export function productionLand(s: State) {
+  const land = new Set<Tile>();
+  for (const t of s.tiles) {
+    if (t.building !== "farm" && t.building !== "lumber") continue;
+    for (const plot of productionTiles(s, t, t.building)) land.add(plot);
+  }
+  return land;
+}
+
 export function reveal(s: State, t: Tile): string | null {
   const error = revealError(s, t);
   if (error) return error;
@@ -454,11 +469,17 @@ export function reveal(s: State, t: Tile): string | null {
   }
   delete t.work;
   discoverSite(t);
-  for (const cell of townCells(s, t)) {
+  const cells = townCells(s, t);
+  for (const cell of cells) {
     if (!cell.revealed) s.explored++;
     cell.revealed = true;
   }
-  if (t.building === "village") collectGold(s, DISCOVERY_GOLD);
+  if (t.building === "village") {
+    // Hidden legacy villages surrounded by open land can only expand once
+    // discovered. Never cover that land with fog or pay the reward twice.
+    if (cells.length === 1) expandTown(s, t, productionLand(s));
+    collectGold(s, DISCOVERY_GOLD);
+  }
   // A personally restored tile (including another village quarter) can
   // finish a scouting order before the next departure.
   const target = s.expedition?.target;

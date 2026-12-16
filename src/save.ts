@@ -22,8 +22,10 @@ import {
   MAP_SIZE,
   newGame,
   seedValley,
-  stats,
+  isTownCentre,
+  productionLand,
   applyTownLots,
+  uncoverHiddenSites,
   expandSettlements,
   townCentre,
   townCells,
@@ -186,7 +188,8 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
   return true;
 }
 
-export function parseSave(raw: string): State | null {
+// Decode and validate the original footprint before touching any plot.
+export function decodeSave(raw: string): State | null {
   try {
     const data = JSON.parse(raw);
     if (!data || ![1, 2].includes(data.version) || !Array.isArray(data.tiles))
@@ -319,19 +322,34 @@ export function parseSave(raw: string): State | null {
       getTile(s, 0, 0)!.taps = FIRST_TASK_TAPS;
       s.settlementTaps = FIRST_TASK_TAPS;
     }
-    if (data.towns === undefined) {
-      const { fields, timber } = stats(s);
-      expandSettlements(s, new Set([...fields, ...timber]));
-    }
     return s;
   } catch {
     return null;
   }
 }
 
+function loadKingdom(raw: string) {
+  const state = decodeSave(raw);
+  if (!state) return null;
+  const uncovered = uncoverHiddenSites(state);
+  // The first release of 2×2 towns saved partially migrated maps. Never
+  // infer that the work is finished just because the lot array exists.
+  const needsUpgrade = state.tiles.some(
+    (t) => isTownCentre(t) && townCells(state, t).length === 1,
+  );
+  const blocked = needsUpgrade
+    ? expandSettlements(state, productionLand(state)).filter((t) => t.revealed)
+    : [];
+  return { state, needsBackup: needsUpgrade || uncovered, blocked };
+}
+
+export function parseSave(raw: string) {
+  return loadKingdom(raw)?.state ?? null;
+}
+
 export function restore(raw: string | null, now = Date.now()) {
-  const saved = raw ? parseSave(raw) : null;
-  const state = saved ?? newGame(now);
+  const saved = raw ? loadKingdom(raw) : null;
+  const state = saved?.state ?? newGame(now);
   const seconds = saved
     ? Math.min(OFFLINE_CAP, Math.max(0, (now - state.lastSaved) / 1000))
     : 0;
@@ -339,5 +357,13 @@ export function restore(raw: string | null, now = Date.now()) {
   // Pay for work after the idle income, without backdating newly connected towns.
   const survey = runExpedition(state, seconds);
   state.lastSaved = now;
-  return { state, offline, seconds, survey, invalid: !!raw && !saved };
+  return {
+    state,
+    offline,
+    seconds,
+    survey,
+    invalid: !!raw && !saved,
+    needsBackup: saved?.needsBackup ?? false,
+    blocked: saved?.blocked ?? [],
+  };
 }

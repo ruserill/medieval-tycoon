@@ -33,7 +33,9 @@ const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("production and village occupations", () => {
   it("allows a fractional harvest to reach the abundance threshold", () => {
     const s = demoTowns();
-    expect(demolish(s, at(s, 2, -4))).toBeNull();
+    // Disconnect the mill. Its old approach becomes a field.
+    expect(demolish(s, at(s, 1, -4))).toBeNull();
+    expect(at(s, 2, -4).building).toBe("windmill");
     expect(demolish(s, at(s, 0, -4))).toBeNull();
     expect(resourcePanel(s, "food")).toContain("не хватает 2 еды за цикл");
     expect(specialize(s, at(s, 3, -1), "food")).toBeNull();
@@ -230,7 +232,7 @@ describe("landmarks, exploration and decoration", () => {
     expect(stats(s).sources.chapel.gold).toBe(24);
     expect(parseSave(serialize(s))).toEqual(s);
   });
-  it("restores only once with payment and keeps demolition permanent", () => {
+  it("charges for restoration only once and keeps the unique orchard intact", () => {
     const s = demoTowns(),
       site = at(s, 3, 2);
     const cost = RESTORATION.orchard;
@@ -245,11 +247,11 @@ describe("landmarks, exploration and decoration", () => {
     expect(s.resources.gold).toBe(gold - cost.gold);
     expect(s.resources.wood).toBe(0);
     expect(stats(s).sources.orchard.food).toBe(2);
-    expect(demolish(s, site)).toBeNull();
+    expect(demolish(s, site)).toBeTruthy();
     const saved = parseSave(serialize(s))!;
-    expect(at(saved, 3, 2).building).toBeUndefined();
+    expect(at(saved, 3, 2).building).toBe("orchard");
     expect(lostSite(at(saved, 3, 2))).toBeUndefined();
-    expect(stats(saved).sources.orchard.food).toBe(0);
+    expect(stats(saved).sources.orchard.food).toBe(2);
   });
   it.each(DECORATIONS)(
     "allows %s away from roads, charges once and permits removal",

@@ -444,7 +444,6 @@ export function tilePanel(
     tag = "Заброшено";
     kicker = "НАСЛЕДИЕ · " + REGIONS[regionAt(t)].name;
     description = BUILDINGS[t.building].description;
-    detail = `<button class="secondary" id="remove-ruins">${icon("remove")}Разобрать руины</button>`;
     label = "Восстановить";
     action = "restore";
     error = canAfford(s, cost)
@@ -509,6 +508,7 @@ export function tilePanel(
       tag = "Радиус обзора · " + towerRadius(s);
       detail = towerPanel(s, t, info);
     }
+    if (isLandmark(t)) tag = "Защищено от сноса";
     if (isWorkshop(t)) {
       const offer = workshopOffer(s, t);
       kicker = `ПРОИЗВОДСТВО · УР. ${t.tier ?? 1} / 3`;
@@ -628,8 +628,7 @@ function incomeChange(income: Resources) {
 }
 
 export function demolitionLabel(t: Tile) {
-  if (t.ruined) return "Разобрать руины";
-  if (isLandmark(t) || isDecoration(t)) return "Убрать постройку";
+  if (isDecoration(t)) return "Убрать постройку";
   switch (t.building) {
     case "road":
       return "Убрать дорогу";
@@ -654,25 +653,21 @@ export function demolitionPanel(s: State, t: Tile) {
   const from =
     t.building === "bridge"
       ? "bridge-" + t.bridgeAxis
-      : t.ruined
-        ? "ruined-" + t.building
-        : (t.building ?? "field");
+      : (t.building ?? "field");
   const to = plan.field
     ? "field"
     : t.terrain === "grass"
       ? "grass0"
       : t.terrain;
-  const effect = isLandmark(t)
-    ? "Старую постройку уже нельзя будет восстановить."
-    : !t.building
-      ? "Ферма оставит этот луг свободным. Посев можно возобновить в карточке луга."
-      : t.building === "bridge"
-        ? "Чтобы вернуть мост, снова соедините берега дорогой."
-        : t.building === "tower"
-          ? "Холм останется. Обзор с этой башни исчезнет."
-          : plan.field
-            ? "На месте постройки ферма сразу засеет поле."
-            : "На клетке останется свободный луг.";
+  const effect = !t.building
+    ? "Ферма оставит этот луг свободным. Посев можно возобновить в карточке луга."
+    : t.building === "bridge"
+      ? "Чтобы вернуть мост, снова соедините берега дорогой."
+      : t.building === "tower"
+        ? "Холм останется. Обзор с этой башни исчезнет."
+        : plan.field
+          ? "На месте постройки ферма сразу засеет поле."
+          : "На клетке останется свободный луг.";
   return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
     <h2>${demolitionLabel(t)}?</h2>
     <div class="clear-preview"><img data-art="${from}" alt=""/>${icon("arrow")}<img data-art="${to}" alt=""/></div>

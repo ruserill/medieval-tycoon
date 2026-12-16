@@ -9,8 +9,10 @@ import {
   clearancePlan,
   clearTerrain,
   getTile,
+  LANDMARKS,
   newGame,
   prepareGround,
+  restoreLandmark,
   stats,
 } from "../src/game.ts";
 import { demolish, demolitionPlan } from "../src/demolition.ts";
@@ -39,6 +41,28 @@ function valley() {
 }
 
 describe("permanent deposits and production sites", () => {
+  it.each(LANDMARKS)(
+    "keeps the unique %s before and after restoration",
+    (building) => {
+      const { s, at } = valley();
+      const site = at(2, 0);
+      site.building = building;
+      site.ruined = true;
+      for (const ruined of [true, false]) {
+        if (!ruined) expect(restoreLandmark(s, site)).toBeNull();
+        const before = serialize(s);
+        expect(canDemolish(site)).toBe(false);
+        expect(demolish(s, site)).toBeTruthy();
+        expect(demolitionPlan(s, site)).toBeUndefined();
+        expect(
+          buildRoad(s, at(0, 0), at(3, 0), { replace: true }).error,
+        ).toBeTruthy();
+        expect(build(s, site, "road", true)).toBeTruthy();
+        expect(serialize(s)).toBe(before);
+        expect(parseSave(before)).toEqual(s);
+      }
+    },
+  );
   it.each([0, 1])(
     "protects the deposit before and after building and upgrading a mine, crew rank %i",
     (crew) => {

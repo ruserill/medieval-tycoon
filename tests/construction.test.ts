@@ -18,7 +18,7 @@ import {
 import { planRoad, buildRoad, roadChoices } from "../src/roads.ts";
 import { demolish, demolitionPlan, resumeFarming } from "../src/demolition.ts";
 import { journeys } from "../src/traffic.ts";
-import { parseSave, serialize } from "../src/save.ts";
+import { decodeSave, serialize } from "../src/save.ts";
 
 // Clear an area without moving either the manor or the villages.
 function fixture() {
@@ -145,12 +145,12 @@ describe("straight roads and bridges", () => {
       expect(isConnected(s, sideways)).toBe(false);
       expect(buildRoad(s, sideways, at(2, -1)).error).toMatch(/поперёк/);
       expect(buildRoad(s, home, at(2)).error).toBeTruthy();
-      expect(parseSave(serialize(s))).toEqual(s);
+      expect(decodeSave(serialize(s))).toEqual(s);
       at(1).bridgeAxis = axis === "x" ? "y" : "x";
-      expect(parseSave(serialize(s))).toBeNull();
+      expect(decodeSave(serialize(s))).toBeNull();
       at(1).bridgeAxis = axis;
       delete end.building;
-      expect(parseSave(serialize(s))).toBeNull();
+      expect(decodeSave(serialize(s))).toBeNull();
     },
   );
 });
@@ -179,7 +179,7 @@ describe("village streets", () => {
         baseIncome: { gold: 230 },
         income: { gold: 186.3 },
       });
-      const saved = parseSave(serialize(s))!;
+      const saved = decodeSave(serialize(s))!;
       expect(isConnected(saved, getTile(saved, 3, 5)!)).toBe(true);
       expect(stats(saved).roads).toEqual(stats(s).roads);
       delete tile(0, 2).building;
@@ -229,7 +229,7 @@ describe("village streets", () => {
       baseIncome: { gold: 330 },
       income: { gold: 257.4 },
     });
-    const persisted = parseSave(serialize(s))!;
+    const persisted = decodeSave(serialize(s))!;
     expect(stats(persisted).villages).toBe(2);
   });
 
@@ -352,7 +352,7 @@ describe("the eight neighbours of a farm and a sawmill", () => {
     expect(advance(s, 9).wood).toBe(16);
     expect(corner.terrain).toBe("forest");
     expect(center.terrain).toBe("grass");
-    expect(parseSave(serialize(s))).toEqual(s);
+    expect(decodeSave(serialize(s))).toEqual(s);
   });
 
   it("shares woodland, migrates older lumber sites, and stops producing when disconnected", () => {
@@ -367,7 +367,7 @@ describe("the eight neighbours of a farm and a sawmill", () => {
     expect(build(s, b, "lumber")).toBeNull();
     expect(stats(s).income.wood).toBe(6);
     a.terrain = "forest";
-    const restored = parseSave(serialize(s))!;
+    const restored = decodeSave(serialize(s))!;
     expect(getTile(restored, 0, 2)).toMatchObject({
       terrain: "grass",
       building: "lumber",
@@ -420,7 +420,7 @@ describe("earthworks for roads", () => {
       expect(tile(x, 0)).toMatchObject({ terrain: "grass", building: "road" });
     expect(buildRoad(s, home, end, { hire: true }).error).toBeTruthy();
     expect(s.clay).toBe(4);
-    const loaded = parseSave(serialize(s))!;
+    const loaded = decodeSave(serialize(s))!;
     expect(loaded).toEqual(s);
     const hill = getTile(loaded, 0, 1)!;
     hill.terrain = "hill";
@@ -534,12 +534,12 @@ describe("free demolition with protected settlements", () => {
         plan.income.gold,
       );
       expect(demolish(s, t)).toBeTruthy();
-      expect(parseSave(serialize(s))).toEqual(s);
+      expect(decodeSave(serialize(s))).toEqual(s);
       expect(buildRoad(s, home, village).error).toBeNull();
       expect(journeys(s)).toHaveLength(1);
       expect(stats(s).income).toEqual(info.income);
       expect(village).toMatchObject({ rank: 3, taps: 21 });
-      expect(parseSave(serialize(s))).toEqual(s);
+      expect(decodeSave(serialize(s))).toEqual(s);
     },
   );
 
@@ -561,7 +561,7 @@ describe("free demolition with protected settlements", () => {
     expect(tile(1, 3).building).toBe("bridge");
     expect(stats(s).income).toEqual(before.income);
     expect(journeys(s)[0].path).toContain(tile(1, 2));
-    expect(parseSave(serialize(s))).toEqual(s);
+    expect(decodeSave(serialize(s))).toEqual(s);
   });
 
   it("tears down a house beside a farm, accounts for its residents and the food modifier, and immediately plants wheat", () => {
@@ -589,7 +589,7 @@ describe("free demolition with protected settlements", () => {
     expect(demolish(s, farm)).toBeNull();
     expect(stats(s).fields.size).toBe(0);
     expect(build(s, house, "house")).toBeNull();
-    expect(parseSave(serialize(s))).toEqual(s);
+    expect(decodeSave(serialize(s))).toEqual(s);
   });
   it("keeps a gold mine intact while retiring a tower and mill", () => {
     const { s, tile } = fixture();
@@ -619,7 +619,7 @@ describe("free demolition with protected settlements", () => {
     expect(stats(s).baseIncome.wood).toBe(old.baseIncome.wood - 2);
     expect(buildRoad(s, tower, tower).price).toBe(19008);
     expect(build(s, tower, "tower")).toBeNull();
-    expect(parseSave(serialize(s))).toEqual(s);
+    expect(decodeSave(serialize(s))).toEqual(s);
   });
   it("lets a shared wheat plot lie fallow until reseeded or built on, even after reloading", () => {
     const { s, tile } = fixture();
@@ -632,7 +632,7 @@ describe("free demolition with protected settlements", () => {
     expect(demolish(s, t)).toBeNull();
     expect(stats(s).income.food).toBe(before - 1);
     expect(demolish(s, t)).toBeTruthy();
-    const loaded = parseSave(serialize(s))!;
+    const loaded = decodeSave(serialize(s))!;
     expect(loaded).toEqual(s);
     const plot = getTile(loaded, 1, 2)!;
     expect(stats(loaded).fields.has(plot)).toBe(false);
@@ -645,8 +645,8 @@ describe("free demolition with protected settlements", () => {
     expect(demolish(s, t)).toBeNull();
     expect(build(s, t, "house")).toBeNull();
     expect(t.fallow).toBeUndefined();
-    expect(parseSave(serialize(s))).toEqual(s);
+    expect(decodeSave(serialize(s))).toEqual(s);
     t.fallow = true;
-    expect(parseSave(serialize(s))).toBeNull();
+    expect(decodeSave(serialize(s))).toBeNull();
   });
 });

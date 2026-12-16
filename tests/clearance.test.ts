@@ -14,7 +14,7 @@ import {
   strength,
   LEVEL_NAMES,
 } from "../src/game.ts";
-import { parseSave, serialize } from "../src/save.ts";
+import { decodeSave, serialize } from "../src/save.ts";
 import { buildRoad } from "../src/roads.ts";
 
 function fixture() {
@@ -67,7 +67,7 @@ describe("clearing open terrain", () => {
     expect(clearancePlan(s, wild)?.income.gold).toBe(0);
     expect(clearTerrain(s, wild)).toBeNull();
     expect(s.resources).toEqual(stock);
-    expect(parseSave(serialize(s))).toEqual(s);
+    expect(decodeSave(serialize(s))).toEqual(s);
     expect(build(s, plot, "forest")).toBeNull();
   });
   it("requires a single crew purchase for rocks, pays clay only on hills and preserves the new ground", () => {
@@ -91,7 +91,7 @@ describe("clearing open terrain", () => {
     expect(hill.terrain).toBe("grass");
     expect(vein.terrain).toBe("vein");
     expect(s.clay).toBe(2);
-    const copy = parseSave(serialize(s))!;
+    const copy = decodeSave(serialize(s))!;
     expect(copy).toEqual(s);
     expect(clearTerrain(copy, getTile(copy, -2, 2)!)).toBeTruthy();
   });
@@ -125,11 +125,11 @@ describe("clearing open terrain", () => {
     const old = JSON.parse(serialize(s));
     delete old.clay;
     delete old.improvements.earthworks;
-    expect(parseSave(JSON.stringify(old))).toEqual(s);
+    expect(decodeSave(JSON.stringify(old))).toEqual(s);
     for (const clay of [-1, 0.5, null, "4"])
-      expect(parseSave(JSON.stringify({ ...old, clay }))).toBeNull();
+      expect(decodeSave(JSON.stringify({ ...old, clay }))).toBeNull();
     old.improvements.earthworks = 2;
-    expect(parseSave(JSON.stringify(old))).toBeNull();
+    expect(decodeSave(JSON.stringify(old))).toBeNull();
   });
 });
 

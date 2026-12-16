@@ -37,7 +37,6 @@ import {
   getTile,
   townCentre,
   townCells,
-  isTownCentre,
   isConnected,
   LEVEL_NAMES,
   MAP_SIZE,
@@ -124,18 +123,12 @@ try {
 }
 const restored = restore(raw);
 let state: State = demo?.state ?? restored.state;
-// Keep a byte-for-byte copy on this device before migrating a one-tile map.
-// Crowded settlements retain their original footprint so no building is lost.
+// Back up partially upgraded maps too. Do not overwrite an older backup.
 let previousMap: string | null = null;
 if (!demo && storageAvailable) {
   try {
     previousMap = localStorage.getItem(BACKUP_KEY);
-    if (
-      raw &&
-      !restored.invalid &&
-      !previousMap &&
-      JSON.parse(raw).towns === undefined
-    ) {
+    if (raw && restored.needsBackup && !previousMap) {
       localStorage.setItem(BACKUP_KEY, raw);
       previousMap = raw;
     }
@@ -923,7 +916,6 @@ $("#tile-action").addEventListener("click", (e) => {
 $("#tile-detail").addEventListener("click", (e) => {
   const id = (e.target as Element).closest("button")?.id;
   if (id === "specialty" || id === "workshop") return showMenu(id);
-  if (id === "remove-ruins") return showMenu("demolish");
   if (id === "tower-finding") {
     const to = towerDiscovery(state, selected);
     if (to) {
@@ -966,6 +958,14 @@ function modal(content: string) {
   $("#modal").classList.remove("wide");
   ($("#modal") as HTMLDialogElement).showModal();
 }
+function townNotice(blocked: Tile[]) {
+  if (!blocked.length) return "";
+  const first = blocked[0];
+  return `<h2>Тесная застройка</h2>
+    <p>На старой карте есть поселения без места для двора 2×2. Первое находится в точке (${first.x}, ${first.y}). Постройки и угодья сохранены.</p>
+    <p>Можно продолжить эту игру. Если освободить место рядом, при следующей загрузке двор расширится. В новой долине у всех поселений сразу будет по четыре клетки.</p>
+    <a class="secondary" href="?new=1">Начать с нуля</a>`;
+}
 $("#modal-close").addEventListener("click", () =>
   ($("#modal") as HTMLDialogElement).close(),
 );
@@ -983,7 +983,7 @@ $("#help").addEventListener("click", () =>
   <li><strong>Подтвердите действие.</strong> Выберите клетку для стройки, расчистки или сноса. Нажмите на неё ещё раз для подтверждения или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем.</li>
   <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Фермы и лесопилки сносятся только через карточку. Поместье и деревни защищены.</li>
   <li><strong>Следите за запасами.</strong> Нажмите на еду вверху, чтобы увидеть норму для ваших жителей. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на 30%. Урожай и золото за клик сохраняются.</li>
-  <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите сад, часовню или мельницу. Для дохода нужна дорога.</li>
+  <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите сад, часовню или мельницу. Для дохода нужна дорога. Эти постройки защищены от сноса даже до восстановления.</li>
   <li><strong>Отправляйте разведчиков.</strong> С 3-го уровня нажмите на золото и выберите «Разведчики». Чтобы задать цель, сначала выберите закрытую клетку. Отряд тратит золото в пределах вашего лимита, пока вы в отъезде. По умолчанию разведчики остаются дома.</li>
   <li><strong>Получайте доход.</strong> Нажмите на ресурс, чтобы увидеть его источники. Выплаты приходят раз в 9 секунд. В отсутствие игрока зачисляется 10% дохода за первый час.</li></ol>
   <p class="hint">Два пальца или колесо меняют масштаб. «Вся карта» позволяет переместиться без расходов. Стрелки выбирают клетку, Enter выполняет действие. Правая кнопка мыши или Esc отменяет строительство.</p>`),
@@ -1040,6 +1040,7 @@ $("#settings").addEventListener("click", () => {
       scene.focusOn(selected);
       changed("Ваша история восстановлена.");
       ($("#modal") as HTMLDialogElement).close();
+      if (result.blocked.length) modal(townNotice(result.blocked));
     } catch {
       toast("Не удалось открыть файл сохранения.");
     }
@@ -1335,15 +1336,9 @@ else if (
   modal(`<span class="dialog-emblem">${icon("sun")}</span><div class="eyebrow">С ВОЗВРАЩЕНИЕМ</div>
   <h2>Долина ждала вас.</h2><p>Доход за ${restored.seconds < 60 ? Math.floor(restored.seconds) + " с" : Math.floor(restored.seconds / 60) + " мин."} отсутствия</p>
   <div class="offline-reward">${amount(restored.offline)}</div>${expeditionReport(restored.survey)}
-  <p class="hint">В отсутствие игрока зачисляется 10% дохода за первый час. Еда портится на 5% за цикл.</p>`);
-else if (
-  previousMap === raw &&
-  raw &&
-  state.tiles.some((t) => isTownCentre(t) && townCells(state, t).length === 1)
-)
-  toast(
-    "В тесных местах поселения остались на одной клетке. Копия старой карты в настройках.",
-  );
+  <p class="hint">В отсутствие игрока зачисляется 10% дохода за первый час. Еда портится на 5% за цикл.</p>
+  ${townNotice(restored.blocked)}`);
+else if (restored.blocked.length) modal(townNotice(restored.blocked));
 const meter = $(".income-meter");
 const bar = $(".income-meter i");
 function updateTime() {

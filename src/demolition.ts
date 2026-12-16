@@ -6,6 +6,7 @@ import {
   getTile,
   isRoute,
   isGoldSite,
+  isLandmark,
   routeLink,
   stats,
   tileIndex,
@@ -75,6 +76,8 @@ export function demolitionPlan(s: State, t: Tile) {
 export function demolish(s: State, t: Tile): string | null {
   if (t.revealed && isGoldSite(t))
     return "Золотые жилы и шахты защищены от сноса.";
+  if (t.revealed && isLandmark(t))
+    return "Старинные постройки защищены от сноса.";
   const sites = targets(s, t);
   if (!sites) return "Здесь нечего сносить. Поселения защищены.";
   for (const site of sites) remove(site);

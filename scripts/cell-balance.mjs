@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import {
   advance,
+  seedValley,
+  lostSite,
   newGame,
   isConnected,
   isTownCentre,
@@ -21,6 +23,10 @@ import { demoFor } from "../src/demo.ts";
 import { playChapter } from "../tests/route.ts";
 
 const s = newGame(0);
+const original = seedValley(0);
+const veins = (world) => world.tiles.filter((t) => t.terrain === "vein");
+assert.deepEqual(veins(s), veins(original));
+assert.deepEqual(s.tiles.filter(lostSite), original.tiles.filter(lostSite));
 const hidden = s.tiles.filter((t) => !t.revealed);
 assert.equal(hidden.length + s.explored, MAP_SIZE ** 2);
 // All four tiles in a village are restored with a single shared payment.
@@ -145,7 +151,12 @@ assert.equal(
   estimates.reduce((n, t) => n + t.remaining, 0),
 );
 assert.equal(full.explored, MAP_SIZE ** 2);
-const deposits = full.tiles.filter((t) => t.terrain === "vein");
+const deposits = veins(full);
+assert.equal(deposits.length, veins(original).length);
+assert.equal(
+  ordered.filter((t) => t.ruined).length,
+  original.tiles.filter(lostSite).length,
+);
 for (const t of villages) {
   if (!isConnected(full, t)) assert.equal(repairRoad(full, t)?.error, null);
 }

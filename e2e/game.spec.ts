@@ -1,9 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
 import {
   build,
+  applyTownLots,
+  area,
+  distance,
   getTile,
   newGame,
   seedValley,
+  townCells,
+  townLots,
+  tileIndex,
   reveal,
   tapSettlement,
   upgrade,
@@ -352,16 +358,15 @@ test("two endpoints preview the price and buy one continuous road across the riv
 });
 
 function productiveValley() {
-  // A deliberately tight old valley. Keep one-tile settlements for these
-  // legacy construction checks. New town footprints are exercised separately.
-  const s = seedValley(Date.parse("2026-01-01T12:00:00Z"));
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
   s.level = 9;
   s.resources.food = 13;
   for (let x = -1; x <= 1; x++) {
-    for (let y = -3; y <= 3; y++) {
+    for (let y = -4; y <= 3; y++) {
       const n = getTile(s, x, y)!;
+      if (n.building) continue;
       n.revealed = true;
-      n.terrain = y < 0 && (x !== 0 || y === -3) ? "forest" : "grass";
+      n.terrain = y < 0 && (x !== 0 || y === -4) ? "forest" : "grass";
     }
   }
   s.explored = s.tiles.filter((t) => t.revealed).length;
@@ -387,8 +392,8 @@ test.describe("construction on touch screens", () => {
     await tap(0, 0);
     await tap(0, 1);
     expect(await gold(page)).toBe(4992);
-    await tap(0, -1);
-    await tap(0, -1);
+    await tap(0, -2);
+    await tap(0, -2);
     expect(await gold(page)).toBe(4984);
     await page.locator("#cancel-road").tap();
     await menu.tap();
@@ -427,9 +432,9 @@ test.describe("construction on touch screens", () => {
     await expect(page.locator("#tile-title")).toHaveText("Пшеничное поле");
     await menu.tap();
     await page.locator("[data-build=lumber]").tap();
-    await tap(1, -2);
+    await tap(1, -3);
     await expect(action).toBeDisabled();
-    await tap(0, -2);
+    await tap(0, -3);
     await expect(page.locator(".production-panel strong")).toHaveText(
       "+14 древесины / 9 с",
     );
@@ -1172,12 +1177,18 @@ for (const building of ["farm", "lumber"] as const) {
       const before = await saved(page);
       await page.locator("[data-tool=road]").click();
       await click(0, 2, 2);
+      await expect(page.locator("#route-info")).toContainText(
+        "только через карточку",
+      );
       await expect(page.locator("#do-action")).toBeDisabled();
       await expect(page.locator('[data-action="replace"]')).toHaveCount(0);
       await page.locator("[data-tool=inspect]").click();
       await click(0, 2, 2);
       await expect(page.locator("#tap-hint")).toBeHidden();
       await expect(page.locator("#modal")).toBeHidden();
+      expect(await saved(page)).toEqual(before);
+      await page.locator('[data-action="demolish"]').click();
+      await page.locator("#demolish-cancel").click();
       expect(await saved(page)).toEqual(before);
       await page.locator('[data-action="demolish"]').click();
       await page.locator("#demolish-confirm").click();
@@ -1271,10 +1282,12 @@ test("demolition of a bridge approach warns about disconnection, protects the vi
   water.building = "bridge";
   water.bridgeAxis = "y";
   far.building = "road";
-  village.revealed = true;
+  for (const cell of townCells(s, village)) {
+    cell.revealed = true;
+    s.explored++;
+  }
   village.rank = 4;
   village.taps = 11;
-  s.explored++;
   await load(page, serialize(s));
   const { click } = await map(page);
   const action = page.locator("[data-action=demolish]");
@@ -1718,7 +1731,11 @@ test.describe("growing hamlets", () => {
     await page.reload();
     await expect(page.locator("#wood-rate")).toHaveText("+20 / 9 с");
     await expect(page.locator("#food-rate")).toHaveText("+13,25 / 9 с");
-    await click(4, -2);
+    await expect(page.locator("#tile-image")).toHaveAttribute(
+      "src",
+      /^data:image/,
+    );
+    await (await map(page)).click(4, -2);
     await expect(page.locator("#specialty")).toContainText("Хлебопашцы");
     await expect(page.locator("#village-progress")).toHaveAttribute(
       "aria-valuenow",
@@ -1737,8 +1754,10 @@ test.describe("growing hamlets", () => {
     await expect(art).toHaveAttribute("data-art", /^town-village-7-/);
     await page.locator("[data-spot='3']").click();
     await expect(art).toHaveAttribute("data-art", "ruined-orchard");
+    await expect(page.locator("#remove-ruins")).toHaveCount(0);
     await page.locator("#do-action").click();
     await expect(art).toHaveAttribute("data-art", "orchard");
+    await expect(page.locator('[data-action="demolish"]')).toHaveCount(0);
     await expect(page.locator("#food-rate")).toHaveText("+14 / 9 с");
     await page.locator("[data-spot='1']").click();
     await expect(art).toHaveAttribute("data-art", "bridge-x");
@@ -1852,6 +1871,87 @@ test.describe("growing hamlets", () => {
       /^data:image/,
     );
     await expect(page.locator("#modal")).not.toBeVisible();
+  });
+  test("upgrades a one-cell castle even after the previous release saved its other towns", async ({
+    page,
+  }) => {
+    const s = seedValley(now);
+    s.level = 9;
+    const lots = townLots(newGame(now)).filter(([i]) => i !== tileIndex(0, 0));
+    expect(applyTownLots(s, lots)).toBe(true);
+    for (const t of area(s, getTile(s, 0, 0)!, 2)) {
+      if (t.building) continue;
+      t.revealed = true;
+      t.terrain =
+        Math.abs(t.x) === 1 && Math.abs(t.y) === 1 ? "forest" : "grass";
+      if (distance(t) === 1) t.building = "road";
+    }
+    s.explored = s.tiles.filter((t) => t.revealed).length;
+    const old = serialize(s);
+    await load(page, old);
+    const art = page.locator("#tile-image");
+    await expect(art).toHaveAttribute("data-art", /^town-manor-9-/);
+    expect((await saved(page)).towns).toHaveLength(51);
+    const { click } = await map(page);
+    for (const [x, y] of [
+      [-1, -1],
+      [0, -1],
+      [-1, 0],
+      [0, 0],
+    ]) {
+      await click(x, y);
+      await expect(page.locator("#coordinates")).toHaveText(x + " : " + y);
+      await expect(art).toHaveAttribute("data-art", /^town-manor-9-/);
+    }
+    await page.reload();
+    await expect(art).toHaveAttribute("src", /^data:image/);
+    await expect(art).toHaveAttribute("data-art", /^town-manor-9-/);
+    expect((await saved(page)).towns).toHaveLength(51);
+    expect(
+      await page.evaluate(
+        (k) => localStorage.getItem(k + ".before-towns"),
+        SAVE_KEY,
+      ),
+    ).toBe(old);
+  });
+  test("a crowded legacy map offers a choice without destroying homes or mines", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const s = seedValley(now);
+    s.level = 9;
+    for (const t of s.tiles.filter((cell) => distance(cell) === 1)) {
+      t.revealed = true;
+      t.terrain = t.x === 1 ? "vein" : "grass";
+      t.building = t.x === 1 ? "mine" : "house";
+      s.explored++;
+    }
+    const original = serialize(s);
+    await load(page, original);
+    await expect(page.locator("#modal")).toContainText("(0, 0)");
+    const restart = page.locator('#modal a[href="?new=1"]');
+    await expect(restart).toBeVisible();
+    const unchanged = async () => {
+      const current = await saved(page);
+      expect(current.level).toBe(9);
+      expect(current.tiles).toEqual(
+        expect.arrayContaining(s.tiles.filter((t) => t.revealed)),
+      );
+      expect(
+        await page.evaluate(
+          (k) => localStorage.getItem(k + ".before-towns"),
+          SAVE_KEY,
+        ),
+      ).toBe(original);
+    };
+    await unchanged();
+    await restart.click();
+    await expect(page.locator("#confirm-reset")).toBeVisible();
+    await unchanged();
+    await page.locator('a[href="/"]').click();
+    await expect(page.locator("#modal")).toBeVisible();
+    await page.locator("#modal-close").click();
+    await unchanged();
   });
   test("keeps a legacy backup, new colours, sound preference and decorative plots", async ({
     page,

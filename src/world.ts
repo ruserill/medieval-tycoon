@@ -330,8 +330,9 @@ export function availableLot(
   if (!isTownCentre(centre) || townCells(s, centre).length > 1) return;
   const x = centre.x < 0 || centre.building === "manor" ? -1 : 1;
   const y = centre.y > 0 ? 1 : -1;
-  // Grow away from the original approach first. On an old map, try all
-  // orientations before falling back to a compact, fully functional town.
+  const target = s.expedition?.target;
+  // Grow away from the original approach first. A deposit is protected
+  // even when it is still under the fog and has no building on it yet.
   const choices = [
     [x, y],
     [-x, y],
@@ -347,19 +348,24 @@ export function availableLot(
       sites.some(
         (n) =>
           !townLand(n) ||
+          isGoldSite(n) ||
+          lostSite(n) ||
+          (target !== undefined && s.tiles[target] === n) ||
           protectedTiles.has(n) ||
           n.planted ||
           n.fallow ||
           n.work ||
           (n.building && n.building !== "road") ||
-          (n.revealed && (!centre.revealed || n.terrain !== "grass")),
+          (n.revealed && !centre.revealed),
       )
     )
       continue;
-    const weight = sites.reduce(
-      (sum, n) => sum + (n.building === "road" ? 10 : n.revealed ? 1 : 0),
-      0,
-    );
+    const weight = sites.reduce((sum, n) => {
+      if (!n.revealed) return sum;
+      if (n.terrain === "hill") return sum + 160;
+      if (n.terrain === "forest") return sum + 40;
+      return sum + (n.building === "road" ? 10 : 1);
+    }, 0);
     if (weight < score) {
       score = weight;
       best = sites;
@@ -375,6 +381,44 @@ export function expandTown(
 ) {
   const sites = availableLot(s, centre, protectedTiles);
   if (!sites) return false;
+  // A road ring with woods in the corners used to pin even the castle to
+  // one cell. Preserve the number of open forests and hills on legacy maps.
+  // Plan every move before touching anything, including the first road.
+  const moves = new Map<Tile, Tile>();
+  for (const n of sites) {
+    if (!n.revealed || (n.terrain !== "hill" && n.terrain !== "forest"))
+      continue;
+    let dest: Tile | undefined;
+    let closest = Infinity;
+    for (const t of s.tiles) {
+      if (
+        !t.revealed ||
+        t.terrain !== "grass" ||
+        t.building ||
+        t.fallow ||
+        sites.includes(t) ||
+        moves.has(t) ||
+        protectedTiles?.has(t)
+      )
+        continue;
+      const d = Math.abs(t.x - n.x) + Math.abs(t.y - n.y);
+      if (
+        d >= closest ||
+        area(s, t, 1).some(
+          (other) =>
+            isTownCentre(other) ||
+            other.building === "farm" ||
+            other.building === "lumber",
+        )
+      )
+        continue;
+      closest = d;
+      dest = t;
+    }
+    if (!dest) return false;
+    moves.set(dest, n);
+  }
+  for (const [dest, source] of moves) dest.terrain = source.terrain;
   s.explored += centre.revealed ? sites.filter((t) => !t.revealed).length : 0;
   occupy(centre, sites);
   return true;
@@ -384,13 +428,51 @@ export function expandSettlements(
   s: State,
   protectedTiles?: ReadonlySet<Tile>,
 ) {
-  for (const t of s.tiles)
-    if (isTownCentre(t)) expandTown(s, t, protectedTiles);
+  const blocked: Tile[] = [];
+  for (const t of s.tiles) {
+    if (!isTownCentre(t) || townCells(s, t).length === 4) continue;
+    if (!expandTown(s, t, protectedTiles)) blocked.push(t);
+  }
+  return blocked;
+}
+
+// Earlier layouts could hide a vein or landmark underneath an unexplored
+// quarter. Rotate only untouched villages, keeping any scout order intact.
+// If no other square fits, restore the original lot exactly as it was.
+export function uncoverHiddenSites(s: State) {
+  let changed = false;
+  const target = s.expedition?.target;
+  for (const centre of s.tiles) {
+    if (!isTownCentre(centre) || centre.revealed || centre.work) continue;
+    const cells = townCells(s, centre);
+    if (
+      cells.length !== 4 ||
+      (target !== undefined && cells.includes(s.tiles[target]))
+    )
+      continue;
+    const corners = cells.slice(1);
+    const land = corners.map(({ x, y }) => ({
+      x,
+      y,
+      terrain: terrainAt(x, y),
+      revealed: false,
+    }));
+    if (!land.some((t) => isGoldSite(t) || lostSite(t))) continue;
+    for (const t of land) s.tiles[tileIndex(t.x, t.y)] = t;
+    if (expandTown(s, centre)) changed = true;
+    else {
+      for (const t of corners) s.tiles[tileIndex(t.x, t.y)] = t;
+    }
+  }
+  return changed;
 }
 
 export function newGame(now = Date.now()) {
   const s = seedValley(now);
-  expandSettlements(s);
+  if (expandSettlements(s).length)
+    throw new Error(
+      "Every settlement on the starting map must fit a 2×2 square.",
+    );
   return s;
 }
 
@@ -398,7 +480,11 @@ export function newGame(now = Date.now()) {
 export const isGoldSite = (t: Tile) =>
   t.terrain === "vein" || t.building === "mine";
 export const canDemolish = (t: Tile) =>
-  t.revealed && !!t.building && !isSettlement(t) && !isGoldSite(t);
+  t.revealed &&
+  !!t.building &&
+  !isSettlement(t) &&
+  !isGoldSite(t) &&
+  !isLandmark(t);
 // The street through a settlement can join several roads at no extra cost.
 export const carriesRoad = (t: Tile) => isRoute(t) || isSettlement(t);
 // Bridges have two ends. A road on the bank beside the deck cannot enter sideways.

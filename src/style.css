@@ -2931,8 +2931,7 @@ dialog:has(.clear-buttons) p {
 }
 #specialty,
 #workshop,
-#tower-finding,
-#remove-ruins {
+#tower-finding {
   font-size: 12px;
   padding: 8px;
   line-height: 1.25;
@@ -3071,8 +3070,7 @@ dialog:has(.clear-buttons) p {
   #specialty,
   #workshop,
   #repair-link,
-  #tower-finding,
-  #remove-ruins {
+  #tower-finding {
     font-size: 10px;
     min-height: 30px;
     margin: 4px 0;
