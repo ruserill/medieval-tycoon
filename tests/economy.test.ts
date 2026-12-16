@@ -80,7 +80,9 @@ describe("production and village occupations", () => {
     left.rank = 2;
     const shared = at(s, -5, 1);
     shared.terrain = "grass";
-    expect(build(s, at(s, -4, 2), "farm")).toBeNull();
+    const farm = at(s, -5, 2);
+    farm.terrain = "grass";
+    expect(build(s, farm, "farm")).toBeNull();
     expect(specialize(s, left, "food")).toBeNull();
     expect(stats(s).plots.get(shared)!.bonus).toBe(0.25);
     const before = stats(s).income.food;

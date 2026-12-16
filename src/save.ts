@@ -38,8 +38,36 @@ import {
 
 import { EXPEDITION_LEVEL, runExpedition } from "./expedition.ts";
 
-// The storage key is stable so existing browsers pick up the migration automatically.
+// The original slot stays readable until the player explicitly starts over.
 export const SAVE_KEY = "quiet-valley.v1";
+export const BACKUP_KEY = SAVE_KEY + ".before-towns";
+export const ACTIVE_RUN = SAVE_KEY + ".active";
+
+// Each restart gets its own slot. Even a tab running the previous release
+// can only autosave to its old slot, never over the new kingdom.
+export function activeSaveKey(store: Storage) {
+  const run = store.getItem(ACTIVE_RUN);
+  return run ? SAVE_KEY + ".run." + run : SAVE_KEY;
+}
+
+export function startOver(store: Storage) {
+  const old = activeSaveKey(store);
+  const run = crypto.getRandomValues(new Uint32Array(4)).join("-");
+  const next = SAVE_KEY + ".run." + run;
+  // Commit a valid fresh save before removing the old one. A blocked or
+  // full storage area must not make us silently discard the player's game.
+  store.setItem(next, serialize(newGame()));
+  try {
+    store.setItem(ACTIVE_RUN, run);
+  } catch (error) {
+    store.removeItem(next);
+    throw error;
+  }
+  store.removeItem(old);
+  if (old !== SAVE_KEY) store.removeItem(SAVE_KEY);
+  store.removeItem(BACKUP_KEY);
+}
+
 const oldQuests = ["explore", "village", "farm", "lumber", "upgrade", "people"];
 const integer = (n: number, min: number, max: number) =>
   Number.isSafeInteger(n) && n >= min && n <= max;

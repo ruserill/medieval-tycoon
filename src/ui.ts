@@ -268,7 +268,7 @@ const terrainHints = {
   water:
     "Чтобы проложить мост, выберите «Дорога» и нажмите по очереди на оба берега.",
   hill: "С высоты видны окрестности. Здесь можно поставить дозорную башню.",
-  vein: "Золото блестит между камнями. Здесь можно построить шахту.",
+  vein: "Здесь можно построить шахту. Золотая жила защищена от сноса.",
 };
 
 function productionPanel(s: State, t: Tile, b: "farm" | "lumber", info: Info) {
@@ -512,6 +512,7 @@ export function tilePanel(
     if (isWorkshop(t)) {
       const offer = workshopOffer(s, t);
       kicker = `ПРОИЗВОДСТВО · УР. ${t.tier ?? 1} / 3`;
+      if (b === "mine") tag = "Защищено от сноса";
       if (connected && offer)
         detail += `<button id="workshop" class="secondary">${icon("plus")}Улучшить до ур. ${offer.next}</button>`;
       if (b === "mine" && connected)
@@ -642,8 +643,6 @@ export function demolitionLabel(t: Tile) {
       return "Снести ферму";
     case "tower":
       return "Снести башню";
-    case "mine":
-      return "Снести шахту";
     default:
       return "Убрать пшеницу";
   }
@@ -671,11 +670,9 @@ export function demolitionPanel(s: State, t: Tile) {
         ? "Чтобы вернуть мост, снова соедините берега дорогой."
         : t.building === "tower"
           ? "Холм останется. Обзор с этой башни исчезнет."
-          : t.building === "mine"
-            ? "Золотая жила останется. Здесь можно будет снова построить шахту."
-            : plan.field
-              ? "На месте постройки ферма сразу засеет поле."
-              : "На клетке останется свободный луг.";
+          : plan.field
+            ? "На месте постройки ферма сразу засеет поле."
+            : "На клетке останется свободный луг.";
   return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
     <h2>${demolitionLabel(t)}?</h2>
     <div class="clear-preview"><img data-art="${from}" alt=""/>${icon("arrow")}<img data-art="${to}" alt=""/></div>
@@ -728,7 +725,6 @@ export function roadPanel(s: State, plan: RoadPlan, repair = false) {
     ${plan.error && !plan.price ? `<p class="short">${plan.error}</p>` : ""}
     ${removed ? `<p class="short">Постройка «${BUILDINGS[removed].name}» будет снесена без возврата ресурсов.</p>` : ""}
     ${earthworks.price ? "<p>Камни уберут землекопы. Вы нанимаете их один раз на всю долину.</p>" : ""}
-    ${earthworks.veins ? `<p class="short"><strong>Золотые жилы на пути исчезнут навсегда.</strong> Мест под шахты станет меньше на ${earthworks.veins}.</p>` : ""}
     ${earthworks.clay ? `<p>За расчистку холмов вы получите <strong>${earthworks.clay} глины</strong>.</p>` : ""}
     <div class="clear-yield road-price">
       <span>Участки × ${sites.length} <b>${amount(coins(price - earthworks.price))}</b></span>
@@ -743,11 +739,7 @@ export function roadPanel(s: State, plan: RoadPlan, repair = false) {
 }
 
 export function clearLabel(t: Tile) {
-  return t.terrain === "forest"
-    ? "Вырубить лес"
-    : t.terrain === "hill"
-      ? "Убрать камни"
-      : "Убрать золотую жилу";
+  return t.terrain === "forest" ? "Вырубить лес" : "Убрать камни";
 }
 
 export function clearancePanel(s: State, t: Tile) {
@@ -757,9 +749,7 @@ export function clearancePanel(s: State, t: Tile) {
   const effect =
     t.terrain === "forest"
       ? "Лесов в долине станет на один меньше. На свободном лугу можно снова посадить лес."
-      : t.terrain === "hill"
-        ? `Вы получите ${clay} глины. На этом участке больше нельзя будет поставить дозорную башню.`
-        : "Жила исчезнет навсегда. Построить здесь золотую шахту будет невозможно.";
+      : `Вы получите ${clay} глины. На этом участке больше нельзя будет поставить дозорную башню.`;
   return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
     <h2>${clearLabel(t)}?</h2>
     <div class="clear-preview"><img data-art="${t.terrain}" alt=""/>${icon("arrow")}<img data-art="${income.food ? "field" : "grass0"}" alt=""/></div>

@@ -70,8 +70,8 @@ describe("goods to the nearest connected village", () => {
     expect(from(mine)?.path).toHaveLength(8);
     expect(build(s, tile(3, 0), "road")).toBeNull();
     expect(from(mine)?.path.at(-1)).toBe(near);
-    expect(demolish(s, mine)).toBeNull();
-    expect(from(mine)).toBeUndefined();
+    expect(demolish(s, mine)).toBeTruthy();
+    expect(from(mine)?.path.at(-1)).toBe(near);
   });
 
   it("needs production, a side entrance and an actual connected village", () => {

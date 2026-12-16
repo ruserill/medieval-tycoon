@@ -29,6 +29,7 @@ import {
   canClear,
   canDemolish,
   isRoute,
+  isWorkshop,
   earthworksPlan,
   clearTerrain,
   DISCOVERY_GOLD,
@@ -41,7 +42,6 @@ import {
   LEVEL_NAMES,
   MAP_SIZE,
   manorArt,
-  newGame,
   RESOURCE_KEYS,
   towerRadius,
   reveal,
@@ -61,7 +61,13 @@ import {
   type Tile,
 } from "./game";
 import { commission, runExpedition } from "./expedition";
-import { restore, SAVE_KEY, serialize } from "./save";
+import {
+  ACTIVE_RUN,
+  BACKUP_KEY,
+  activeSaveKey,
+  restore,
+  serialize,
+} from "./save";
 import { demolish, demolitionPlan, resumeFarming } from "./demolition";
 import {
   buildRoad,
@@ -105,10 +111,14 @@ import {
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!;
 const demo = demoFor(new URLSearchParams(location.search).get("demo"));
+let saveKey: string | undefined;
 let raw: string | null = null,
   storageAvailable = true;
 try {
-  if (!demo) raw = localStorage.getItem(SAVE_KEY);
+  if (!demo) {
+    saveKey = activeSaveKey(localStorage);
+    raw = localStorage.getItem(saveKey);
+  }
 } catch {
   storageAvailable = false;
 }
@@ -116,18 +126,17 @@ const restored = restore(raw);
 let state: State = demo?.state ?? restored.state;
 // Keep a byte-for-byte copy on this device before migrating a one-tile map.
 // Crowded settlements retain their original footprint so no building is lost.
-const beforeTownsKey = SAVE_KEY + ".before-towns";
 let previousMap: string | null = null;
 if (!demo && storageAvailable) {
   try {
-    previousMap = localStorage.getItem(beforeTownsKey);
+    previousMap = localStorage.getItem(BACKUP_KEY);
     if (
       raw &&
       !restored.invalid &&
       !previousMap &&
       JSON.parse(raw).towns === undefined
     ) {
-      localStorage.setItem(beforeTownsKey, raw);
+      localStorage.setItem(BACKUP_KEY, raw);
       previousMap = raw;
     }
   } catch {
@@ -247,8 +256,7 @@ const scene = new ValleyScene(
     ) {
       if (
         action === "clear" &&
-        (t.terrain === "vein" ||
-          earthworksPlan(state, [t]).price > state.resources.gold)
+        earthworksPlan(state, [t]).price > state.resources.gold
       )
         return showMenu("clear");
       return performTap(action);
@@ -313,13 +321,13 @@ function toast(message: string) {
   toastTimer = setTimeout(() => $("#toast").classList.remove("visible"), 4500);
 }
 function save() {
-  if (demo) {
-    lastSave = Date.now();
-    return;
-  }
+  lastSave = Date.now();
+  if (demo) return;
   state.lastSaved = hiddenSince ?? lastTick;
   try {
-    localStorage.setItem(SAVE_KEY, serialize(state));
+    if (!saveKey) throw new Error("Could not read the active game.");
+    if (activeSaveKey(localStorage) !== saveKey) return;
+    localStorage.setItem(saveKey, serialize(state));
     storageAvailable = true;
     $("#save-status").innerHTML =
       `${icon("check")} Прогресс сохранён<small>В вашем браузере</small>`;
@@ -332,7 +340,6 @@ function save() {
     $("#save-status").innerHTML =
       `${icon("help")} Не удалось сохранить<small>Скачайте копию в настройках</small>`;
   }
-  lastSave = Date.now();
 }
 function tick() {
   const now = Date.now();
@@ -448,6 +455,9 @@ function tapAction(t: Tile): TapAction | undefined {
   if (tool !== "inspect")
     return !quick && !buildError(state, t, tool) ? "build" : undefined;
   if (t.ruined) return "restore";
+  // Production buildings have a dedicated action in the inspector. Tapping
+  // the building again to check its yield must never remove it.
+  if (isWorkshop(t)) return;
   if (canDemolish(t)) return "demolish";
   if (canClear(t)) return "clear";
   if (t.fallow) return "sow";
@@ -463,7 +473,6 @@ function tapHint(t: Tile, action: TapAction) {
   if (action === "sow") return again + "возобновить посев";
   if (action === "clear") {
     const { price } = earthworksPlan(state, [t]);
-    if (t.terrain === "vein") return again + "проверить условия удаления жилы";
     if (price > state.resources.gold)
       return "Для расчистки нужны землекопы · " + number(price) + " золота";
     return (
@@ -475,8 +484,7 @@ function tapHint(t: Tile, action: TapAction) {
   if (action === "replace") {
     const plan = selectedRoadPlan();
     if (plan.error) return plan.error;
-    if (plan.earthworks.price || plan.earthworks.veins)
-      return again + "проверить условия замены";
+    if (plan.earthworks.price) return again + "проверить условия замены";
     return (
       again + "заменить здание дорогой за " + number(plan.price) + " золота"
     );
@@ -505,7 +513,7 @@ function performTap(action: TapAction) {
   if (action === "replace") {
     const plan = selectedRoadPlan();
     if (plan.error) return fail(plan.error);
-    return requestRoad(!plan.earthworks.price && !plan.earthworks.veins);
+    return requestRoad(!plan.earthworks.price);
   }
   tick();
   if (action === "restore") {
@@ -571,12 +579,7 @@ function pickRoad(t: Tile) {
     // map tap on A must still let the player continue towards B.
     if (!error) scene.setTool("road", from && !pendingTap ? undefined : t);
     roadPreview(
-      !from &&
-        !error &&
-        !t.building &&
-        (t.terrain === "hill" || t.terrain === "vein")
-        ? t
-        : undefined,
+      !from && !error && !t.building && t.terrain === "hill" ? t : undefined,
     );
     if (error) {
       $("#route-info").textContent = error;
@@ -605,10 +608,7 @@ function requestRoad(confirmed = false) {
   const t = selected;
   if (!confirmed) pickedBend = undefined;
   const quote = selectedRoadPlan();
-  if (
-    !confirmed &&
-    (!from || quote.turn || quote.earthworks.price || quote.earthworks.veins)
-  ) {
+  if (!confirmed && (!from || quote.turn || quote.earthworks.price)) {
     roadPreview(t);
     renderInspector();
     renderArt();
@@ -979,9 +979,9 @@ $("#help").addEventListener("click", () =>
   <li><strong>Найдите соседей.</strong> На новой карте у поселения четыре клетки с общим уровнем. За восстановление всей деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню. Для дороги с поворотом выберите один из двух путей. На разорванной дороге выберите «Восстановить связь», чтобы увидеть цену ремонта. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. На открытой реке появится мост. Второе нажатие по той же свободной клетке строит один участок. Для отмены нажмите × или Esc. Подключённая деревня даёт 35 жителей и доход.</li>
   <li><strong>Развивайте долину.</strong> Нажатие на подключённую деревню добавляет к её развитию столько очков, сколько у вас силы клика. Когда шкала заполнится, повысьте уровень деревни в карточке. В летописи каждое нажатие считается один раз. Со 2-го уровня деревни выберите занятие жителей. Хлебопашцы и лесники помогают соседним хозяйствам, торговцы приносят больше золота.</li>
   <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. На речном лугу с цветами урожай вдвое выше. Ферму, лесопилку и шахту можно улучшить дважды. Общий участок приносит доход один раз по лучшей выработке. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
-  <li><strong>Расчистите участок.</strong> В режиме «Исследовать» нажмите на открытый лес или камни и выберите действие в карточке. Вырубка бесплатна. Для камней один раз наймите землекопов за ${number(IMPROVEMENTS.earthworks.price)} золота, в том числе при прокладке дороги.</li>
-  <li><strong>Подтвердите действие.</strong> Выберите клетку для стройки, расчистки или сноса. Нажмите на неё ещё раз для подтверждения или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем. Удаление золотой жилы требует отдельного подтверждения.</li>
-  <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Поместье и деревни защищены.</li>
+  <li><strong>Расчистите участок.</strong> В режиме «Исследовать» нажмите на открытый лес или камни и выберите действие в карточке. Вырубка бесплатна. Для камней один раз наймите землекопов за ${number(IMPROVEMENTS.earthworks.price)} золота, в том числе при прокладке дороги. Золотые жилы и шахты защищены от расчистки и сноса.</li>
+  <li><strong>Подтвердите действие.</strong> Выберите клетку для стройки, расчистки или сноса. Нажмите на неё ещё раз для подтверждения или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем.</li>
+  <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Фермы и лесопилки сносятся только через карточку. Поместье и деревни защищены.</li>
   <li><strong>Следите за запасами.</strong> Нажмите на еду вверху, чтобы увидеть норму для ваших жителей. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на 30%. Урожай и золото за клик сохраняются.</li>
   <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите сад, часовню или мельницу. Для дохода нужна дорога.</li>
   <li><strong>Отправляйте разведчиков.</strong> С 3-го уровня нажмите на золото и выберите «Разведчики». Чтобы задать цель, сначала выберите закрытую клетку. Отряд тратит золото в пределах вашего лимита, пока вы в отъезде. По умолчанию разведчики остаются дома.</li>
@@ -997,7 +997,7 @@ $("#settings").addEventListener("click", () => {
     return;
   }
   modal(
-    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Карта ${MAP_SIZE}×${MAP_SIZE}. Открыто земель — ${state.explored}.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?gallery=towns">Альбом посёлков · эскизы до 20-го уровня</a><hr><button id="reset" class="danger-button">Начать новую историю</button><p class="hint">Потребуется подтверждение. Текущий прогресс будет заменён.</p>`,
+    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Карта ${MAP_SIZE}×${MAP_SIZE}. Открыто земель — ${state.explored}.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?gallery=towns">Альбом посёлков · эскизы до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
   );
   function download(data: string, filename: string) {
     const url = URL.createObjectURL(
@@ -1043,22 +1043,6 @@ $("#settings").addEventListener("click", () => {
     } catch {
       toast("Не удалось открыть файл сохранения.");
     }
-  });
-  $("#reset").addEventListener("click", () => {
-    if (
-      !confirm(
-        "Начать заново? Текущее королевство будет потеряно. Сначала можно скачать сохранение.",
-      )
-    )
-      return;
-    state = newGame();
-    resetTools();
-    lastTick = Date.now();
-    selected = getTile(state, 0, 0)!;
-    scene.select(selected);
-    scene.center();
-    changed("Новая долина ждёт вашу историю.");
-    ($("#modal") as HTMLDialogElement).close();
   });
 });
 function setTool(next: Tool) {
@@ -1410,6 +1394,23 @@ document.addEventListener("visibilitychange", () => {
     save();
   }
 });
+if (!demo && saveKey) {
+  // A different tab started over. Also check pages restored from the
+  // back/forward cache, which can miss storage notifications.
+  const resumeCurrentRun = () => {
+    try {
+      if (activeSaveKey(localStorage) !== saveKey) location.reload();
+    } catch {
+      // The regular save handler reports unavailable browser storage.
+    }
+  };
+  window.addEventListener("storage", (e) => {
+    if (e.key === ACTIVE_RUN) resumeCurrentRun();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) resumeCurrentRun();
+  });
+}
 window.addEventListener("pagehide", () => {
   tick();
   save();

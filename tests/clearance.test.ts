@@ -86,10 +86,10 @@ describe("clearing open terrain", () => {
     expect(s.resources.gold).toBe(0);
     expect(s.clay).toBe(2);
     expect(clearTerrain(s, hill, true)).toBeTruthy();
-    expect(clearancePlan(s, vein)).toMatchObject({ price: 0, clay: 0 });
-    expect(clearTerrain(s, vein)).toBeNull();
+    expect(clearancePlan(s, vein)).toBeUndefined();
+    expect(clearTerrain(s, vein, true)).toBeTruthy();
     expect(hill.terrain).toBe("grass");
-    expect(vein.terrain).toBe("grass");
+    expect(vein.terrain).toBe("vein");
     expect(s.clay).toBe(2);
     const copy = parseSave(serialize(s))!;
     expect(copy).toEqual(s);

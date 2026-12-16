@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+import {
+  area,
+  build,
+  buildError,
+  canClear,
+  canDemolish,
+  canReplaceWithRoad,
+  clearancePlan,
+  clearTerrain,
+  getTile,
+  newGame,
+  prepareGround,
+  stats,
+} from "../src/game.ts";
+import { demolish, demolitionPlan } from "../src/demolition.ts";
+import {
+  buildRoad,
+  endpointError,
+  planRoad,
+  repairPlan,
+  repairRoad,
+  roadChoices,
+  roadVariants,
+} from "../src/roads.ts";
+import { parseSave, serialize } from "../src/save.ts";
+
+function valley() {
+  const s = newGame(0);
+  const at = (x: number, y: number) => getTile(s, x, y)!;
+  s.level = 9;
+  s.resources.gold = 100000;
+  for (const t of area(s, at(0, 0), 5)) {
+    t.terrain = "grass";
+    t.revealed = true;
+  }
+  s.explored = s.tiles.filter((t) => t.revealed).length;
+  return { s, at };
+}
+
+describe("permanent deposits and production sites", () => {
+  it.each([0, 1])(
+    "protects the deposit before and after building and upgrading a mine, crew rank %i",
+    (crew) => {
+      const { s, at } = valley(),
+        site = at(2, 0),
+        home = at(0, 0),
+        end = at(3, 0);
+      s.improvements.earthworks = crew;
+      site.terrain = "vein";
+      at(1, 0).terrain = "hill";
+      for (const mine of [false, true]) {
+        if (mine) {
+          expect(build(s, site, "mine")).toBeNull();
+          site.tier = 3;
+        }
+        const before = serialize(s);
+        expect(canDemolish(site)).toBe(false);
+        expect(canClear(site)).toBe(false);
+        expect(canReplaceWithRoad(site)).toBe(false);
+        expect(clearancePlan(s, site)).toBeUndefined();
+        expect(demolitionPlan(s, site)).toBeUndefined();
+        expect(demolish(s, site)).toBeTruthy();
+        expect(clearTerrain(s, site, true)).toBeTruthy();
+        expect(prepareGround(s, [at(1, 0), site], true)).toBeTruthy();
+        expect(buildError(s, site, "road", true)).toBeTruthy();
+        expect(build(s, site, "road", true)).toBeTruthy();
+        expect(endpointError(s, site, true)).toBeTruthy();
+        expect(roadChoices(s, home).has(site)).toBe(false);
+        expect(roadChoices(s, home).has(end)).toBe(false);
+        for (const [a, b] of [
+          [home, end],
+          [site, site],
+          [home, site],
+          [site, end],
+          [end, home],
+        ]) {
+          const blocked = buildRoad(s, a, b, { replace: true, hire: true });
+          expect(blocked.error).toMatch(/защищена/);
+        }
+        const [x, y] = roadVariants(s, home, at(2, 2));
+        expect(x.error).toMatch(/защищена/);
+        expect(y.error).toBeNull();
+        expect(planRoad(s, home, at(2, 2)).axis).toBe("y");
+        expect(
+          buildRoad(s, home, at(2, 2), { bend: "x", hire: true }).error,
+        ).toBeTruthy();
+        expect(serialize(s)).toBe(before);
+        expect(parseSave(before)).toEqual(s);
+      }
+      expect(buildRoad(s, home, at(2, 2), { bend: "y" }).error).toBeNull();
+      expect(site).toMatchObject({
+        terrain: "vein",
+        building: "mine",
+        tier: 3,
+      });
+    },
+  );
+
+  it.each(["farm", "lumber"] as const)(
+    "allows deliberate demolition of a %s but no road replacement",
+    (building) => {
+      const { s, at } = valley(),
+        site = at(2, 0);
+      at(2, 1).terrain = "forest";
+      expect(build(s, at(1, 0), "road")).toBeNull();
+      expect(build(s, site, building)).toBeNull();
+      site.tier = 2;
+      const before = serialize(s);
+      expect(canReplaceWithRoad(site)).toBe(false);
+      expect(build(s, site, "road", true)).toBeTruthy();
+      expect(
+        buildRoad(s, site, site, { replace: true, hire: true }).error,
+      ).toBeTruthy();
+      expect(
+        buildRoad(s, at(0, 0), at(3, 0), { replace: true, hire: true }).error,
+      ).toBeTruthy();
+      expect(serialize(s)).toBe(before);
+      expect(demolitionPlan(s, site)).toBeDefined();
+      expect(demolish(s, site)).toBeNull();
+      expect(site.building).toBeUndefined();
+    },
+  );
+
+  it.each([0, 1])(
+    "repairs around gold and can reach a mine without paving it, crew rank %i",
+    (crew) => {
+      const { s, at } = valley();
+      s.improvements.earthworks = crew;
+      const mine = at(3, 0),
+        deposit = at(1, 0);
+      deposit.terrain = mine.terrain = "vein";
+      expect(build(s, mine, "mine")).toBeNull();
+      const plan = repairPlan(s, mine)!;
+      expect(plan.sites).not.toContain(deposit);
+      expect(plan.sites).not.toContain(mine);
+      expect(repairRoad(s, mine)?.error).toBeNull();
+      expect(deposit.terrain).toBe("vein");
+      expect(mine.building).toBe("mine");
+      expect(stats(s).sources.mines.gold).toBe(165);
+      expect(parseSave(serialize(s))).toEqual(s);
+    },
+  );
+
+  it("does not buy a crew or pave anything if a deposit is the only approach", () => {
+    const s = newGame(0);
+    s.level = 9;
+    s.resources.gold = 50000;
+    const gold = getTile(s, 1, 0)!,
+      house = getTile(s, 2, 0)!;
+    Object.assign(gold, { revealed: true, terrain: "vein" });
+    Object.assign(house, {
+      revealed: true,
+      terrain: "grass",
+      building: "house",
+    });
+    s.explored += 2;
+    const before = serialize(s);
+    expect(repairRoad(s, house)).toBeUndefined();
+    expect(serialize(s)).toBe(before);
+  });
+});

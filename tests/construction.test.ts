@@ -379,12 +379,12 @@ describe("the eight neighbours of a farm and a sawmill", () => {
 });
 
 describe("earthworks for roads", () => {
-  it("quotes and charges one crew for an entire line with hills, a vein and a bridge", () => {
+  it("quotes and charges one crew for a line with hills, a forest and a bridge", () => {
     const { s, home, tile } = fixture();
     const end = tile(4, 0);
     tile(1, 0).terrain = "hill";
     tile(2, 0).terrain = "water";
-    tile(3, 0).terrain = "vein";
+    tile(3, 0).terrain = "forest";
     end.terrain = "hill";
     const original = serialize(s);
     const quote = planRoad(s, home, end);
@@ -392,7 +392,7 @@ describe("earthworks for roads", () => {
       price: 19032,
       bridges: 1,
       error: null,
-      earthworks: { price: 19000, hills: 2, veins: 1, clay: 4 },
+      earthworks: { price: 19000, hills: 2, clay: 4 },
     });
     expect(roadChoices(s, home).get(end)).toEqual(quote);
     expect(buildRoad(s, home, end).error).toMatch(/землекопы/);
@@ -404,7 +404,7 @@ describe("earthworks for roads", () => {
     );
     expect(serialize(s)).toBe(tooLittle);
     s.resources.gold = 19032;
-    tile(3, 0).building = "mine";
+    tile(3, 0).building = "house";
     const blocked = serialize(s);
     expect(
       buildRoad(s, home, end, { replace: true, hire: true }).error,
@@ -436,42 +436,36 @@ describe("earthworks for roads", () => {
     expect(clearTerrain(loaded, hill, true)).toBeTruthy();
     expect(loaded.clay).toBe(6);
   });
-  it.each([
-    ["hill", "tower", 2],
-    ["vein", "mine", 0],
-  ] as const)(
-    "prevents a free single section on a %s, including replacement of a %s",
-    (terrain, building, clay) => {
-      const { s, tile } = fixture();
-      const t = tile(0, 1);
-      t.terrain = terrain;
-      expect(build(s, t, "road")).toMatch(/землекопы/);
-      expect(planRoad(s, t, t).price).toBe(19008);
-      expect(build(s, t, building)).toBeNull();
-      const gold = s.resources.gold;
-      const before = serialize(s);
-      expect(build(s, t, "road", true)).toMatch(/землекопы/);
-      expect(buildRoad(s, t, t, { hire: true }).error).toBeTruthy();
-      expect(buildRoad(s, t, t, { replace: true }).error).toMatch(/землекопы/);
-      expect(serialize(s)).toBe(before);
-      expect(buildRoad(s, t, t, { replace: true, hire: true })).toMatchObject({
-        price: 19008,
-        error: null,
-      });
-      expect(s.resources.gold).toBe(gold - 19008);
-      expect(s.clay).toBe(clay);
-      expect(t).toMatchObject({ terrain: "grass", building: "road" });
-      const other = tile(0, 2);
-      other.terrain = "hill";
-      expect(build(s, other, "road")).toBeNull();
-      expect(s.clay).toBe(clay + 2);
-      const last = tile(0, 3);
-      last.terrain = "hill";
-      expect(clearTerrain(s, last)).toBeNull();
-      expect(s.clay).toBe(clay + 4);
-      expect(s.resources.gold).toBe(gold - 19016);
-    },
-  );
+  it("charges for a hill under a watchtower before replacing it with a road", () => {
+    const { s, tile } = fixture();
+    const t = tile(0, 1);
+    t.terrain = "hill";
+    expect(build(s, t, "road")).toMatch(/землекопы/);
+    expect(planRoad(s, t, t).price).toBe(19008);
+    expect(build(s, t, "tower")).toBeNull();
+    const gold = s.resources.gold;
+    const before = serialize(s);
+    expect(build(s, t, "road", true)).toMatch(/землекопы/);
+    expect(buildRoad(s, t, t, { hire: true }).error).toBeTruthy();
+    expect(buildRoad(s, t, t, { replace: true }).error).toMatch(/землекопы/);
+    expect(serialize(s)).toBe(before);
+    expect(buildRoad(s, t, t, { replace: true, hire: true })).toMatchObject({
+      price: 19008,
+      error: null,
+    });
+    expect(s.resources.gold).toBe(gold - 19008);
+    expect(s.clay).toBe(2);
+    expect(t).toMatchObject({ terrain: "grass", building: "road" });
+    const other = tile(0, 2);
+    other.terrain = "hill";
+    expect(build(s, other, "road")).toBeNull();
+    expect(s.clay).toBe(4);
+    const last = tile(0, 3);
+    last.terrain = "hill";
+    expect(clearTerrain(s, last)).toBeNull();
+    expect(s.clay).toBe(6);
+    expect(s.resources.gold).toBe(gold - 19016);
+  });
 });
 
 describe("free demolition with protected settlements", () => {
@@ -597,7 +591,7 @@ describe("free demolition with protected settlements", () => {
     expect(build(s, house, "house")).toBeNull();
     expect(parseSave(serialize(s))).toEqual(s);
   });
-  it("preserves the original hill, vein and woods under or around decommissioned buildings", () => {
+  it("keeps a gold mine intact while retiring a tower and mill", () => {
     const { s, tile } = fixture();
     const tower = tile(-1, 1),
       mine = tile(1, 1),
@@ -612,18 +606,19 @@ describe("free demolition with protected settlements", () => {
     expect(build(s, mill, "lumber")).toBeNull();
     const old = stats(s);
     const stock = { ...s.resources };
-    for (const t of [tower, mine, mill]) expect(demolish(s, t)).toBeNull();
+    for (const t of [tower, mill]) expect(demolish(s, t)).toBeNull();
+    expect(demolish(s, mine)).toBeTruthy();
+    expect(mine.building).toBe("mine");
     expect(s.resources).toEqual(stock);
     expect(s.clay).toBe(0);
     expect(s.improvements.earthworks).toBe(0);
     expect(tower.terrain).toBe("hill");
     expect(mine.terrain).toBe("vein");
     expect(forest.terrain).toBe("forest");
-    expect(stats(s).baseIncome.gold).toBe(old.baseIncome.gold - 165);
+    expect(stats(s).baseIncome.gold).toBe(old.baseIncome.gold);
     expect(stats(s).baseIncome.wood).toBe(old.baseIncome.wood - 2);
     expect(buildRoad(s, tower, tower).price).toBe(19008);
     expect(build(s, tower, "tower")).toBeNull();
-    expect(build(s, mine, "mine")).toBeNull();
     expect(parseSave(serialize(s))).toEqual(s);
   });
   it("lets a shared wheat plot lie fallow until reseeded or built on, even after reloading", () => {

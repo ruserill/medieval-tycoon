@@ -145,8 +145,13 @@ assert.equal(
   estimates.reduce((n, t) => n + t.remaining, 0),
 );
 assert.equal(full.explored, MAP_SIZE ** 2);
+const deposits = full.tiles.filter((t) => t.terrain === "vein");
 for (const t of villages) {
   if (!isConnected(full, t)) assert.equal(repairRoad(full, t)?.error, null);
+}
+for (const t of deposits) {
+  assert.equal(t.terrain, "vein");
+  assert.equal(t.building, undefined);
 }
 const info = stats(full);
 assert.equal(info.villages, villages.length);
@@ -158,6 +163,7 @@ console.table([
     paidTaps,
     cost,
     villages: info.villages,
+    deposits: deposits.length,
     landmarks: ordered.filter((t) => t.ruined).length,
     bridges: ordered.filter((t) => t.building === "bridge").length,
   },

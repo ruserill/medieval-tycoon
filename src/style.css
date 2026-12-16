@@ -1156,6 +1156,7 @@ dialog hr {
   height: 24px;
 }
 .danger-button {
+  display: inline-block;
   background: #f4e7db;
   border: 1px solid #dec9b3;
   padding: 10px 14px;

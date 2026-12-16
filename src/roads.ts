@@ -13,6 +13,7 @@ import {
   getTile,
   carriesRoad,
   canReplaceWithRoad,
+  roadSiteError,
   earthworksPlan,
   prepareGround,
 } from "./game.ts";
@@ -45,6 +46,8 @@ export function endpointError(
     return "Выберите открытую клетку.";
   if (t.terrain === "water")
     return "Для моста нужны две точки на суше по разным берегам.";
+  const protectedSite = roadSiteError(t);
+  if (protectedSite) return protectedSite;
   if (t.building && !carriesRoad(t) && !(replace && canReplaceWithRoad(t)))
     return "Здесь стоит здание. Выберите другую точку.";
   return null;
@@ -89,6 +92,8 @@ function pricePath(
     if (prev && !routeLink(prev, t))
       return fail("Нельзя пересекать мост поперёк.");
     if (carriesRoad(t)) continue;
+    const protectedSite = roadSiteError(t);
+    if (protectedSite) return fail(protectedSite);
     if (t.building && !replace)
       return fail("Путь перекрыт постройкой. Выберите другую точку.");
     plan.sites.push(t);
@@ -151,7 +156,6 @@ export function planRoad(
       Number(!!a.error) - Number(!!b.error) ||
       Number(!a.sites.length || !a.price) -
         Number(!b.sites.length || !b.price) ||
-      a.earthworks.veins - b.earthworks.veins ||
       a.price - b.price,
   )[0];
 }
@@ -214,7 +218,6 @@ function repairPath(
   type Step = {
     tile: Tile;
     sites: number;
-    veins: number;
     hills: number;
     forests: number;
     length: number;
@@ -225,14 +228,12 @@ function repairPath(
   // intact resources and finally the shorter walk.
   const compare = (a: Step, b: Step) =>
     a.sites - b.sites ||
-    a.veins - b.veins ||
     a.hills - b.hills ||
     a.forests - b.forests ||
     a.length - b.length;
   const first: Step = {
     tile: origin,
     sites: 0,
-    veins: 0,
     hills: 0,
     forests: 0,
     length: 0,
@@ -261,11 +262,11 @@ function repairPath(
         if (
           !n?.revealed ||
           !routeLink(prev, n) ||
+          roadSiteError(n) ||
           (n.building && !carriesRoad(n))
         )
           break;
-        if (!allowQuarry && (n.terrain === "vein" || n.terrain === "hill"))
-          break;
+        if (!allowQuarry && n.terrain === "hill") break;
         if (a === origin && !carriesRoad(origin)) {
           if (n.terrain === "water") break;
           if (
@@ -285,7 +286,6 @@ function repairPath(
           via,
           parent: step,
           sites: step.sites + via.filter((t) => !carriesRoad(t)).length,
-          veins: step.veins + Number(n.terrain === "vein"),
           hills: step.hills + Number(n.terrain === "hill"),
           forests: step.forests + Number(n.terrain === "forest"),
           length: step.length + via.length,

@@ -11,6 +11,7 @@ import {
   type State,
   type Tile,
   canDemolish,
+  isGoldSite,
   hasRoad,
   canReveal,
   distance,
@@ -169,7 +170,18 @@ export const BUILDINGS: Record<
       "На лугу у дороги. Даёт 8 жителей. Базовый доход — 9 золота за 9 секунд.",
   },
 };
-export const canReplaceWithRoad = (t: Tile) => canDemolish(t) && !isRoute(t);
+export function roadSiteError(t: Tile): string | null {
+  if (isGoldSite(t))
+    return t.building === "mine"
+      ? "Шахта защищена. Подведите дорогу к соседней клетке."
+      : "Золотая жила защищена. Проведите дорогу в обход.";
+  if (isWorkshop(t) || isLandmark(t))
+    return "Проведите дорогу рядом с постройкой.";
+  return null;
+}
+
+export const canReplaceWithRoad = (t: Tile) =>
+  canDemolish(t) && !isRoute(t) && !roadSiteError(t);
 export function buildError(
   s: State,
   t: Tile,
@@ -179,6 +191,10 @@ export function buildError(
   if (s.level < UNLOCK[b]) return `Откроется на уровне ${UNLOCK[b]}.`;
   if (!t.revealed || getTile(s, t.x, t.y) !== t)
     return "Сначала исследуйте землю.";
+  if (b === "road") {
+    const error = roadSiteError(t);
+    if (error) return error;
+  }
   if (t.building && !(replace && b === "road" && canReplaceWithRoad(t)))
     return "На этой клетке уже есть постройка.";
   if (t.terrain === "water")
@@ -527,21 +543,17 @@ export function canClear(t: Tile) {
   return (
     t.revealed &&
     !t.building &&
-    (t.terrain === "forest" || t.terrain === "hill" || t.terrain === "vein")
+    (t.terrain === "forest" || t.terrain === "hill")
   );
 }
 
 // All sites in a project share one permanent crew. Water stays under bridges.
 export function earthworksPlan(s: State, sites: readonly Tile[]) {
   const hills = sites.filter((t) => t.terrain === "hill").length;
-  const veins = sites.filter((t) => t.terrain === "vein").length;
   return {
     hills,
-    veins,
     price:
-      (hills || veins) && !s.improvements.earthworks
-        ? IMPROVEMENTS.earthworks.price
-        : 0,
+      hills && !s.improvements.earthworks ? IMPROVEMENTS.earthworks.price : 0,
     clay: hills * CLAY_PER_HILL,
   };
 }
@@ -553,6 +565,11 @@ export function prepareGround(
   sites: readonly Tile[],
   hire = false,
 ): string | null {
+  // Validate the entire batch before charging for the crew or touching land.
+  for (const t of sites) {
+    const error = roadSiteError(t);
+    if (error) return error;
+  }
   const job = earthworksPlan(s, sites);
   if (job.price) {
     if (!hire) return "Для камней нужны землекопы.";

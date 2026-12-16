@@ -394,8 +394,11 @@ export function newGame(now = Date.now()) {
   return s;
 }
 
+// A gold deposit is a permanent map feature, including after a mine is built.
+export const isGoldSite = (t: Tile) =>
+  t.terrain === "vein" || t.building === "mine";
 export const canDemolish = (t: Tile) =>
-  t.revealed && !!t.building && !isSettlement(t);
+  t.revealed && !!t.building && !isSettlement(t) && !isGoldSite(t);
 // The street through a settlement can join several roads at no extra cost.
 export const carriesRoad = (t: Tile) => isRoute(t) || isSettlement(t);
 // Bridges have two ends. A road on the bank beside the deck cannot enter sideways.

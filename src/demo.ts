@@ -126,7 +126,8 @@ export function demoTowns() {
   must(reveal(s, at(9, -1)));
   must(buildRoad(s, at(7, 0), at(8, 0)).error);
   must(buildRoad(s, at(8, 0), at(8, -1)).error);
-  must(buildRoad(s, at(-3, 0), at(-3, 3)).error);
+  // The western street links both villages without paving the vein at (−3, 3).
+  must(buildRoad(s, at(-4, 0), at(-4, 3)).error);
   must(buildRoad(s, at(0, -3), at(1, -4), { bend: "x" }).error);
   must(buildRoad(s, at(3, 0), at(3, 1)).error);
   must(build(s, at(6, -1), "farm"));
@@ -231,7 +232,7 @@ export function demoFor(name: string | null) {
         view: { selected: rebuilding[0], center: rebuilding[0] },
       };
     }
-    must(buildRoad(state, tile(-3, 0), tile(-3, 3)).error);
+    must(buildRoad(state, tile(-4, 0), tile(-4, 3)).error);
     state.resources.food = stats(state).supply.normal;
     if (name === "food") {
       state.resources.food = Math.floor(state.resources.food / 2);

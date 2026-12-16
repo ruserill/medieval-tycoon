@@ -1102,38 +1102,91 @@ test("earthworks for a long road are quoted once, require approval and survive a
   expect((await saved(page)).clay).toBe(6);
 });
 
-test("road replacement on a gold mine requires explicit approval for both the crew and losing the vein", async ({
+test("gold mines and deposits survive repeat taps, the inspector and road construction", async ({
   page,
 }) => {
-  const s = productiveValley();
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+  s.level = 9;
   s.resources.gold = 30000;
+  s.improvements.earthworks = 1;
+  for (let y = 1; y <= 3; y++) {
+    const n = getTile(s, 0, y)!;
+    n.revealed = true;
+    s.explored++;
+  }
   const mine = getTile(s, 0, 2)!;
   mine.terrain = "vein";
   expect(build(s, mine, "mine")).toBeNull();
+  mine.tier = 3;
+  const deposit = getTile(s, 1, 0)!;
+  Object.assign(deposit, { revealed: true, terrain: "vein" });
+  s.explored++;
   await load(page, serialize(s));
   const { click } = await map(page);
+  const old = await saved(page);
+  await click(0, 2, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Золотая шахта");
+  await expect(page.locator('[data-action="demolish"]')).toHaveCount(0);
+  await expect(page.locator("#tap-hint")).toBeHidden();
+  await click(1, 0, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Золотая жила");
+  await expect(page.locator('[data-action="clear"]')).toHaveCount(0);
   await page.locator("[data-tool=road]").click();
-  await click(0, 2);
-  await expect(page.locator("#tile-action .cost")).toHaveText("19 008");
-  await page.locator("[data-action=replace]").click();
-  await expect(page.locator("#modal")).toContainText("Золотая шахта");
-  await expect(page.locator("#modal")).toContainText("навсегда");
-  await page.keyboard.press("Escape");
-  expect(await gold(page)).toBe(22000);
-  await page.locator("[data-action=replace]").click();
-  await page.locator("#road-confirm").click();
-  expect(await gold(page)).toBe(2992);
-  const after = await saved(page);
-  expect(after.improvements.earthworks).toBe(1);
-  expect(after.clay).toBe(0);
-  expect(after.tiles).toContainEqual({
-    x: 0,
-    y: 2,
-    terrain: "grass",
-    revealed: true,
-    building: "road",
-  });
+  for (const [x, y] of [
+    [1, 0],
+    [0, 2],
+  ]) {
+    await click(x, y, 2);
+    await expect(page.locator("#do-action")).toBeDisabled();
+    await expect(page.locator('[data-action="replace"]')).toHaveCount(0);
+    await expect(page.locator("#modal")).toBeHidden();
+    await expect(page.locator("#route-info")).toContainText("защищена");
+  }
+  await click(0, 0);
+  await click(0, 3);
+  await expect(page.locator("#route-info")).toContainText("Шахта защищена");
+  expect(await saved(page)).toEqual(old);
+  await page.reload();
+  await expect(page.locator("#tile-image")).toHaveAttribute(
+    "src",
+    /^data:image/,
+  );
+  expect(await saved(page)).toEqual(old);
 });
+
+for (const building of ["farm", "lumber"] as const) {
+  test(
+    "only the building card can demolish a " + building,
+    async ({ page }) => {
+      const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+      s.level = 9;
+      for (let y = 1; y <= 3; y++) {
+        getTile(s, 0, y)!.revealed = true;
+        s.explored++;
+      }
+      getTile(s, 0, 3)!.terrain = "forest";
+      expect(build(s, getTile(s, 0, 1)!, "road")).toBeNull();
+      expect(build(s, getTile(s, 0, 2)!, building)).toBeNull();
+      await load(page, serialize(s));
+      const { click } = await map(page);
+      const before = await saved(page);
+      await page.locator("[data-tool=road]").click();
+      await click(0, 2, 2);
+      await expect(page.locator("#do-action")).toBeDisabled();
+      await expect(page.locator('[data-action="replace"]')).toHaveCount(0);
+      await page.locator("[data-tool=inspect]").click();
+      await click(0, 2, 2);
+      await expect(page.locator("#tap-hint")).toBeHidden();
+      await expect(page.locator("#modal")).toBeHidden();
+      expect(await saved(page)).toEqual(before);
+      await page.locator('[data-action="demolish"]').click();
+      await page.locator("#demolish-confirm").click();
+      expect((await saved(page)).tiles).not.toContainEqual(
+        expect.objectContaining({ building }),
+      );
+    },
+  );
+}
 
 test.describe("rebuilding on a compact touch screen", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
