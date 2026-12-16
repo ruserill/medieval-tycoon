@@ -422,7 +422,10 @@ function roadPreview(t?: Tile) {
         ? "Выберите конец дороги · Цены за весь путь"
         : "Выберите конец дороги или снова А для одного участка";
 }
-scene.gestureStarted = disarmTap;
+scene.gestureStarted = () => {
+  scene.stopHold();
+  disarmTap();
+};
 scene.hovered = (t) => {
   if (t !== roadTarget) roadPreview(t);
 };
@@ -635,6 +638,7 @@ function requestRoad(confirmed = false) {
   changed(message + (added ? ` · +${added * VILLAGE_POPULATION} жителей` : ""));
 }
 function cancelConstruction() {
+  scene.stopHold();
   disarmTap();
   if (tool === "inspect") return;
   setTool("inspect");
@@ -645,7 +649,10 @@ $("#road-remove").addEventListener("click", () => {
   if (tool === "road" && isRoute(selected)) showMenu("demolish");
 });
 $("#game").addEventListener("contextmenu", (e) => {
-  if (tool === "inspect" && !pendingTap) return;
+  if (tool === "inspect" && !pendingTap) {
+    if (e.pointerType === "touch") e.preventDefault();
+    return;
+  }
   e.preventDefault();
   cancelConstruction();
 });
@@ -821,7 +828,9 @@ function mapHint(t: Tile, roads: Set<string>) {
     return "Выберите две точки · Для поворота сравните два маршрута";
   if (!t.revealed)
     return canReveal(state, t)
-      ? "Цена указана за одно нажатие · Перетаскивайте карту"
+      ? state.showLandTotal
+        ? "На карте показан остаток до открытия клетки"
+        : "Цена за следующий клик · Удерживайте для разведки"
       : "Исследуйте соседние земли с ценой, чтобы подойти ближе";
   if (
     mouse &&
@@ -898,7 +907,56 @@ function renderArt() {
     ].includes(name),
   );
 }
+// The action can replace its own DOM while pressed. Listen for release
+// outside the button as well and suppress the extra click after a hold.
+let actionPress: { x: number; y: number } | undefined;
+let heldAction = false;
+function releaseHold() {
+  scene.stopHold();
+  actionPress = undefined;
+}
+window.addEventListener("pointerup", releaseHold, true);
+window.addEventListener("pointercancel", releaseHold, true);
+window.addEventListener("blur", releaseHold);
+window.addEventListener("pagehide", releaseHold);
+window.addEventListener(
+  "pointermove",
+  (e) => {
+    if (
+      actionPress &&
+      Math.hypot(e.clientX - actionPress.x, e.clientY - actionPress.y) > 7
+    ) {
+      heldAction = true;
+      releaseHold();
+    }
+  },
+  true,
+);
+$("#tile-action").addEventListener("pointerdown", (e) => {
+  releaseHold();
+  heldAction = false;
+  const button = (e.target as Element).closest("button");
+  if (
+    e.button !== 0 ||
+    !e.isPrimary ||
+    !button ||
+    button.disabled ||
+    !["tap", "reveal"].includes(button.dataset.action ?? "")
+  )
+    return;
+  actionPress = { x: e.clientX, y: e.clientY };
+  scene.startHold(selected, () => {
+    heldAction = true;
+  });
+});
+$("#tile-action").addEventListener("contextmenu", (e) => {
+  if (actionPress) e.preventDefault();
+});
 $("#tile-action").addEventListener("click", (e) => {
+  if (heldAction && e.detail > 0) {
+    heldAction = false;
+    return;
+  }
   const button = (e.target as Element).closest("button");
   if (!button || button.disabled) return;
   const action = button.dataset.action;
@@ -951,6 +1009,7 @@ $("#quest-content").addEventListener("click", (e) => {
 });
 
 function modal(content: string) {
+  releaseHold();
   disarmTap();
   panel = undefined;
   $("#modal-body").innerHTML = content;
@@ -975,7 +1034,7 @@ $("#modal").addEventListener("click", (e) => {
 $("#help").addEventListener("click", () =>
   modal(`<span class="dialog-emblem">${icon("leaf")}</span><div class="eyebrow">ТИХАЯ ДОЛИНА</div><h2>Как играть</h2>
   <ol><li><strong>Соберите золото.</strong> Нажмите 40 раз на поместье. В летописи появится кнопка бесплатного повышения уровня. Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота за нажатие. Пробел собирает золото с выбранной подключённой деревни или с поместья.</li>
-  <li><strong>Восстановите земли.</strong> Обзор от границы — ${sightRange(state)}. В «Улучшениях» изучите картографию, чтобы видеть дальше. Радиус дозорной башни — ${towerRadius(state)}. Дальние клетки можно осмотреть бесплатно. Исследовать можно соседние клетки с ценой. Вы платите за каждое нажатие. Сила клика показывает, сколько работы выполняет один щелчок. Нажмите на руку вверху, чтобы увидеть расчёт.</li>
+  <li><strong>Восстановите земли.</strong> Обзор от границы — ${sightRange(state)}. В «Улучшениях» изучите картографию, чтобы видеть дальше. Радиус дозорной башни — ${towerRadius(state)}. Дальние клетки можно осмотреть бесплатно. Исследовать можно соседние клетки с ценой. Чем дальше от поместья, тем больше очков нужно для открытия. Лес и река могут потребовать больше работы, чем луг. За очко вы платите 100 золота, с каждым рангом «Землемеров» на 2 меньше. С 5-го уровня покупайте силу в «Артели разведчиков». Удерживайте клетку или кнопку, чтобы повторять действие. Разведка остановится при открытии или нехватке золота. За последний шаг вы платите только по остатку. Нажмите на руку вверху, чтобы увидеть расчёт и выбрать, что показывать на карте — цену нажатия или весь остаток.</li>
   <li><strong>Найдите соседей.</strong> На новой карте у поселения четыре клетки с общим уровнем. За восстановление всей деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню. Для дороги с поворотом выберите один из двух путей. На разорванной дороге выберите «Восстановить связь», чтобы увидеть цену ремонта. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. На открытой реке появится мост. Второе нажатие по той же свободной клетке строит один участок. Для отмены нажмите × или Esc. Подключённая деревня даёт 35 жителей и доход.</li>
   <li><strong>Развивайте долину.</strong> Нажатие на подключённую деревню добавляет к её развитию столько очков, сколько у вас силы клика. Когда шкала заполнится, повысьте уровень деревни в карточке. В летописи каждое нажатие считается один раз. Со 2-го уровня деревни выберите занятие жителей. Хлебопашцы и лесники помогают соседним хозяйствам, торговцы приносят больше золота.</li>
   <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. На речном лугу с цветами урожай вдвое выше. Ферму, лесопилку и шахту можно улучшить дважды. Общий участок приносит доход один раз по лучшей выработке. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
@@ -1108,6 +1167,7 @@ function updateMenu() {
     lastMenu = html;
     const old = document.activeElement?.getAttribute("data-improve");
     const preset = document.activeElement?.getAttribute("data-food");
+    const trial = document.activeElement?.getAttribute("data-trial");
     $("#modal-body").innerHTML = html;
     fillArt();
     if (old)
@@ -1115,6 +1175,7 @@ function updateMenu() {
         preventScroll: true,
       });
     if (preset) $(`[data-food="${preset}"]`)?.focus({ preventScroll: true });
+    if (trial) $(`[data-trial="${trial}"]`)?.focus({ preventScroll: true });
   }
 }
 $("#modal").addEventListener("close", () => {
@@ -1147,17 +1208,42 @@ $("#modal-body").addEventListener("submit", (e) => {
   );
 });
 $("#modal-body").addEventListener("change", (e) => {
-  if ((e.target as Element).id === "bells") {
-    if ((e.target as HTMLInputElement).checked) delete state.bellsMuted;
+  const input = e.target as HTMLInputElement;
+  const trial = state.powerTrial;
+  if (trial && input.dataset.trial) {
+    const field = input.dataset.trial;
+    if (field === "gems") trial.gems = Number(input.value);
+    else if (field === "burst") trial.burst = Number(input.value) as 1 | 5 | 10;
+    else if (
+      field === "pass" ||
+      field === "double" ||
+      field === "rapid" ||
+      field === "river" ||
+      field === "mountain"
+    )
+      trial[field] = input.checked;
+    changed();
+    return;
+  }
+  if (input.id === "land-total") {
+    if (input.checked) state.showLandTotal = true;
+    else delete state.showLandTotal;
+    save();
+    scene.redraw();
+    renderInspector();
+  }
+  if (input.id === "bells") {
+    if (input.checked) delete state.bellsMuted;
     else state.bellsMuted = true;
     save();
   }
-  if ((e.target as Element).id === "quick")
-    quick = (e.target as HTMLInputElement).checked;
+  if (input.id === "quick") quick = input.checked;
 });
 $("#modal-body").addEventListener("click", (e) => {
   const button = (e.target as Element).closest("button");
   if (!button || button.disabled) return;
+  if (button.id === "finish-trial")
+    return $<HTMLDialogElement>("#modal").close();
   if (button.id === "scouts-menu") {
     tick();
     modal(expeditionPanel(state, selected));
@@ -1366,6 +1452,7 @@ function updateTime() {
 updateTime();
 setInterval(updateTime, 100);
 document.addEventListener("visibilitychange", () => {
+  releaseHold();
   if (document.hidden && hiddenSince === null) {
     disarmTap();
     tick();

@@ -96,9 +96,10 @@ describe("ruins between restored land and deep fog", () => {
   });
   it("migrates old saves to one ring without losing open land or partial work", () => {
     const s = newGame(0);
-    for (let y = 1; y <= 4; y++) expect(reveal(s, at(s, 0, y))).toBeNull();
+    for (const y of [1, 2, 3, 3, 4]) expect(reveal(s, at(s, 0, y))).toBeNull();
     const old = JSON.parse(serialize(s));
     delete old.improvements.cartography;
+    delete old.landRules;
     const loaded = parseSave(JSON.stringify(old))!;
     expect(loaded).toEqual(s);
     expect(ruinRadius(loaded)).toBe(1);
@@ -124,7 +125,7 @@ describe("ruins between restored land and deep fog", () => {
   });
   it("does not extend vision for partial work, even after reloading", () => {
     let s = newGame(0);
-    for (let i = 1; i <= 3; i++) expect(reveal(s, at(s, 0, i))).toBeNull();
+    for (const i of [1, 2, 3, 3]) expect(reveal(s, at(s, 0, i))).toBeNull();
     const before = s.resources.gold;
     const ruin = at(s, 0, 4);
     const texture = ruinTexture(ruin);

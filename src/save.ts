@@ -17,7 +17,7 @@ import {
   IMPROVEMENTS,
   carriesRoad,
   routeLink,
-  landWork,
+  plotWork,
   LEVEL_NAMES,
   MAP_SIZE,
   newGame,
@@ -76,9 +76,11 @@ const integer = (n: number, min: number, max: number) =>
 
 // Undiscovered tiles are deterministic. Do not write thousands of identical records on each tap.
 export function serialize(s: State) {
+  const { powerTrial: _trial, ...campaign } = s;
   return JSON.stringify({
-    ...s,
+    ...campaign,
     mapSize: MAP_SIZE,
+    landRules: "hp",
     towns: townLots(s),
     tiles: s.tiles.filter((t) => t.revealed || t.work),
   });
@@ -180,11 +182,6 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
           ((t.rank ?? 1) - 1) * TEST_BALANCE.villageWorkPerLevel;
     if (!integer(t.taps, 0, max)) return false;
   }
-  if (
-    t.work !== undefined &&
-    (legacy || t.revealed || !integer(t.work, 1, landWork(distance(t)) - 1))
-  )
-    return false;
   return true;
 }
 
@@ -195,6 +192,7 @@ export function decodeSave(raw: string): State | null {
     if (!data || ![1, 2].includes(data.version) || !Array.isArray(data.tiles))
       return null;
     const legacy = data.version === 1;
+    if (data.landRules !== undefined && data.landRules !== "hp") return null;
     const sparse = !legacy && data.mapSize === MAP_SIZE;
     const oldSize = 2 * OLD_RADIUS + 1;
     if (
@@ -226,6 +224,10 @@ export function decodeSave(raw: string): State | null {
     if (data.bellsMuted !== undefined) {
       if (data.bellsMuted !== true) return null;
       s.bellsMuted = true;
+    }
+    if (data.showLandTotal !== undefined) {
+      if (data.showLandTotal !== true) return null;
+      s.showLandTotal = true;
     }
     if (data.expedition !== undefined) {
       const { budget, target } = data.expedition;
@@ -275,6 +277,17 @@ export function decodeSave(raw: string): State | null {
     for (const t of data.tiles as Tile[]) {
       const original = getTile(s, t.x, t.y);
       if (!original || !validTile(t, original, legacy)) return null;
+      if (t.work !== undefined) {
+        const total = plotWork(t);
+        const oldTotal =
+          data.landRules === "hp" ? total : Math.max(1, distance(t) - 2);
+        if (legacy || t.revealed || !integer(t.work, 1, oldTotal - 1))
+          return null;
+        // Carry over the paid fraction, rounding in the player's favour.
+        // Leave the last step (and any discovery reward) to normal gameplay.
+        if (oldTotal !== total)
+          t.work = Math.min(total - 1, Math.ceil((t.work * total) / oldTotal));
+      }
       // Earlier mills occupied a forest. Keep the building and clear only its own plot.
       if (t.building === "lumber" && t.terrain === "forest")
         t.terrain = "grass";

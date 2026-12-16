@@ -211,7 +211,8 @@ describe("village streets", () => {
     const { s, home, tile } = fixture();
     const first = tile(3, -1),
       last = tile(9, -1);
-    for (let x = 6; x <= 9; x++) expect(reveal(s, tile(x, -1))).toBeNull();
+    for (let x = 6; x <= 9; x++)
+      while (!tile(x, -1).revealed) expect(reveal(s, tile(x, -1))).toBeNull();
     tile(5, -1).terrain = "water";
     expect(buildRoad(s, home, tile(0, -1)).error).toBeNull();
     expect(buildRoad(s, tile(0, -1), first).error).toBeNull();

@@ -56,6 +56,18 @@ export interface Tile {
   // while the manor tracks actual taps for the introductory quest.
   taps?: number;
 }
+// Extra upgrades can be previewed in the disposable power demo. No trial
+// setting is imported into a campaign, even from a manually edited save.
+export interface PowerTrial {
+  gems: number;
+  rapid: boolean;
+  river: boolean;
+  mountain: boolean;
+  pass: boolean;
+  double: boolean;
+  burst: 1 | 5 | 10;
+}
+
 export interface State {
   version: 2;
   resources: Resources;
@@ -68,6 +80,8 @@ export interface State {
   banner: Banner;
   expedition?: { budget: number; target?: number };
   bellsMuted?: true;
+  showLandTotal?: true;
+  powerTrial?: PowerTrial;
   improvements: Record<Improvement, number>;
   tickMs: number;
   idleMs: number;

@@ -55,6 +55,9 @@ import {
   clearancePlan,
   roadAccess,
   strength,
+  landStrength,
+  GEM_STRENGTH_PRICES,
+  landPointPrice,
   distance,
   type RuinSight,
   type RuinKind,
@@ -386,7 +389,14 @@ export function tilePanel(
           '<button class="primary" id="do-action" disabled>Слишком далеко</button>',
       };
     }
-    const { total, done, left, cost: price, remaining } = exploration(s, t);
+    const {
+      total,
+      done,
+      step,
+      left,
+      cost: price,
+      remaining,
+    } = exploration(s, t);
     const [ruined, hint] = ruins[ruinKind(t)];
     const ancient = lostSite(t);
     title = done
@@ -404,7 +414,10 @@ export function tilePanel(
     if (ancient)
       description =
         "Под обломками видна старая постройка. После разведки её можно восстановить.";
-    kicker = `РАССТОЯНИЕ ${distance(townCentre(s, t))} · СИЛА КЛИКА ${strength(s)}`;
+    const power = landStrength(s, townCentre(s, t));
+    const base = strength(s);
+    const bonus = power === base ? "" : ` ×${power / base}`;
+    kicker = `РАССТОЯНИЕ ${distance(townCentre(s, t))} · СИЛА ${base}${bonus}`;
     tag = done
       ? ruined
       : sight === "tower"
@@ -415,12 +428,12 @@ export function tilePanel(
     cost = price;
     detail =
       meter(
-        `Исследование · +${strength(s)} за нажатие`,
+        `Следующий клик · +${step}${bonus ? ` (${bonus.trim()})` : ""}`,
         done,
         total,
         "tile-progress",
       ) +
-      `<div class="remaining${left === 1 && !done ? " single-step" : ""}"><strong>Осталось нажатий — ${left}</strong> ${left > 1 ? `<span>Всего ${amount(coins(remaining))}</span>` : ""}</div>`;
+      `<div class="remaining${left === 1 && !done ? " single-step" : ""}"><strong>Осталось нажатий — ${left}</strong> ${left > 1 ? `<span>Ещё ${amount(coins(remaining))}</span>` : ""}</div>`;
     label = done ? "Продолжить" : "Исследовать";
     error = revealError(s, t);
     action = "reveal";
@@ -828,18 +841,51 @@ export function improvementsMenu(s: State) {
 function improvementRow(s: State, id: Improvement) {
   const row = improvementOffer(s, id),
     error = improvementError(s, id);
+  const rank = s.improvements.discount;
   const detail =
-    id === "cartography"
-      ? s.improvements.cartography === row.max
-        ? `Обзор от границы — ${sightRange(s)}. Дальше видно с башен.`
-        : `Обзор от границы · ${ruinRadius(s)} → ${ruinRadius(s) + 1} клетки. Открывать земли нужно по соседству.`
-      : row.detail;
+    id === "discount"
+      ? `Цена за очко исследования · ${landPointPrice(rank)}${rank < row.max ? " → " + landPointPrice(rank + 1) : ""} золота`
+      : id === "cartography"
+        ? s.improvements.cartography === row.max
+          ? `Обзор от границы — ${sightRange(s)}. Дальше видно с башен.`
+          : `Обзор от границы · ${ruinRadius(s)} → ${ruinRadius(s) + 1} клетки. Открывать земли нужно по соседству.`
+        : row.detail;
   return `<button class="menu-row" data-improve="${id}" ${error ? "disabled" : ""}>
         <span><strong>${row.name} · ${s.improvements[id]} / ${row.max}</strong><small>${detail}${id === "earthworks" ? " Глины в запасе — " + number(s.clay) + "." : ""}</small></span>
         <span>${s.level < row.level || s.improvements[id] === row.max ? error : amount(coins(row.price), s)}</span>
       </button>`;
 }
+function testPowerPanel(
+  trial: NonNullable<State["powerTrial"]>,
+  power: number,
+) {
+  const toggle = (
+    id: "double" | "pass" | "rapid" | "river" | "mountain",
+    label: string,
+  ) =>
+    `<label class="quick"><input type="checkbox" data-trial="${id}" ${trial[id] ? "checked" : ""}>${label}</label>`;
+  const ranks = [0, ...GEM_STRENGTH_PRICES]
+    .map((_, rank) => {
+      const price = GEM_STRENGTH_PRICES.slice(0, rank).reduce(
+        (sum, n) => sum + n,
+        0,
+      );
+      return `<option value="${rank}" ${trial.gems === rank ? "selected" : ""}>${rank ? "+" + rank * 5 + " за " + price + " гемов" : "Без бонуса"}</option>`;
+    })
+    .join("");
+  return `<fieldset class="power-lab"><legend>Пробные усиления</legend>
+    <label>Сила за гемы<select data-trial="gems">${ranks}</select></label>
+    <label>Суперклик<select data-trial="burst">${[1, 5, 10].map((n) => `<option value="${n}" ${n === trial.burst ? "selected" : ""}>${n === 1 ? "Выкл." : "×" + n}</option>`).join("")}</select></label>
+    ${toggle("river", "Река ×2")}${toggle("mountain", "Каменистый холм ×4")}
+    ${toggle("double", "Двойная сила ×2")}${toggle("pass", "Бонус пропуска ×1,5")}
+    ${toggle("rapid", "Быстрое удержание · 13,3 клика в секунду")}
+    <small>Усиления доступны бесплатно до перезагрузки. В основной долине ничего не изменится.</small>
+    <button id="finish-trial" class="primary">К карте · Сила ${power} ${icon("arrow")}</button>
+    </fieldset>`;
+}
+
 export function strengthPanel(s: State, t: Tile) {
+  const rank = s.improvements.strength;
   const power = strength(s);
   const land = canReveal(s, t) ? exploration(s, t) : undefined;
   const village =
@@ -848,11 +894,11 @@ export function strengthPanel(s: State, t: Tile) {
       : undefined;
   const work = village ?? land;
   const remaining = work ? work.total - work.done : Math.max(5, 2 * power + 1);
-  const clicks = Math.ceil(remaining / power);
-  const next = Math.ceil(remaining / (power + 1));
-  const max =
-    s.level === LEVEL_NAMES.length &&
-    s.improvements.strength === IMPROVEMENTS.strength.max;
+  const here = land ? landStrength(s, t) : power;
+  const improved = land ? landStrength(s, t, rank + 1) : strength(s, rank + 1);
+  const clicks = Math.ceil(remaining / here);
+  const next = Math.ceil(remaining / improved);
+  const max = rank === IMPROVEMENTS.strength.max;
   const subject = village
     ? "Развитие деревни"
     : land
@@ -861,14 +907,30 @@ export function strengthPanel(s: State, t: Tile) {
   const example = remaining
     ? `
       <strong>${subject} · ${remaining} ед. работы</strong>
-      <span>При силе ${power} <b>Нажатий — ${clicks}</b>${land ? amount(coins(land.remaining)) : ""}</span>
-      ${max ? "" : `<span>При силе ${power + 1} <b>Нажатий — ${next}</b>${land ? amount(coins(land.cost.gold * next)) : ""}</span>`}`
+      ${here === power ? "" : `<span>Сила на клетке <b>${power} × ${here / power} = ${here}</b></span>`}
+      <span>При силе ${here} <b>Нажатий — ${clicks}</b></span>
+      ${max ? "" : `<span>При силе ${improved} <b>Нажатий — ${next}</b></span>`}
+      ${land ? `<span class="land-total">До открытия <b>${amount(coins(land.remaining))}</b></span>` : ""}`
     : "<strong>Шкала развития деревни заполнена.</strong>";
+  const trial = s.powerTrial;
+  const additions = [1, rank, 5 * (trial?.gems ?? 0)].filter(Boolean);
+  const mults = [trial?.double ? 2 : 1, trial?.pass ? 1.5 : 1].filter(
+    (n) => n !== 1,
+  );
+  const breakdown = mults.length
+    ? `(${additions.join(" + ")}) × ${mults.map((n) => n.toLocaleString("ru-RU")).join(" × ")}`
+    : additions.join(" + ");
+  const formula =
+    additions.length > 1 || mults.length
+      ? `${breakdown} → ${power}`
+      : "Базовая сила 1";
   return `<div class="resource-heading">${resourceImage("strength")}<div><div class="eyebrow">ЗЕМЛИ И ДЕРЕВНИ</div><h2>Сила клика · ${power}</h2></div></div>
-    <div class="production"><strong>Уровень поместья ${s.level}</strong> Артель разведчиков +${s.improvements.strength}</div>
-    <p>Одно нажатие добавляет ${power} ед. к исследованию земли или развитию подключённой деревни. За исследование вы платите золотом, а за клик по деревне получаете ${tapGold(s)} золота.</p>
+    <div class="production"><strong>${formula}</strong> Артель разведчиков +${rank}</div>
+    <p>Очко разведки стоит ${landPointPrice(s.improvements.discount)} золота. Сила сокращает число нажатий при той же цене. На реке сила ×${trial?.river === false ? 1 : 2}, на холме ×${trial?.mountain === false ? 1 : 4}. Удерживайте клетку или кнопку для повтора. Клик по подключённой деревне приносит ${tapGold(s)} золота.</p>
     <div class="power-example">${example}</div>
-    <div class="menu-list">${improvementRow(s, "strength")}</div>`;
+    <label class="quick"><input id="land-total" type="checkbox" ${s.showLandTotal ? "checked" : ""}/> Показывать на карте остаток до открытия</label>
+    <div class="menu-list">${improvementRow(s, "strength")}</div>
+    ${trial ? testPowerPanel(trial, power) : ""}`;
 }
 export const foodPresets = [0, 50, 100, 150] as const;
 export const presetStock = (normal: number, ratio: number) =>

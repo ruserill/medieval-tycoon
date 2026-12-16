@@ -152,10 +152,10 @@ describe("settlement taps", () => {
     }
     expect(buyImprovement(s, "purse")).toBeNull();
     expect(tapGold(s)).toBe(70);
-    expect(strength(s)).toBe(9);
+    expect(strength(s)).toBe(1);
     s.resources.gold = 30000;
     expect(buyImprovement(s, "strength")).toBeNull();
-    expect(strength(s)).toBe(10);
+    expect(strength(s)).toBe(2);
     expect(tapGold(s)).toBe(70);
   });
 });

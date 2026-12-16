@@ -40,6 +40,14 @@ const lookout = [
   { title: "Граница", icon: "leaf", x: 2, y: 0 },
   { title: "В тумане", icon: "house", x: 3, y: -1 },
 ] as const;
+// Paired grass plots on either side of the first band, then two distant
+// terrain examples. Use the actual campaign coordinates and reveal rules.
+const priceSites = [
+  { title: "Луг 15", icon: "leaf", x: 7, y: -8 },
+  { title: "Луг 16", icon: "leaf", x: 7, y: -9 },
+  { title: "Река 31", icon: "compass", x: 7, y: -24 },
+  { title: "Холм 41", icon: "flag", x: 18, y: -23 },
+] as const;
 const routes = [
   { title: "Замок", icon: "crown", x: 0, y: 0 },
   { title: "Деревни", icon: "house", x: -3, y: 0 },
@@ -62,6 +70,7 @@ export function demoValley(now = Date.now(), withCrew = true) {
   const s = newGame(now);
   if (withCrew) s.improvements.earthworks = 1;
   s.level = 9;
+  s.improvements.strength = 8;
   s.resources.gold = 25000;
   for (const t of s.tiles) {
     t.revealed =
@@ -158,6 +167,46 @@ export function demoTowns() {
 }
 
 export function demoFor(name: string | null) {
+  if (name === "prices" || name === "power") {
+    const state = newGame();
+    state.level = 5;
+    const practice = name === "power";
+    state.resources.gold = practice ? 2000000 : 120000;
+    state.improvements.strength = practice ? 0 : 4;
+    if (practice)
+      state.powerTrial = {
+        gems: 0,
+        pass: false,
+        double: false,
+        burst: 1,
+        rapid: false,
+        river: true,
+        mountain: true,
+      };
+    state.showLandTotal = true;
+    for (const t of state.tiles) {
+      const valley = t.x >= -1 && t.x <= 10 && t.y >= -23 && t.y <= 1;
+      const upland = t.x >= 10 && t.x <= 20 && t.y >= -22 && t.y <= -18;
+      if (
+        (!valley && !upland) ||
+        priceSites.some((p) => p.x === t.x && p.y === t.y)
+      )
+        continue;
+      discoverSite(t);
+      t.revealed = true;
+    }
+    countLand(state);
+    return {
+      name,
+      state,
+      title: practice ? "Сила клика" : "Цена земли",
+      intro: practice
+        ? "Нажмите на руку вверху, чтобы купить первые два ранга за 8 000 и 13 000. Удерживайте палец на земле для разведки. Все улучшения останутся в этой пробной долине."
+        : "Число рядом с названием — расстояние от поместья. Сравните два луга по разные стороны границы. На карте виден остаток до открытия, в карточке — цена следующего клика.",
+      sites: priceSites,
+      view: { selected: priceSites[0], center: priceSites[0], zoom: 1.4 },
+    };
+  }
   if (name === "towns" || name === "bridge") {
     const state = demoTowns();
     const site = townSites[name === "towns" ? 0 : 1];
@@ -191,6 +240,7 @@ export function demoFor(name: string | null) {
   if (name === "fog") {
     const state = newGame();
     state.level = 9;
+    state.improvements.strength = 8;
     state.resources.gold = 65000;
     state.resources.food = stats(state).supply.normal;
     state.improvements.earthworks = 1;

@@ -31,7 +31,7 @@ describe("traffic between settlements", () => {
   it("finds the whole journey across a turn, an intermediate settlement and the bridge", () => {
     const { s, first, last } = crossing();
     expect(journeys(s)).toHaveLength(0);
-    expect(reveal(s, first)).toBeNull();
+    for (let i = 0; i < 2; i++) expect(reveal(s, first)).toBeNull();
     expect(villagePaths(s).map((path) => path.at(-1))).toEqual([first]);
     expect(buildRoad(s, first, last).error).toBeNull();
     const paths = villagePaths(s);
@@ -59,7 +59,7 @@ describe("traffic between settlements", () => {
 
   it("visits each tile in order in both directions and steps on the bridge deck", () => {
     const { s, first, last } = crossing();
-    expect(reveal(s, first)).toBeNull();
+    for (let i = 0; i < 2; i++) expect(reveal(s, first)).toBeNull();
     expect(buildRoad(s, first, last).error).toBeNull();
     const trip = {
       ...journeys(s).find((t) => t.path.at(-1) === last)!,

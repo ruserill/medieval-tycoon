@@ -87,28 +87,28 @@ describe("player-funded exploration during absence", () => {
     s.level = 5;
     s.improvements.discount = 3;
     s.improvements.strength = 2;
-    for (let y = 1; y <= 9; y++) {
+    for (let y = 1; y <= 8; y++) {
       const n = tile(s, 0, y);
       while (!n.revealed) expect(reveal(s, n)).toBeNull();
     }
-    const dest = tile(s, 0, 10),
+    const dest = tile(s, 0, 9),
       cost = exploration(s, dest).cost.gold;
     expect(canReveal(s, dest)).toBe(true);
     expect(nextPlot(s, dest)).toBe(dest);
     expect(commission(s, cost, dest)).toBeNull();
     const manual = parseSave(serialize(s))!;
     delete manual.expedition;
-    expect(reveal(manual, tile(manual, 0, 10))).toBeNull();
+    expect(reveal(manual, tile(manual, 0, 9))).toBeNull();
     expect(runExpedition(s, 300)).toMatchObject({
       steps: 1,
       cells: 0,
       spent: cost,
       left: 0,
     });
-    expect(dest.work).toBe(7);
+    expect(dest.work).toBe(3);
     expect(s).toEqual(manual);
     const resumed = parseSave(serialize(s))!;
-    expect(commission(resumed, cost, tile(resumed, 0, 10))).toBeNull();
+    expect(commission(resumed, cost, tile(resumed, 0, 9))).toBeNull();
     expect(runExpedition(resumed, 30).cells).toBe(1);
   });
   it("stops without spending if the player reaches the target first", () => {

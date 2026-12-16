@@ -67,7 +67,7 @@ describe("towns occupy four plots but act as one settlement", () => {
     for (let i = 0; i < FIRST_TASK_TAPS; i++)
       expect(tapSettlement(s, quarters[i % 4])).toBeNull();
     expect(home.taps).toBe(40);
-    for (let i = 1; i <= 3; i++) expect(reveal(s, at(s, 0, i))).toBeNull();
+    for (const i of [1, 2, 3, 3]) expect(reveal(s, at(s, 0, i))).toBeNull();
     const v = at(s, 0, 4);
     const gold = s.resources.gold;
     expect(reveal(s, v)).toBeNull();
@@ -82,7 +82,7 @@ describe("towns occupy four plots but act as one settlement", () => {
       expect(cell.revealed).toBe(true);
       expect(reveal(s, cell)).toBeTruthy();
       expect(demolish(s, cell)).toBeTruthy();
-      for (let i = 0; i < 5; i++) expect(tapSettlement(s, cell)).toBeNull();
+      for (let i = 0; i < 10; i++) expect(tapSettlement(s, cell)).toBeNull();
     }
     expect(villageProgress(s, cells[2]).done).toBe(40);
     expect(upgradeVillage(s, cells[3])).toBeNull();
@@ -108,7 +108,7 @@ describe("towns occupy four plots but act as one settlement", () => {
     expect(exploration(s, at(s, 1, 5)).done).toBe(1);
     expect(reveal(s, at(s, 1, 5))).toBeNull();
     s.level = 2;
-    for (let y = 1; y <= 3; y++) expect(reveal(s, at(s, 0, y))).toBeNull();
+    for (const y of [1, 2, 3, 3]) expect(reveal(s, at(s, 0, y))).toBeNull();
     expect(buildRoad(s, at(s, 0, 0), at(s, 0, 5)).price).toBe(24);
     expect(buildRoad(s, at(s, 1, 5), at(s, 2, 5)).price).toBe(8);
     expect(network(s).has("2,5")).toBe(true);
@@ -192,9 +192,11 @@ describe("towns occupy four plots but act as one settlement", () => {
     expect(v.revealed).toBe(false);
     const opened = upgraded.explored;
     expect(reveal(upgraded, v)).toBeNull();
+    expect(v.revealed).toBe(false);
+    expect(reveal(upgraded, v)).toBeNull();
     expect(townCells(upgraded, v)).toHaveLength(4);
     expect(upgraded.explored).toBe(opened + 1);
-    expect(upgraded.resources.gold).toBe(gold - 100 + DISCOVERY_GOLD);
+    expect(upgraded.resources.gold).toBe(gold - 200 + DISCOVERY_GOLD);
     expect(at(upgraded, 2, -2).terrain).toBe("vein");
     expect(parseSave(serialize(upgraded))).toEqual(upgraded);
   });

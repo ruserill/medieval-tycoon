@@ -30,7 +30,8 @@ import {
   FOOD_DECAY,
   IMPROVEMENTS,
   type Improvement,
-  landPrice,
+  STRENGTH_PRICES,
+  landPointPrice,
   landWork,
   OFFLINE_CAP,
   OFFLINE_FACTOR,
@@ -422,23 +423,49 @@ export function advance(s: State, seconds: number, offline = false): Resources {
 // Quarter units × one percentage point × the 10% offline share.
 const roundStock = (n: number) => Math.round(n * 10000) / 10000;
 
-export const strength = (s: State) => s.level + s.improvements.strength;
-export const revealCost = (s: State, t: Tile) =>
-  coins(
-    landPrice(
-      distance(townCentre(s, t)),
-      t.terrain === "water",
-      s.improvements.discount,
-    ),
-  );
+// The manor unlocks research. Its level still increases the gold awarded
+// for a settlement tap, but only purchased ranks add to base power.
+export function strength(s: State, rank = s.improvements.strength) {
+  const trial = s.powerTrial;
+  const points = 1 + rank + 5 * (trial?.gems ?? 0);
+  return Math.round(points * (trial?.double ? 2 : 1) * (trial?.pass ? 1.5 : 1));
+}
+
+// Playtest rule: both terrain bonuses are active from the start. Only
+// the disposable power demo can switch them off to compare tap counts.
+export function landStrength(
+  s: State,
+  t: Tile,
+  rank = s.improvements.strength,
+) {
+  const trial = s.powerTrial;
+  const factor =
+    t.terrain === "water" && trial?.river !== false
+      ? 2
+      : t.terrain === "hill" && trial?.mountain !== false
+        ? 4
+        : 1;
+  return strength(s, rank) * factor * (trial?.burst ?? 1);
+}
+
+export function plotWork(t: Tile) {
+  // Water on the valley board is a river. A hill has the ordinary base cost.
+  return landWork(distance(t), t.terrain === "water" ? "river" : t.terrain);
+}
+
 export function exploration(s: State, t: Tile) {
   t = townCentre(s, t);
-  const total = landWork(distance(t));
+  const total = plotWork(t);
   const done = t.revealed ? total : (t.work ?? 0);
-  const left = Math.ceil((total - done) / strength(s));
-  const cost = revealCost(s, t);
-  return { total, done, left, cost, remaining: cost.gold * left };
+  const points = total - done;
+  const power = landStrength(s, t);
+  const left = Math.ceil(points / power);
+  const step = Math.min(points, power);
+  const price = landPointPrice(s.improvements.discount);
+  const cost = coins(step * price);
+  return { total, done, step, left, cost, remaining: points * price };
 }
+export const revealCost = (s: State, t: Tile) => exploration(s, t).cost;
 export function revealError(s: State, t: Tile): string | null {
   if (getTile(s, t.x, t.y) !== t || !canReveal(s, t))
     return "Начните с земли у границы ваших владений.";
@@ -460,9 +487,9 @@ export function reveal(s: State, t: Tile): string | null {
   const error = revealError(s, t);
   if (error) return error;
   t = townCentre(s, t);
-  const { done, total, cost } = exploration(s, t);
+  const { done, total, step, cost } = exploration(s, t);
   pay(s, cost);
-  const work = done + strength(s);
+  const work = done + step;
   if (work < total) {
     t.work = work;
     return null;
@@ -541,6 +568,11 @@ export function upgradeVillage(s: State, t: Tile): string | null {
 }
 export function improvementOffer(s: State, id: Improvement) {
   const data = IMPROVEMENTS[id];
+  if (id === "strength")
+    return {
+      ...data,
+      price: STRENGTH_PRICES[Math.min(s.improvements[id], data.max - 1)],
+    };
   return id === "cartography"
     ? { ...data, ...CARTOGRAPHY[Math.min(s.improvements[id], data.max - 1)] }
     : data;

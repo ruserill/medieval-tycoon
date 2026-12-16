@@ -6,6 +6,7 @@ import {
   distance,
   exploration,
   getTile,
+  improvementOffer,
   levelGoal,
   newGame,
   reveal,
@@ -25,7 +26,11 @@ function check(error: string | null) {
 }
 
 // Only use real game actions. Time per action is a scenario input, not a game requirement.
-export function playChapter(secondsPerTile = 3, stopAt = 9) {
+export function playChapter(
+  secondsPerTile = 3,
+  stopAt = 9,
+  research?: { level: 5 | 6; ranks: number },
+) {
   const state = newGame(0);
   let ms = 0,
     paidTaps = 0,
@@ -69,6 +74,13 @@ export function playChapter(secondsPerTile = 3, stopAt = 9) {
     const error = upgrade(state);
     if (error) throw Error(error + " " + JSON.stringify(snapshot()));
     report.push(snapshot());
+    if (research?.level === state.level) {
+      for (let rank = 0; rank < research.ranks; rank++) {
+        earn(improvementOffer(state, "strength").price);
+        check(buyImprovement(state, "strength"));
+        wait(2);
+      }
+    }
   }
   function open(x: number, y: number) {
     const t = getTile(state, x, y)!;

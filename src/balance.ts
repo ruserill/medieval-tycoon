@@ -4,8 +4,7 @@ export const OFFLINE_CAP = 60 * 60;
 export const OFFLINE_FACTOR = 0.1;
 export const DISCOVERY_GOLD = 3000;
 export const VILLAGE_POPULATION = 35;
-export const TUTORIAL_PRICE = 100;
-export const WATER_FACTOR = 2;
+export const GOLD_PER_POINT = 100;
 export const FIRST_TASK_TAPS = 40;
 export const MINE_INCOME = 165;
 export const CLAY_PER_HILL = 2;
@@ -31,9 +30,6 @@ export const TEST_BALANCE = {
   villageGold: 109,
   tapGold: 25,
   tapGoldPerLevel: 5,
-  tutorialDistance: 4,
-  distanceFactor: 1.1,
-  workOffset: 2,
   villageWork: 40,
   villageWorkPerLevel: 10,
   villageUpgrade: 300,
@@ -45,6 +41,13 @@ export const TEST_BALANCE = {
   surplusBonus: 10,
   shortagePenalty: 30,
 };
+
+// Each entry is the displayed cost of the next rank, including price rounding.
+export const STRENGTH_PRICES = [
+  8000, 13000, 20000, 33000, 52000, 84000, 134000, 215000, 344000, 550000,
+] as const;
+export const GEM_STRENGTH_PRICES = [90, 110, 130, 160, 180] as const;
+export const HOLD_DELAY = 300;
 
 export const IMPROVEMENTS = {
   purse: {
@@ -70,8 +73,8 @@ export const IMPROVEMENTS = {
   },
   discount: {
     name: "Землемеры",
-    detail: "Земля обходится на 2% дешевле",
-    level: 5,
+    detail: "Каждый ранг снижает цену исследования на 2 золота за очко",
+    level: 4,
     price: 15000,
     max: 5,
   },
@@ -86,8 +89,8 @@ export const IMPROVEMENTS = {
     name: "Артель разведчиков",
     detail: "+1 к силе клика при исследовании земель и развитии деревень",
     level: 5,
-    price: 30000,
-    max: 10,
+    price: STRENGTH_PRICES[0],
+    max: STRENGTH_PRICES.length,
   },
   cartography: {
     name: "Картография",
@@ -106,13 +109,37 @@ export const IMPROVEMENTS = {
 } as const;
 export type Improvement = keyof typeof IMPROVEMENTS;
 
-export function landPrice(distance: number, water: boolean, discount: number) {
-  const d = Math.max(0, distance - TEST_BALANCE.tutorialDistance);
-  const gold = TUTORIAL_PRICE * TEST_BALANCE.distanceFactor ** d;
-  const land = Math.round(gold * (1 - 0.02 * discount));
-  return land * (water ? WATER_FACTOR : 1);
+// The campaign uses base prices. Distance and terrain affect the work
+// required, never the price of an individual point.
+export const landPointPrice = (discount: number) =>
+  GOLD_PER_POINT - 2 * discount;
+
+// Multipliers in tenths keep half-point boundaries exact at both rounding
+// stages. The 50×50 board ends at d=50, well before the first far zone.
+const landFactors = {
+  grass: 10,
+  vein: 10,
+  hill: 10,
+  forest: 11,
+  river: 15,
+  water: 20,
+  mountain: 25,
+  chest: 30,
+  sand: 6,
+} as const;
+export type LandKind = keyof typeof landFactors;
+
+function distanceFactor(d: number) {
+  if (d <= 15) return 10;
+  if (d <= 30) return 15;
+  if (d <= 40) return 20;
+  if (d <= 50) return 30;
+  if (d <= 60) return 40;
+  throw new RangeError("Outside the supported valley distance bands");
 }
 
-export function landWork(distance: number) {
-  return Math.max(1, distance - TEST_BALANCE.workOffset);
+export function landWork(d: number, kind: LandKind = "grass") {
+  // 2 + (d − 4) × 0.5 = d / 2. Zone factor is 1 on this board.
+  const base = Math.max(1, Math.round((d * distanceFactor(d)) / 20));
+  return Math.round((base * landFactors[kind]) / 10);
 }

@@ -44,6 +44,8 @@ import {
   exploration,
   villageNeed,
   FIRST_TASK_TAPS,
+  HOLD_DELAY,
+  revealError,
   manorArt,
 } from "./game";
 
@@ -92,7 +94,11 @@ export class ValleyScene extends Phaser.Scene {
   public gestureStarted?: () => void;
   private meters = new Map<
     Tile,
-    { meter: Phaser.GameObjects.Graphics; width: number }
+    {
+      meter: Phaser.GameObjects.Graphics;
+      width: number;
+      price?: Phaser.GameObjects.Text;
+    }
   >();
   private people: { sprite: Phaser.GameObjects.Image; trip: Journey }[] = [];
   private carts: { sprite: Phaser.GameObjects.Image; trip: Delivery }[] = [];
@@ -101,7 +107,14 @@ export class ValleyScene extends Phaser.Scene {
   private sails: Phaser.GameObjects.Image[] = [];
   private reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private selected?: Tile;
-  private down?: { x: number; y: number; scrollX: number; scrollY: number };
+  private down?: {
+    x: number;
+    y: number;
+    scrollX: number;
+    scrollY: number;
+    repeated?: boolean;
+  };
+  private repeatTimer?: number;
   private moved = false;
   private pinching = false;
   private pinchDistance = 0;
@@ -135,26 +148,41 @@ export class ValleyScene extends Phaser.Scene {
     const center = position(this.initialView?.center ?? { x: 0, y: 0 });
     this.cameras.main.centerOn(center.x, center.y - 15);
     this.input.addPointer(1);
-    this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
-      if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
-        this.gestureStarted?.();
-        this.pinching = true;
-        const a = this.input.pointer1,
-          b = this.input.pointer2;
-        this.pinchDistance = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
-        this.down = undefined;
-        return;
-      }
-      if (!p.primaryDown) return;
-      this.down = {
-        x: p.x,
-        y: p.y,
-        scrollX: this.cameras.main.scrollX,
-        scrollY: this.cameras.main.scrollY,
-      };
-      this.moved = false;
+    this.input.on(
+      "pointerdown",
+      (p: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
+        this.stopHold();
+        if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
+          this.gestureStarted?.();
+          this.pinching = true;
+          const a = this.input.pointer1,
+            b = this.input.pointer2;
+          this.pinchDistance = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
+          this.down = undefined;
+          return;
+        }
+        if (!p.primaryDown) return;
+        this.down = {
+          x: p.x,
+          y: p.y,
+          scrollX: this.cameras.main.scrollX,
+          scrollY: this.cameras.main.scrollY,
+        };
+        this.moved = false;
+        const down = this.down;
+        if (this.overview || objects[0]?.getData("discovery")) return;
+        const tile = this.pick(p, objects);
+        if (tile)
+          this.startHold(tile, () => {
+            down.repeated = true;
+          });
+      },
+    );
+    this.input.on("gameout", () => {
+      this.stopHold();
+      this.hovered?.();
     });
-    this.input.on("gameout", () => this.hovered?.());
+    this.input.on("pointerupoutside", () => this.stopHold());
     this.input.on(
       "pointermove",
       (p: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
@@ -182,6 +210,7 @@ export class ValleyScene extends Phaser.Scene {
         const dx = p.x - this.down.x,
           dy = p.y - this.down.y;
         if (!this.moved && Math.hypot(dx, dy) > 7) {
+          this.stopHold();
           this.gestureStarted?.();
           this.moved = true;
         }
@@ -197,8 +226,10 @@ export class ValleyScene extends Phaser.Scene {
     this.input.on(
       "pointerup",
       (p: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
+        this.stopHold();
         if (
           this.down &&
+          !this.down.repeated &&
           !this.moved &&
           !this.pinching &&
           !p.wasCanceled &&
@@ -307,7 +338,45 @@ export class ValleyScene extends Phaser.Scene {
     }
     return hit ?? ground;
   }
+  // A hold repeats only its original action. In particular, revealing a
+  // village must never turn the same press into a settlement tap.
+  public startHold(tile: Tile, onRepeat: () => void) {
+    this.stopHold();
+    if (this.overview || this.tool !== "inspect") return;
+    const s = this.state();
+    const land = !tile.revealed;
+    if (
+      land ? !canReveal(s, tile) : !isSettlement(tile) || !isConnected(s, tile)
+    )
+      return;
+    const repeat = () => {
+      this.repeatTimer = undefined;
+      if (
+        this.state() !== s ||
+        document.hidden ||
+        this.tool !== "inspect" ||
+        this.overview ||
+        (land && tile.revealed)
+      )
+        return;
+      onRepeat();
+      this.select(tile, true);
+      if (land && (tile.revealed || revealError(s, tile))) return;
+      this.repeatTimer = window.setTimeout(
+        repeat,
+        HOLD_DELAY / (s.powerTrial?.rapid ? 4 : 1),
+      );
+    };
+    this.repeatTimer = window.setTimeout(repeat, HOLD_DELAY);
+  }
+
+  public stopHold() {
+    window.clearTimeout(this.repeatTimer);
+    this.repeatTimer = undefined;
+  }
+
   public setTool(tool: "inspect" | Buildable, start?: Tile) {
+    this.stopHold();
     const changesMap = tool === "road" || this.tool === "road";
     this.tool = tool;
     this.roadStart = start;
@@ -339,6 +408,7 @@ export class ValleyScene extends Phaser.Scene {
     this.onSelect(t, tapped);
   }
   public focusOn(t: Tile) {
+    this.stopHold();
     if (!this.ready) return;
     if (this.overview) this.setZoom(this.normalZoom);
     const p = position(t);
@@ -346,6 +416,7 @@ export class ValleyScene extends Phaser.Scene {
     this.select(t);
   }
   public center() {
+    this.stopHold();
     if (!this.ready) return;
     if (this.overview) this.setZoom(this.normalZoom);
     this.cameras.main.centerOn(0, -15);
@@ -796,8 +867,8 @@ export class ValleyScene extends Phaser.Scene {
       const badge = position(courtyard ? townMidpoint(s, t) : t);
       const x = badge.x,
         y = badge.y + (courtyard ? 18 : 0);
-      const { cost, left } = exploration(s, t);
-      const digits = String(cost.gold);
+      const { cost, left, remaining } = exploration(s, t);
+      const digits = String(s.showLandTotal ? remaining : cost.gold);
       const width = 24 + Math.min(4, digits.length) * 8;
       const cy = y - (hub.work || left > 1 ? 3 : 0);
       badges
@@ -819,14 +890,15 @@ export class ValleyScene extends Phaser.Scene {
           resolution: 2,
           fixedWidth: width,
           fixedHeight: 20,
-          padding: { left: 19, top: 3 },
+          align: "center",
+          padding: { left: 16, right: 2, top: 3 },
         })
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true })
         .setData("tile", t)
         .setData("price", true);
       this.world.add(price);
-      if (hub.work || left > 1) this.addMeter(hub, x, y + 8, 40);
+      if (hub.work || left > 1) this.addMeter(hub, x, y + 8, 40, price);
       occupied.push({ x, top: cy - 11, bottom: y + 15, half: width / 2 });
     }
     for (const t of sorted) {
@@ -987,9 +1059,15 @@ export class ValleyScene extends Phaser.Scene {
     }
   }
 
-  private addMeter(t: Tile, x: number, y: number, width: number) {
+  private addMeter(
+    t: Tile,
+    x: number,
+    y: number,
+    width: number,
+    price?: Phaser.GameObjects.Text,
+  ) {
     const meter = this.add.graphics({ x, y });
-    this.meters.set(t, { meter, width });
+    this.meters.set(t, { meter, width, price });
     this.world!.add(meter);
     this.updateMeter(t);
   }
@@ -1001,11 +1079,13 @@ export class ValleyScene extends Phaser.Scene {
     const s = this.state();
     const main = t.building === "manor";
     const top = 0;
-    const total = t.revealed
-      ? main
-        ? FIRST_TASK_TAPS
-        : villageNeed(s, t)
-      : exploration(s, t).total;
+    const land = t.revealed ? undefined : exploration(s, t);
+    // The last tap can use fewer points. A partial tap does not redraw the map.
+    if (land)
+      bar.price?.setText(
+        String(s.showLandTotal ? land.remaining : land.cost.gold),
+      );
+    const total = land?.total ?? (main ? FIRST_TASK_TAPS : villageNeed(s, t));
     const done = t.revealed ? (t.taps ?? 0) : (t.work ?? 0);
     const start = -width / 2;
     meter

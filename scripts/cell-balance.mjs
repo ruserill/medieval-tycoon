@@ -14,7 +14,9 @@ import {
   TICK_SECONDS,
   distance,
   exploration,
-  revealCost,
+  landWork,
+  landPointPrice,
+  plotWork,
   MAP_SIZE,
 } from "../src/game.ts";
 import { repairRoad } from "../src/roads.ts";
@@ -36,26 +38,50 @@ assert.equal(
   projects.length + 3 * projects.filter((t) => t.building === "village").length,
   hidden.length,
 );
-const levels = [1, 2, 4, 6, 9];
+const unit = landPointPrice(0);
+const powers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const rings = Object.groupBy(projects, distance);
 console.log(
-  "Карта %d × %d. Цена нажатия и число действий по уровням. Каждая деревня 2×2 учитывается один раз.",
+  "Карта %d × %d. Прочность и полная цена каждого вида местности при ставке %d золота за очко. Деревня 2×2 учитывается один раз.",
   MAP_SIZE,
   MAP_SIZE,
+  unit,
 );
 console.table(
-  [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50].map((d) => {
-    const tiles = rings[d];
-    const land = tiles.find((t) => t.terrain !== "water");
-    const water = tiles.find((t) => t.terrain === "water");
+  [1, 2, 3, 4, 5, 8, 10, 15, 16, 30, 31, 40, 41, 50].map((d) => ({
+    d,
+    sites: rings[d].length,
+    grassHP: landWork(d),
+    grass: landWork(d) * unit,
+    forest: landWork(d, "forest") * unit,
+    river: landWork(d, "river") * unit,
+    hill: landWork(d, "hill") * unit,
+  })),
+);
+const totalWork = projects.reduce((n, t) => n + plotWork(t), 0);
+console.log(
+  "Полные ромбы лугов и фактические расходы на нашей карте. Столбец ×2 приведён для сравнения с замерами.",
+);
+console.table(
+  [15, 30, 50].map((d) => {
+    let grass = 0,
+      doubled = 0;
+    for (let r = 1; r <= d; r++) {
+      grass += 4 * r * landWork(r) * unit;
+      // The reference test doubles unrounded base HP, not the gold price.
+      const factor = r <= 15 ? 1 : r <= 30 ? 1.5 : r <= 40 ? 2 : 3;
+      doubled += 4 * r * Math.round(r * factor) * unit;
+    }
+    const plots = projects.filter((t) => distance(t) <= d);
+    const points = plots.reduce((n, t) => n + plotWork(t), 0);
     return {
       d,
-      sites: tiles.length,
-      gold: land ? revealCost(s, land).gold : "—",
-      river: water ? revealCost(s, water).gold : "—",
-      taps: levels
-        .map((level) => exploration({ ...s, level }, tiles[0]).left)
-        .join(" / "),
+      grass,
+      "grass ×2": doubled,
+      projects: plots.length,
+      points,
+      gold: points * unit,
+      discounted: points * landPointPrice(1),
     };
   }),
 );
@@ -63,20 +89,49 @@ console.log(
   "Суммарные расходы на карту без вычета наград при фиксированной силе",
 );
 console.table(
-  levels.map((level) => {
-    const kingdom = { ...s, level };
-    const cells = projects.map((t) => exploration(kingdom, t));
-    return {
+  powers.map((power) => {
+    const level = LEVEL_NAMES.length;
+    const kingdom = {
+      ...s,
       level,
-      taps: cells.reduce((n, c) => n + c.left, 0),
-      gold: cells.reduce((n, c) => n + c.remaining, 0),
+      improvements: { ...s.improvements, strength: power - 1 },
     };
+    const cells = projects.map((t) => exploration(kingdom, t));
+    const gold = cells.reduce((n, c) => n + c.remaining, 0);
+    assert.equal(gold, totalWork * unit);
+    return { power, taps: cells.reduce((n, c) => n + c.left, 0), gold };
   }),
 );
 const { report, state: castle } = playChapter(4);
 assert.equal(report.at(-1).level, 9);
 console.log("Маршрут до замка при 4 секундах на выбор земли или постройки");
 console.table(report);
+console.log(
+  "Покупка силы сразу после повышения уровня. На каждый ранг отведено две секунды.",
+);
+console.table(
+  [
+    [5, 0],
+    [5, 1],
+    [5, 2],
+    [6, 1],
+    [6, 2],
+  ].map(([level, ranks]) => {
+    const route = ranks ? playChapter(4, 9, { level, ranks }).report : report;
+    const finish = route.at(-1);
+    assert.equal(finish.goldSpent, report.at(-1).goldSpent);
+    return {
+      boughtAt: ranks ? level : "—",
+      power: 1 + ranks,
+      secondsTo6: route.find((r) => r.level === 6).seconds,
+      secondsTo7: route.find((r) => r.level === 7).seconds,
+      secondsTo9: finish.seconds,
+      landTaps: finish.paidTaps,
+      landGold: finish.goldSpent,
+      settlementTaps: finish.settlementTaps,
+    };
+  }),
+);
 function supplySnapshot(state) {
   const { population, supply, income } = stats(state);
   return {
@@ -125,15 +180,14 @@ console.table(
 // Give the test kingdom enough gold to isolate geography from idle earnings.
 const full = newGame(0);
 full.level = LEVEL_NAMES.length;
+full.improvements.strength = 8;
 const funds = 1_000_000_000;
 full.resources.gold = funds;
 const ordered = [...full.tiles].sort((a, b) => distance(a) - distance(b));
 const villages = ordered.filter(
   (t) => isTownCentre(t) && t.building === "village",
 );
-const estimates = projects.map((t) =>
-  exploration({ ...s, level: full.level }, t),
-);
+const estimates = projects.map((t) => exploration(full, t));
 let paidTaps = 0;
 for (const t of ordered) {
   while (!t.revealed) {
@@ -167,7 +221,10 @@ for (const t of deposits) {
 const info = stats(full);
 assert.equal(info.villages, villages.length);
 assert.deepEqual(parseSave(serialize(full)), full);
-console.log("Проверка полностью открытой карты на уровне %d", full.level);
+console.log(
+  "Проверка полностью открытой карты при силе 9 на уровне %d",
+  full.level,
+);
 console.table([
   {
     cells: full.explored,

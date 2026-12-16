@@ -43,7 +43,8 @@ function levelTwo() {
 }
 function explore(s: State, x: number, y: number) {
   const t = getTile(s, x, y)!;
-  for (let i = 0; i < 50 && !t.revealed; i++) expect(reveal(s, t)).toBeNull();
+  const clicks = exploration(s, t).left;
+  for (let i = 0; i < clicks; i++) expect(reveal(s, t)).toBeNull();
   expect(t.revealed).toBe(true);
   return t;
 }
@@ -151,44 +152,77 @@ describe("restoration", () => {
     expect(s.explored).toBe(11);
     expect(canReveal(s, getTile(s, 0, 6)!)).toBe(true);
   });
-  it("uses Manhattan distance, a water multiplier and separate strength and discount upgrades", () => {
+  it("charges for terrain and distance, with separate strength and discount upgrades", () => {
     const s = levelTwo();
     const river = getTile(s, 5, 0)!;
     expect(river.terrain).toBe("water");
     const land = getTile(s, -1, 4)!;
-    expect(revealCost(s, river).gold).toBe(2 * revealCost(s, land).gold);
-    expect(revealCost(s, land).gold).toBeGreaterThan(
-      revealCost(s, getTile(s, 0, 4)!).gold,
-    );
-    expect(revealCost(s, getTile(s, -3, -2)!)).toEqual(revealCost(s, land));
+    expect(exploration(s, river).remaining).toBe(500);
+    expect(exploration(s, land).remaining).toBe(300);
+    expect(exploration(s, getTile(s, 0, 4)!).remaining).toBe(200);
+    expect(exploration(s, getTile(s, -3, -2)!)).toEqual(exploration(s, land));
+    expect(revealCost(s, land).gold).toBe(100);
+    expect(revealCost(s, river).gold).toBe(200);
     expect(buyImprovement(s, "strength")).toBeTruthy();
     for (let i = 1; i <= 4; i++) explore(s, 0, i);
     expect(reveal(s, land)).toBeNull();
+    expect(reveal(s, land)).toBeNull();
     expect(exploration(s, land)).toMatchObject({ done: 2, total: 3, left: 1 });
     s.level = 5;
-    s.resources.gold = 45000;
-    const far = getTile(s, 0, 8)!;
-    expect(exploration(s, far).left).toBe(2);
-    const price = revealCost(s, far).gold;
+    s.improvements.strength = 4;
+    s.resources.gold = 52000 + 15000;
+    const far = getTile(s, 0, 9)!;
+    expect(exploration(s, far)).toMatchObject({
+      left: 2,
+      remaining: 600,
+      cost: { gold: 500 },
+    });
     expect(buyImprovement(s, "strength")).toBeNull();
     expect(strength(s)).toBe(6);
-    expect(exploration(s, far)).toMatchObject({ left: 1, remaining: price });
+    expect(exploration(s, far)).toMatchObject({
+      left: 1,
+      remaining: 600,
+      cost: { gold: 600 },
+    });
     expect(buyImprovement(s, "discount")).toBeNull();
     expect(s.resources.gold).toBe(0);
-    expect(revealCost(s, far).gold).toBeLessThan(price);
-    expect(exploration(s, land).done).toBe(2);
+    expect(revealCost(s, far).gold).toBe(588);
+    expect(exploration(s, land)).toMatchObject({
+      done: 2,
+      remaining: 98,
+      step: 1,
+    });
     expect(buyImprovement(s, "purse")).toBeTruthy();
   });
-  it("applies a level up to the remaining work, never repricing old clicks", () => {
+  it("keeps power independent of manor upgrades and caps a river tap at the remainder", () => {
     const s = newGame();
     for (let x = 1; x <= 4; x++) explore(s, x, 0);
     const river = getTile(s, 5, 0)!;
     expect(reveal(s, river)).toBeNull();
-    expect(exploration(s, river).left).toEqual(2);
+    expect(exploration(s, river)).toMatchObject({
+      done: 2,
+      left: 2,
+      remaining: 300,
+    });
     tapHome(s, 40);
     expect(upgrade(s)).toBeNull();
-    expect(exploration(s, river)).toMatchObject({ done: 1, left: 1 });
+    const before = s.resources.gold;
+    expect(strength(s)).toBe(1);
+    expect(exploration(s, river)).toMatchObject({
+      done: 2,
+      left: 2,
+      remaining: 300,
+    });
     expect(reveal(s, river)).toBeNull();
+    expect(s.resources.gold).toBe(before - 200);
+    expect(exploration(s, river)).toMatchObject({
+      done: 4,
+      left: 1,
+      remaining: 100,
+      step: 1,
+    });
+    expect(reveal(s, river)).toBeNull();
+    expect(s.resources.gold).toBe(before - 300);
     expect(river.revealed).toBe(true);
     expect(build(s, river, "road")).toBeTruthy();
   });
@@ -236,13 +270,13 @@ describe("GDD milestones and roads", () => {
       population: old + 35,
       villages: 1,
     });
-    for (let i = 0; i < 19; i++) expect(tapSettlement(s, v)).toBeNull();
-    expect(v.taps).toBe(38);
-    expect(s.settlementTaps).toBe(59);
+    for (let i = 0; i < 39; i++) expect(tapSettlement(s, v)).toBeNull();
+    expect(v.taps).toBe(39);
+    expect(s.settlementTaps).toBe(79);
     expect(upgradeVillage(s, v)).toBeTruthy();
     tapSettlement(s, v);
     expect(v.taps).toBe(40);
-    expect(s.settlementTaps).toBe(60);
+    expect(s.settlementTaps).toBe(80);
     expect(upgradeVillage(s, v)).toBeNull();
     expect(v.rank).toBe(2);
     expect(v.taps).toBe(0);
@@ -253,6 +287,7 @@ describe("GDD milestones and roads", () => {
     const v = getTile(s, 0, 4)!;
     const other = getTile(s, -3, 0)!;
     s.improvements.purse = 0;
+    s.improvements.strength = 5;
     s.resources.gold = 1800; // Isolate the three rank fees from campaign timing.
     const before = s.resources.gold;
     const taps = s.settlementTaps;
@@ -277,10 +312,11 @@ describe("GDD milestones and roads", () => {
   });
   it("preserves partial development and applies new strength and guild ranks only to remaining work", () => {
     const { state: original } = playChapter(4, 6);
+    original.improvements.strength = 5;
     getTile(original, 0, 4)!.taps = 17;
     const s = parseSave(serialize(original))!;
     const t = getTile(s, 0, 4)!;
-    s.resources.gold = 40000;
+    s.resources.gold = 84000 + 7300;
     expect(villageProgress(s, t)).toEqual({ total: 40, done: 17, left: 4 });
     expect(buyImprovement(s, "strength")).toBeNull();
     expect(buyImprovement(s, "guild")).toBeNull();

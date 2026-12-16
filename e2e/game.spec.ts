@@ -78,18 +78,18 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await expect(page.locator("#do-action")).toContainText("+30");
   expect(await gold(page)).toBe(6000);
   await expect(page.locator("#gold-rate")).toHaveText("+112 / 9 с");
-  for (let y = 1; y <= 4; y++) await click(0, y);
+  for (const y of [1, 2, 3, 3, 4, 4]) await click(0, y);
   await expect(page.locator("#tile-title")).toHaveText("Деревня");
-  expect(await gold(page)).toBe(8600);
+  expect(await gold(page)).toBe(8400);
   await page.locator("[data-tool=road]").click();
   await click(0, 0);
   await expect(page.locator("#route-info")).toContainText("конец");
-  expect(await gold(page)).toBe(8600);
+  expect(await gold(page)).toBe(8400);
   await click(0, 4);
-  expect(await gold(page)).toBe(8576);
+  expect(await gold(page)).toBe(8376);
   await expect(page.locator("#population")).toHaveText("60");
   await expect(page.locator("#gold-rate")).toHaveText("+221 / 9 с");
-  await click(-1, 4);
+  await click(-1, 4, 2);
   await expect(page.locator("#tile-title")).toHaveText("Разведка идёт");
   await expect(page.locator("#tile-progress")).toHaveAttribute(
     "aria-valuenow",
@@ -103,7 +103,10 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
     "aria-valuenow",
     "11",
   );
-  expect(await gold(page)).toBe(8466);
+  expect(await gold(page)).toBe(8176);
+  await expect(page.locator("#tile-action .build-cost .cost")).toHaveText(
+    "100",
+  );
   await page.locator("#zoom-in").click();
   await page.locator("#zoom-out").click();
   await page.reload();
@@ -123,15 +126,15 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
     "aria-valuenow",
     "12",
   );
-  expect(await gold(page)).toBe(8356);
+  expect(await gold(page)).toBe(8076);
   await click(-1, 4);
-  expect(await gold(page)).toBe(8356);
+  expect(await gold(page)).toBe(8076);
   await page.locator("[data-tool=improve]").click();
   await page.locator("[data-improve=purse]").click();
   await expect(page.locator("[data-improve=purse]")).toContainText("1 / 8");
   await page.locator("#modal-close").click();
   await click(0, 0);
-  expect(await gold(page)).toBe(7641);
+  expect(await gold(page)).toBe(7361);
   expect(errors).toEqual([]);
   await page.screenshot({ path: "test-results/kingdom-desktop.png" });
 });
@@ -195,7 +198,8 @@ test.describe("phone", () => {
     page,
   }) => {
     const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
-    for (let i = 1; i <= 3; i++) reveal(s, getTile(s, 0, i)!);
+    for (const i of [1, 2, 3, 3])
+      expect(reveal(s, getTile(s, 0, i)!)).toBeNull();
     await load(page, serialize(s));
     await page.locator("#collapse-inspector").tap();
     const start = await gold(page);
@@ -232,6 +236,85 @@ test.describe("phone", () => {
     await page.touchscreen.tap(v.x, v.y);
     await expect(page.locator("#tile-title")).toHaveText("Деревня");
     expect(await gold(page)).toBe(start - 200 + 3000);
+  });
+
+  test("land price demo shows all four quotes, charges a short last step and leaves saves intact", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await load(page);
+    const original = await saved(page);
+    await page.goto("/?demo=prices");
+    const amount = page.locator("#tile-action .build-cost .cost");
+    const meter = page.locator("#tile-progress");
+    for (const [index, points, total, next] of [
+      [0, 8, "800", "500"],
+      [1, 12, "1 200", "500"],
+      [2, 47, "4 700", "1 000"],
+      [3, 62, "6 200", "2 000"],
+    ] as const) {
+      await page.locator(`[data-spot="${index}"]`).tap();
+      await expect(meter).toHaveAttribute("aria-valuemax", String(points));
+      await expect(page.locator("#tile-detail .remaining .cost")).toHaveText(
+        total,
+      );
+      await expect(amount).toHaveText(next);
+    }
+    await page.locator('[data-spot="0"]').tap();
+    await page.locator("#do-action").tap();
+    await expect(meter).toHaveAttribute("aria-valuenow", "5");
+    await expect(amount).toHaveText("300");
+    await expect(page.locator("#tile-detail")).toContainText(
+      "Следующий клик · +3",
+    );
+    await page.locator("#strength-card").tap();
+    await expect(page.locator("#land-total")).toBeChecked();
+    await expect(page.locator(".land-total .cost")).toHaveText("300");
+    await page.locator("#land-total").uncheck();
+    await page.locator("#modal-close").tap();
+    await page.locator("#do-action").tap();
+    await expect(meter).toHaveCount(0);
+    await page.reload();
+    await expect(meter).toHaveAttribute("aria-valuenow", "0");
+    await expect(amount).toHaveText("500");
+    expect(await saved(page)).toEqual(original);
+    await page.locator("#exit-demo").tap();
+    await expect(page.locator("#strength")).toHaveText("1");
+    expect(await gold(page)).toBe(original.resources.gold);
+  });
+
+  test("touch hold stops once a partial reveal exhausts the available gold", async ({
+    page,
+  }) => {
+    const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
+    for (const y of [1, 2, 3, 3])
+      expect(reveal(s, getTile(s, 0, y)!)).toBeNull();
+    s.resources.gold = 100;
+    await load(page, serialize(s));
+    await page.locator("#collapse-inspector").tap();
+    const p = (await map(page)).point(0, 4);
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [p],
+    });
+    await expect(page.locator("#tile-progress")).toHaveAttribute(
+      "aria-valuenow",
+      "1",
+    );
+    await page.waitForTimeout(430);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(page.locator("#tile-progress")).toHaveAttribute(
+      "aria-valuenow",
+      "1",
+    );
+    await expect(page.locator("#do-action")).toBeDisabled();
+    expect(await gold(page)).toBe(0);
+    expect((await saved(page)).explored).toBe(7);
+    await expect(page.locator("#toast")).not.toHaveClass(/visible/);
   });
 
   test("resource cards, construction menu, help, settings and exported save work on touch", async ({
@@ -360,6 +443,7 @@ test("two endpoints preview the price and buy one continuous road across the riv
 function productiveValley() {
   const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
   s.level = 9;
+  s.improvements.strength = 8;
   s.resources.food = 13;
   for (let x = -1; x <= 1; x++) {
     for (let y = -4; y <= 3; y++) {
@@ -699,20 +783,22 @@ test("Space collects once per press, selects the village when connected and neve
   await page.goto("/?demo=ruins");
   await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
   await page.locator("#do-action").click();
+  await page.locator("#do-action").click();
   await game.focus();
   await page.keyboard.press("Space");
   await expect(page.locator("#village-progress")).toHaveAttribute(
     "aria-valuenow",
-    "2",
+    "1",
   );
-  expect(await gold(page)).toBe(7914);
+  expect(await gold(page)).toBe(7814);
 });
 
 test("village development uses the same power on the map, in the inspector and with Space", async ({
   page,
 }) => {
   const { state: s } = playChapter(4, 6);
-  s.resources.gold = 40000;
+  s.improvements.strength = 5;
+  s.resources.gold = 94000;
   s.lastSaved = Date.parse("2026-01-01T12:00:00Z");
   await load(page, serialize(s));
   const { click } = await map(page);
@@ -829,39 +915,135 @@ test("right-click and Escape cancel road endpoints, trees and quick building wit
   expect(await saved(page)).toEqual(before);
 });
 
-test("buying click strength updates the remaining price and the selected tile immediately", async ({
+test("holding a settlement repeats while pressed and a map drag never taps", async ({
+  page,
+}) => {
+  await load(page);
+  const { point } = await map(page);
+  const home = point(0, 0);
+  await page.mouse.move(home.x, home.y);
+  await page.mouse.down();
+  await page.mouse.move(home.x + 22, home.y + 12, { steps: 2 });
+  await page.waitForTimeout(440);
+  await page.mouse.up();
+  expect(await gold(page)).toBe(5000);
+  const action = await page.locator("#do-action").boundingBox();
+  await page.mouse.move(action!.x + 12, action!.y + 10);
+  await page.mouse.down();
+  await expect
+    .poll(async () => (await saved(page)).settlementTaps)
+    .toBeGreaterThanOrEqual(2);
+  await page.mouse.up();
+  const after = await saved(page);
+  expect(await gold(page)).toBe(5000 + 25 * after.settlementTaps);
+  await page.waitForTimeout(420);
+  expect((await saved(page)).settlementTaps).toBe(after.settlementTaps);
+  await page.goto("/?demo=ruins");
+  await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
+  const place = (await map(page)).point(-3, 0);
+  await page.mouse.move(place.x, place.y);
+  await page.mouse.down();
+  await expect(page.locator("#tile-title")).toHaveText("Деревня");
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await expect(page.locator("#village-progress")).toHaveAttribute(
+    "aria-valuenow",
+    "0",
+  );
+  expect(await gold(page)).toBe(7784);
+});
+
+test("power trials combine modifiers and never import test boosts into the campaign", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await load(page);
+  const old = await saved(page);
+  await page.goto("/?demo=power");
+  await expect(page.locator("#strength")).toHaveText("1");
+  await page.locator("#strength-card").click();
+  const buy = page.locator("[data-improve=strength]");
+  for (const price of ["8 000", "13 000"]) {
+    await expect(buy.locator(".cost")).toHaveText(price);
+    await buy.click();
+  }
+  await expect(page.locator("#strength")).toHaveText("3");
+  await expect(buy.locator(".cost")).toHaveText("20 000");
+  await page.locator("#modal-close").click();
+  await page.locator('[data-spot="2"]').click();
+  const cost = page.locator("#tile-action .build-cost .cost");
+  await expect(cost).toHaveText("600");
+  await expect(page.locator("#tile-detail")).toContainText("×2");
+  await page.locator("#strength-card").click();
+  await page.locator('[data-trial="river"]').uncheck();
+  await expect(cost).toHaveText("300");
+  await page.locator('[data-trial="gems"]').selectOption("1");
+  await expect(page.locator("#strength")).toHaveText("8");
+  await page.locator('[data-trial="pass"]').check();
+  await expect(page.locator("#strength")).toHaveText("12");
+  await page.locator('[data-trial="burst"]').selectOption("5");
+  await expect(cost).toHaveText("4 700");
+  await page.locator("#finish-trial").click();
+  await expect(page.locator("dialog")).not.toBeVisible();
+  await page.locator("#do-action").click();
+  await expect(page.locator("#tile-progress")).toHaveCount(0);
+  await page.locator("#exit-demo").click();
+  await expect(page.locator("#strength")).toHaveText("1");
+  expect(await saved(page)).toEqual(old);
+});
+
+test("buying click strength changes the number of taps but keeps the full land price", async ({
   page,
 }) => {
   const s = newGame(Date.parse("2026-01-01T12:00:00Z"));
   s.level = 5;
-  s.resources.gold = 34000;
-  for (let y = 1; y <= 7; y++) {
+  s.improvements.strength = 4;
+  s.resources.gold = 80000;
+  for (let y = 1; y <= 8; y++) {
     const t = getTile(s, 0, y)!;
-    if (!t.revealed) expect(reveal(s, t)).toBeNull();
+    while (!t.revealed) expect(reveal(s, t)).toBeNull();
   }
   await load(page, serialize(s));
   await page.locator("#game").focus();
-  for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
   await expect(page.locator(".remaining")).toContainText("нажатий — 2");
+  const price = page.locator("#tile-action .build-cost .cost");
+  await expect(price).toHaveText("500");
   await expect(page.locator("#strength")).toHaveText("5");
   await page.locator("#strength-card").click();
   await expect(page.locator(".power-example")).toContainText("При силе 6");
-  await expect(page.locator(".power-example > span").first()).toContainText(
-    "292",
+  await expect(page.locator(".power-example > span > b").first()).toHaveText(
+    "Нажатий — 2",
   );
-  await expect(page.locator(".power-example > span").last()).toContainText(
-    "146",
+  await expect(page.locator(".power-example > span > b").nth(1)).toHaveText(
+    "Нажатий — 1",
   );
+  await expect(page.locator(".land-total .cost")).toHaveText("600");
+  await expect(page.locator("#land-total")).not.toBeChecked();
+  await page.locator("#land-total").check();
   await page.screenshot({ path: "test-results/click-strength.png" });
   await page.locator("[data-improve=strength]").click();
   await expect(page.locator("#strength")).toHaveText("6");
+  await expect(page.locator(".land-total .cost")).toHaveText("600");
   await page.locator("#modal-close").click();
   await expect(page.locator(".remaining")).toContainText("нажатий — 1");
+  await expect(price).toHaveText("600");
+  await page.locator("[data-tool=improve]").click();
+  const discount = page.locator("[data-improve=discount]");
+  await expect(discount).toContainText("100 → 98");
+  await discount.click();
+  await expect(discount).toContainText("98 → 96");
+  await page.locator("#modal-close").click();
+  await expect(price).toHaveText("588");
   await page.locator("#do-action").click();
-  expect(await gold(page)).toBe(s.resources.gold - 30000 - 146);
+  expect(await gold(page)).toBe(s.resources.gold - 52000 - 15000 - 588);
   await expect(page.locator("#tile-progress")).toHaveCount(0);
   await page.reload();
   await expect(page.locator("#strength")).toHaveText("6");
+  await page.locator("#strength-card").click();
+  await expect(page.locator("#land-total")).toBeChecked();
+  await page.locator("#land-total").uncheck();
+  expect((await saved(page)).showLandTotal).toBeUndefined();
 });
 
 test("forest and rock clearing asks for confirmation, forecasts the harvest and persists after reload", async ({
@@ -924,6 +1106,11 @@ test.describe("village crossing on a phone", () => {
     const first = point(-3, 0),
       last = point(3, 0);
     await page.touchscreen.tap(first.x, first.y);
+    await expect(page.locator("#tile-progress")).toHaveAttribute(
+      "aria-valuenow",
+      "1",
+    );
+    await page.touchscreen.tap(first.x, first.y);
     await expect(page.locator("#tile-title")).toHaveText("Деревня");
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "data-art",
@@ -935,7 +1122,7 @@ test.describe("village crossing on a phone", () => {
     await page.touchscreen.tap(last.x, last.y);
     await expect(page.locator("#population")).toHaveText("95");
     await expect(page.locator("#gold-rate")).toHaveText("+330 / 9 с");
-    expect(await gold(page)).toBe(7852);
+    expect(await gold(page)).toBe(7752);
     await page.screenshot({ path: "test-results/crossing.png" });
     await page.reload();
     await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
@@ -1400,7 +1587,7 @@ test("a completed castle quest explains the last ten harvests, then enables the 
   const needs = page.locator("#upgrade-needs");
   await expect(page.locator(".goal-met")).toContainText("Нажатия · 300 / 300");
   await expect(page.locator(".tap-reward")).toContainText("75 → 80");
-  await expect(page.locator("#strength")).toHaveText("15");
+  await expect(page.locator("#strength")).toHaveText("8");
   await expect(upgrade).toBeDisabled();
   await expect(upgrade).toHaveAccessibleDescription(/Не хватает 10 еды/);
   await expect(needs).toContainText("В амбаре 240 из 250");
@@ -1843,10 +2030,10 @@ test.describe("growing hamlets", () => {
     await page.locator("#scout-budget").fill("3");
     await page.locator("#commission button").click();
     await expect(page.locator("#order-error")).toContainText("не хватит");
-    await page.locator("#scout-budget").fill("900");
+    await page.locator("#scout-budget").fill("1000");
     await page.locator("#commission button").click();
     await expect(page.locator("#modal")).not.toBeVisible();
-    expect((await saved(page)).expedition.budget).toBe(900);
+    expect((await saved(page)).expedition.budget).toBe(1000);
     expect(await gold(page)).toBe(s.resources.gold);
     // Suspend the game while looking at the separate, read-only album.
     await page.goto("/?gallery=towns");
