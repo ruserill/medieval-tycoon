@@ -188,9 +188,11 @@
   padding: 10px;
   color: #553b21;
 }
-.stock-row.locked {
-  background: #efddbd;
-  color: #765c3a;
+#modal:has(.stock-row:only-child) {
+  width: min(410px, 95vw);
+}
+.stock-list .stock-row:only-child {
+  grid-column: 1 / -1;
 }
 .stock-name > span,
 .stock-production > span {

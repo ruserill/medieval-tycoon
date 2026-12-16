@@ -164,27 +164,24 @@ export function stockPanel(s: State, focus?: Material) {
   const info = stats(s);
   const goal = upgradeCost(s);
   const rows = CRAFT_KEYS.filter(
-    (b) => !focus || CRAFTS[b].material === focus,
+    (b) =>
+      CRAFTS[b].unlock <= s.level && (!focus || CRAFTS[b].material === focus),
   ).map((b) => {
     const c = CRAFTS[b],
       m = c.material,
       need = goal[m] ?? 0;
-    const locked = c.unlock > s.level;
     const producers = s.tiles.filter((t) => t.revealed && t.building === b);
     const active = producers.filter((t) => isConnected(s, t, info.roads));
     const link = producers.find((t) => !active.includes(t)) ?? active[0];
-    return `<article class="stock-row ${locked ? "locked" : ""}">
+    return `<article class="stock-row">
     <div class="stock-name">${resourceImage(m)}<b>${MATERIAL_NAME[m]}</b>
-     ${locked ? `<span>Ур. ${c.unlock}</span>` : `<span title="На складе ${number(s.materials[m])}">${number(s.materials[m])}</span>`}</div>
-    ${
-      locked
-        ? `<small>${c.name}</small>`
-        : `<div class="stock-production"><span>+${rateNumber(info.materialIncome[m])} / 9 с</span><small>${need ? "На рост " + number(need) : "Работают " + active.length + " из " + producers.length}</small></div>
+     <span title="На складе ${number(s.materials[m])}">${number(s.materials[m])}</span></div>
+    <div class="stock-production"><span>+${rateNumber(info.materialIncome[m])} / 9 с</span><small>${need ? "На рост " + number(need) : "Работают " + active.length + " из " + producers.length}</small></div>
     <button class="stock-building" data-build="${b}"><img data-art="${b}" alt=""/><span><b>${c.name}</b><small>${b === "quarry" ? "Холм" : "Луг"} у дороги · +${abbreviated(craftYield(s.level, b))} / 9 с</small><span class="stock-price">${amount(c.price, s)}</span></span></button>
-    ${link ? `<button class="stock-locate" data-workplace="${b}">${active.length < producers.length ? "Без дороги · показать" : "Показать на карте"} ↗</button>` : ""}`
-    }
+    ${link ? `<button class="stock-locate" data-workplace="${b}">${active.length < producers.length ? "Без дороги · показать" : "Показать на карте"} ↗</button>` : ""}
    </article>`;
   });
+  if (focus && !rows.length) return stockPanel(s);
   if (focus) {
     const required = goal[focus] ?? 0;
     const missing = Math.max(0, Math.ceil(required - s.materials[focus]));

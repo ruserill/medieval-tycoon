@@ -329,7 +329,12 @@ test.describe("phone", () => {
     upgrade(s);
     reveal(s, getTile(s, 0, 1)!);
     await load(page, serialize(s));
-    for (const id of ["gold", "food", "wood", "population"]) {
+    await page.locator("#resources-toggle").tap();
+    await expect(page.locator("#resources-list")).toBeVisible();
+    await expect(page.locator(".resource.food")).toBeHidden();
+    await expect(page.locator(".resource.wood")).toBeHidden();
+    await page.locator("#resources-toggle").tap();
+    for (const id of ["gold", "population"]) {
       if (id !== "gold") await page.locator("#resources-toggle").tap();
       await page.locator(".resource." + id).tap();
       await expect(page.locator(".resource-heading img")).toBeVisible();
@@ -1202,9 +1207,9 @@ test("the food demo compares rates at four stock levels without changing the cam
   await page.locator("#exit-demo").click();
   await expect(page.locator("#food-effect")).toBeHidden();
   await page.locator("#resources-toggle").click();
-  await page.locator("[data-resource=food]").click();
+  await expect(page.locator("#resources-list")).toBeVisible();
+  await expect(page.locator("[data-resource=food]")).toBeHidden();
   await expect(page.locator("[data-food]")).toHaveCount(0);
-  await expect(page.locator("#modal-body")).toContainText("С уровня 6");
   expect(await saved(page)).toEqual(original);
 });
 

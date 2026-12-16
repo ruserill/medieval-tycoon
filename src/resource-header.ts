@@ -38,7 +38,7 @@ export function resourceHeader() {
   const rows = supplies
     .map((id) => {
       const limited = id === "food" || id === "wood";
-      return `<button class="resource ${id}" data-resource="${id}" aria-haspopup="dialog" ${limited ? "" : "hidden"}>
+      return `<button class="resource ${id}" data-resource="${id}" aria-haspopup="dialog" hidden>
      <span class="goods-name">${names[id]}${id === "food" ? '<b id="food-effect" hidden></b>' : ""}</span>
      <span class="goods-value">
        <span><strong id="${id}"></strong>${limited ? `<span class="limit"> / <span id="${id}-limit"></span></span>` : ""}</span>
@@ -63,9 +63,9 @@ export function resourceHeader() {
        <i aria-hidden="true"></i><b id="food-warning" aria-hidden="true" hidden>!</b>
      </button>
      <div id="resources-list" role="region" aria-label="Ресурсы и жители" hidden>
-      <div class="supply-heading"><span>Запасы</span><span>В наличии / Лимит</span></div>
+      <div class="supply-heading" id="supply-heading" hidden><span>Запасы</span><span id="supply-heading-label">В наличии / Лимит</span></div>
       ${rows}
-      <button data-resource="clay" aria-haspopup="dialog"><span class="goods-name">Глина</span>
+      <button data-resource="clay" aria-haspopup="dialog" hidden><span class="goods-name">Глина</span>
         <strong id="clay"></strong>${resourceImage("clay")}</button>
       <div class="supply-heading"><span>Королевство</span></div>
       <button class="resource population" data-resource="population" aria-haspopup="dialog"><span class="goods-name">Жители</span>
@@ -187,6 +187,11 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     );
     el("strength").textContent = String(strength(state));
     label(el("strength-card"), "Сила клика " + strength(state));
+    const hasClay = state.improvements.earthworks > 0;
+    el("supply-heading").hidden = state.level < UNLOCK.farm && !hasClay;
+    el("supply-heading-label").textContent =
+      state.level >= UNLOCK.farm ? "В наличии / Лимит" : "В наличии";
+    el("clay").closest("button")!.hidden = !hasClay;
     el("clay").textContent = abbreviated(state.clay);
     label(el("clay").closest("button")!, "Глина · " + number(state.clay));
     el("population").textContent = abbreviated(info.population);
@@ -198,6 +203,10 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
       const n = state.resources[id];
       const gain = rate(info.income[id]);
       const button = el(id).closest("button")!;
+      button.hidden =
+        (id === "food" && state.level < UNLOCK.farm) ||
+        (id === "wood" && state.level < UNLOCK.lumber);
+      if (button.hidden) continue;
       el(id).textContent = id === "gold" ? compact(n) : abbreviated(n);
       el(id + "-rate").textContent = gain;
       let limit = "";
