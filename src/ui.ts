@@ -154,6 +154,7 @@ const paths: Record<string, string> = {
   minus: '<path d="M5 12h14"/>',
   focus:
     '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1 0h2m-1-9v.4"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3h.01"/>',
   flag: '<path d="M5 22V3m0 1c5-4 9 4 15 0v10c-6 4-10-4-15 0"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
@@ -860,7 +861,7 @@ export function tilePanel(
       kicker = `${FOREST_CAPTIONS[stage].toUpperCase()} · СТУПЕНЬ ${stage} / ${stages.length}`;
       const yieldWood = timberYield(s);
       const rate = (kind.income * (100 + info.supply.percent)) / 100;
-      yieldPanel = `<div class="forest-yield"><div>${resourceImage("gold")}<b>+${rateNumber(rate)} золота</b><span>/ 9 с</span></div>${info.supply.percent ? `<small>Базовый доход +${kind.income} · еда ${percentLabel(info.supply.percent)}</small>` : ""}${info.timber.has(t) ? `<div>${resourceImage("wood")}<b>+${rateNumber((info.plots.get(t)!.total * (100 + info.supply.percent)) / 100)} древесины</b><span>/ 9 с</span></div>` : ""}</div>`;
+      yieldPanel = `<div class="forest-yield forest-income"><div>${resourceImage("gold")}<b>+${rateNumber(rate)} золота</b><span>/ 9 с</span></div>${info.supply.percent ? `<small>Базовый доход +${kind.income} · еда ${percentLabel(info.supply.percent)}</small>` : ""}${info.timber.has(t) ? `<div>${resourceImage("wood")}<b>+${rateNumber((info.plots.get(t)!.total * (100 + info.supply.percent)) / 100)} древесины</b><span>/ 9 с</span></div>` : ""}</div>`;
       description = `Лес приносит золото без дороги. ${info.timber.has(t) ? "Лесопилка получает" : "Соседняя лесопилка получит"} ещё ${number(yieldWood)} ед. древесины до бонусов.`;
       if (next && (tool === "inspect" || tool === "forest")) {
         detail +=

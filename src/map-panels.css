@@ -1,0 +1,256 @@
+/* Compact map controls. The chapter gallery and guided demos keep their
+   own navigation instead of the two disclosure buttons. */
+#app #quest-toggle,
+#app #tile-expand {
+  display: none;
+}
+
+@media (min-width: 1000px) and (min-height: 661px) {
+  #app .game-layout:not(.demo) .journal {
+    width: max(206px, calc(var(--side) * 0.92));
+  }
+  #app .game-layout:not(.demo) .journal .quest-card {
+    padding: 11px 13px 13px;
+  }
+  #app .game-layout:not(.demo) .journal .kingdom-card {
+    padding-block: 20px 8px;
+    gap: 4px;
+  }
+  #app .game-layout:not(.demo) .journal .quest-card h2 {
+    margin: 6px 0;
+    font-size: clamp(20px, 1.65vw, 26px);
+  }
+  #app .game-layout:not(.demo) .journal .quest-card p {
+    margin-bottom: 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  #app .game-layout:not(.demo) .journal .quest-card {
+    padding: 4px 8px 7px;
+  }
+  #app .game-layout:not(.demo) #quest-toggle {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 30px;
+    gap: 5px;
+    padding: 1px 0;
+    background: transparent;
+    border: 0;
+    color: #562f18;
+    font:
+      700 12px/1.12 "Golos Text Variable",
+      sans-serif;
+    text-align: left;
+  }
+  #app #quest-toggle .icon {
+    width: 15px;
+    height: 15px;
+    flex: none;
+    color: #955020;
+  }
+  #app #quest-toggle::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin: 0 3px 3px auto;
+    border: solid #8a4b20;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    flex: none;
+  }
+  #app #quest-toggle[aria-expanded="true"]::after {
+    margin-block: 3px 0;
+    transform: rotate(225deg);
+  }
+  #app .game-layout:not(.demo) .quest-card :is(.section-label, .quest-symbol),
+  #app .game-layout:not(.demo) #quest-toggle ~ #quest-content > h2,
+  #app
+    .game-layout:not(.demo)
+    #quest-toggle[aria-expanded="false"]
+    ~ #quest-content
+    > :is(
+      p,
+      .goal-met,
+      .tap-reward,
+      .reward-row,
+      .next-price,
+      .supply-forecast
+    ) {
+    display: none;
+  }
+  #app .game-layout:not(.demo) #quest-content .progress-label {
+    display: flex;
+    gap: 5px;
+    font-size: 11px;
+    margin-block: 0 3px;
+  }
+  #app #quest-content .progress-label strong {
+    white-space: nowrap;
+  }
+  #app #quest-content .progress-track + .progress-label {
+    margin-top: 5px;
+  }
+  #app #quest-content .progress-track {
+    height: 7px;
+  }
+  #app #quest-content :is(.primary, .secondary) {
+    margin-top: 4px;
+  }
+  #app
+    .game-layout:not(.demo)
+    .journal:has(#quest-toggle[aria-expanded="true"]) {
+    max-height: min(60%, 265px);
+    width: min(60%, 232px);
+  }
+  #app
+    .game-layout:not(.demo)
+    #quest-toggle[aria-expanded="true"]
+    ~ #quest-content
+    > p {
+    display: block;
+    font-size: 12px;
+    line-height: 1.3;
+    margin: 2px 0 7px;
+  }
+
+  #app
+    .game-layout:not(.demo, .overview)
+    .inspector:not(.collapsed)
+    #tile-expand {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 4px;
+    right: 36px;
+    width: 28px;
+    height: 27px;
+    padding: 0;
+    z-index: 4;
+    border: 1px solid #925321;
+    border-radius: 5px;
+    color: #793b19;
+    background: #ffe4a9;
+  }
+  #app #tile-expand .icon {
+    width: 19px;
+    height: 19px;
+  }
+  #app #tile-expand[aria-expanded="true"] .icon {
+    fill: #83441e;
+    stroke: #ffe6aa;
+  }
+  #app .game-layout:not(.demo) .inspector:not(.collapsed) #tile-title {
+    margin: 0 62px 4px 0;
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    font-size: 17px;
+    line-height: 1.1;
+  }
+  #app
+    .game-layout:not(.demo, .overview)
+    .inspector:not(.collapsed):has(#tile-expand[aria-expanded="true"]) {
+    max-height: min(53%, 305px);
+    overflow: auto;
+  }
+  #app
+    .game-layout:not(.demo)
+    .inspector:not(.collapsed)
+    #tile-expand[aria-expanded="true"]
+    ~ .inspector-body
+    #tile-description:not(:empty) {
+    display: block;
+    font-size: 12px;
+    line-height: 1.32;
+    margin: 4px 0 8px;
+  }
+  #app
+    .game-layout:not(.demo)
+    .inspector:not(.collapsed):has(#tile-expand[aria-expanded="false"]) {
+    display: block;
+    overflow: auto;
+  }
+  #app .game-layout:not(.demo) #tile-expand[aria-expanded="false"] ~ .tile-art,
+  #app
+    .game-layout:not(.demo)
+    #tile-expand[aria-expanded="false"]
+    ~ .inspector-body
+    :is(#tile-description, #tile-kicker, .site-note, .town-base) {
+    display: none;
+  }
+  #app
+    .game-layout:not(.demo)
+    .inspector:not(.collapsed)
+    #tile-expand[aria-expanded="false"]
+    ~ .inspector-body {
+    padding: 6px 10px 8px;
+  }
+  #app
+    .game-layout:not(.demo)
+    #tile-expand[aria-expanded="false"]
+    ~ .inspector-body {
+    & .forest-yield {
+      margin: 2px 0 5px;
+      padding: 2px 5px;
+    }
+    &:has(#tile-yield .forest-income) {
+      display: grid;
+      grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+      gap: 5px;
+    }
+    &:has(.forest-income) #tile-title {
+      margin: 0;
+      grid-column: 1;
+      font-size: 16px;
+    }
+    &:has(.forest-income) #tile-yield {
+      grid-column: 2;
+      margin-right: 60px;
+      align-self: center;
+    }
+    &:has(.forest-income) :is(#tile-action, #tile-detail, #tap-hint) {
+      grid-column: 1 / -1;
+    }
+    & #tile-yield .forest-income {
+      width: fit-content;
+      margin: 0;
+      padding: 2px 3px;
+    }
+    & .forest-income > div {
+      gap: 3px;
+    }
+    & .forest-income > div img {
+      width: 15px;
+      height: 15px;
+    }
+    & #tile-detail:has(> .site-note:only-child) {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 760px) and (min-height: 531px) {
+  #app .game-layout:not(.demo, .overview) .inspector {
+    bottom: 9px;
+  }
+  #app .game-layout:not(.demo, .overview) .world .map-controls {
+    top: 46px;
+    bottom: auto;
+    right: 9px;
+    flex-direction: row;
+    padding: 2px;
+  }
+  #app .game-layout:not(.demo) .map-controls #zoom {
+    position: static;
+    background: transparent;
+    font-size: 10px;
+    padding: 0;
+  }
+  #app .game-layout:not(.demo) .map-controls i {
+    width: 1px;
+    height: 18px;
+    margin: 0 2px;
+  }
+}

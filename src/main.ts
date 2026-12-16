@@ -19,6 +19,7 @@ import "./valley-type.css";
 import "./toolbar.css";
 import "./sites.css";
 import "./level-up.css";
+import "./map-panels.css";
 import { levelUpPanel } from "./promotion";
 import {
   resourceHeader,
@@ -259,6 +260,7 @@ $("#app").innerHTML = `
       <div class="kingdom-card"><span id="level-caption"></span><div class="level-dots" id="level-dots"></div></div>
       ${demo ? `<h1>${demo.title}</h1><p class="intro">${demo.intro}</p>` : ""}
       <section class="quest-card" aria-label="Текущее задание">
+        <button id="quest-toggle" aria-expanded="false" aria-controls="quest-content">${icon("book")}<span></span></button>
         <div class="section-label">${icon("book")} Летопись долины <span id="quest-count"></span></div>
         <div id="quest-content"></div>
         ${
@@ -288,6 +290,7 @@ $("#app").innerHTML = `
       <div class="map-controls"><button id="zoom-out" class="icon-button" aria-label="Отдалить карту">${icon("minus")}</button><span id="zoom">80%</span><button id="zoom-in" class="icon-button" aria-label="Приблизить карту">${icon("plus")}</button><i></i><button id="center" class="icon-button" aria-label="Вернуться к поместью">${icon("focus")}</button></div>
     </section>
     <aside class="inspector" aria-label="Выбранная клетка">
+      <button id="tile-expand" class="icon-button" aria-label="Подробности клетки" aria-expanded="false" aria-controls="tile-description tile-detail">${icon("info")}</button>
       <button id="collapse-inspector" aria-label="Свернуть описание клетки">${icon("minus")}</button>
       <div class="section-label"><b id="region">ВАШИ ВЛАДЕНИЯ</b> <span id="coordinates">0 : 0</span></div>
       <div class="tile-art"><div class="art-halo"></div><img id="tile-image" alt=""/><span id="tile-tag">Сердце долины</span></div>
@@ -327,6 +330,8 @@ let previewPromotion = demo?.name === "promotion";
 const scene = new ValleyScene(
   () => state,
   (t, tapped) => {
+    if (selected !== t)
+      $("#tile-expand").setAttribute("aria-expanded", "false");
     selected = t;
     if (sitePlan && sitePlan !== t) setTool("inspect");
     if (tool === "clear") {
@@ -887,8 +892,19 @@ function render() {
     state.level > LEVEL_CAP
       ? `Ур. ${state.level}`
       : `${state.level} / ${target}`;
-  if (!demo || demo.name === "levels")
+  if (!demo || demo.name === "levels") {
     markup("#quest-content", journal(state, info));
+    const quest = $("#quest-content");
+    const summary = $("#quest-toggle span");
+    const title =
+      state.level === 1 && !quest.querySelector("#upgrade")
+        ? "Нажмите на поместье"
+        : (quest.querySelector("h2")?.textContent ?? "Летопись долины");
+    if (summary.textContent !== title) {
+      summary.textContent = title;
+      $("#quest-toggle").setAttribute("aria-expanded", "false");
+    }
+  }
   $("#level-name").textContent = LEVEL_NAMES[state.level - 1];
   $("#level-caption").textContent =
     `Уровень ${state.level} · Сила ${strength(state)}`;
@@ -1887,6 +1903,14 @@ function foldInspector(fold: boolean) {
   );
   button.setAttribute("aria-expanded", String(!fold));
   button.innerHTML = icon(fold ? "plus" : "minus");
+}
+for (const id of ["quest-toggle", "tile-expand"]) {
+  const button = $("#" + id);
+  button.addEventListener("click", () => {
+    const open = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded", String(open));
+    button.closest("aside")!.scrollTop = 0;
+  });
 }
 $("#collapse-inspector").addEventListener("click", () =>
   foldInspector(!$(".inspector").classList.contains("collapsed")),

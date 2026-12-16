@@ -544,6 +544,45 @@ function productiveValley() {
 }
 test.describe("construction on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("compact quest and forest controls leave the map free on a short phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 393, height: 662 });
+    const s = productiveValley();
+    s.level = 1;
+    s.improvements.strength = 0;
+    getTile(s, 0, 2)!.terrain = "forest";
+    await load(page, serialize(s));
+    const { point } = await map(page);
+    const target = point(0, 2);
+    await page.touchscreen.tap(target.x, target.y);
+    const quest = page.locator(".quest-card");
+    const panel = page.locator(".inspector");
+    const detail = page.locator("#tile-description");
+    await expect(page.locator("#tile-title")).toContainText("лес");
+    await expect(page.locator("#gems-card")).toBeVisible();
+    await expect(page.locator("#tile-yield")).toContainText("+1 золота");
+    await expect(page.locator("#do-action")).toContainText("Вырубить");
+    expect((await quest.boundingBox())!.height).toBeLessThanOrEqual(80);
+    expect((await panel.boundingBox())!.height).toBeLessThanOrEqual(100);
+    await expect(detail).toBeHidden();
+    await page.locator("#quest-toggle").tap();
+    await expect(page.locator("#quest-content > p").first()).toBeVisible();
+    await page.locator("#quest-toggle").tap();
+    await page.locator("#tile-expand").tap();
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText("без дороги");
+    const other = point(0, 1);
+    await page.touchscreen.tap(other.x, other.y);
+    await expect(page.locator("#tile-expand")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(detail).toBeHidden();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(393);
+  });
   test("repeated touches leave wild trees and hills intact with a hired crew", async ({
     page,
   }) => {
