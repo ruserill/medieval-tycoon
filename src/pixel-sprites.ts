@@ -19,7 +19,6 @@ const valley = {
   mine: [954, 332, 286, 284],
   tower: [80, 632, 167, 303],
   windmill: [354, 635, 209, 297],
-  chapel: [663, 632, 243, 301],
   orchard: [971, 651, 250, 278],
   well: [54, 976, 221, 254],
   garden: [337, 1001, 266, 215],
@@ -316,35 +315,6 @@ function remnant(c: Ctx, draw: Paint, kind: string) {
     }
     return;
   }
-  if (kind === "ruined-chapel") {
-    line(
-      c,
-      [
-        [13, -23],
-        [16, -51],
-      ],
-      "#593529",
-      4,
-    );
-    line(
-      c,
-      [
-        [9, -46],
-        [22, -44],
-      ],
-      "#744127",
-      4,
-    );
-    line(
-      c,
-      [
-        [9, -47],
-        [22, -45],
-      ],
-      "#ffc459",
-      1,
-    );
-  }
   draw(c, "ruin", 2, 10, 49);
   if (kind === "ruined-windmill") {
     c.save();
@@ -361,7 +331,6 @@ function single(c: Ctx, draw: Paint, kind: string) {
   switch (kind) {
     case "ruined-orchard":
     case "ruined-windmill":
-    case "ruined-chapel":
       remnant(c, draw, kind);
       break;
     case "meadow":
@@ -519,15 +488,6 @@ function single(c: Ctx, draw: Paint, kind: string) {
       draw(c, "orchard", -15, 8, 30, true);
       draw(c, "orchard", 13, 11, 29);
       break;
-    case "chapel":
-      shadow(c, 0, 0, 30);
-      draw(c, "spruce", -24, 0, 18);
-      timberHome(c, draw, 3, 7, 43, 3);
-      belfry(c, 4, -30);
-      plank(c, 4, -59, 4, -68, 2);
-      plank(c, -1, -64, 9, -64, 2);
-      draw(c, "bush", 17, 11, 16);
-      break;
     case "mill-base":
     case "windmill":
       mill(c, draw, kind === "windmill");
@@ -569,14 +529,12 @@ export function paintFigures(
     "well",
     "garden",
     "lantern",
-    "chapel",
     "orchard",
     "windmill",
     "mill-base",
     "village",
     "ruined-orchard",
     "ruined-windmill",
-    "ruined-chapel",
   ]) {
     const [x, y] = anchors[name] ?? [80, 140];
     figure(name, 112, 119, [x * 0.7, y * 0.7], (c) => single(c, draw, name));

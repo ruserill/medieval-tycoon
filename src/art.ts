@@ -451,7 +451,7 @@ export function makeTextures(scene: Phaser.Scene) {
     draw && ((c) => ruinedHut(c, draw)),
   );
   countryTextures((name, w, h, paint) =>
-    texture(name, w, h, paint, w === 100 ? 1 : 2),
+    texture(name, w, h, paint, w === 100 || w === 112 ? 1 : 2),
   );
   texture(
     "fog",

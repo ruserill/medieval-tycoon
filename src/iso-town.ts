@@ -33,7 +33,7 @@ const ink = "#38212c",
   jade = "#51b895",
   sky = "#88e5d6";
 
-function pixelBrush(c: CanvasRenderingContext2D, grounded = false) {
+export function pixelBrush(c: CanvasRenderingContext2D, grounded = false) {
   function dot([x, y]: Point, colour: string, w = 1, h = 1) {
     c.fillStyle = colour;
     c.fillRect(x, y, w, h);
@@ -91,7 +91,7 @@ function pixelBrush(c: CanvasRenderingContext2D, grounded = false) {
 
 // A corner touches the ground at x,y. u runs back along the gable wall,
 // v along the roof ridge. Flip the plan (never the light) for a facing door.
-function corner(x: number, y: number, flip = false) {
+export function corner(x: number, y: number, flip = false) {
   return (u: number, v: number, z = 0): Point => [
     x + (flip ? -1 : 1) * (v - u),
     y - Math.floor((u + v) / 2) - z,

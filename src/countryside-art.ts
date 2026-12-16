@@ -1,14 +1,6 @@
 import { type Ctx, line, poly, ellipse } from "./drawing";
-import {
-  villageWell,
-  fruitTree,
-  lantern,
-  mill,
-  bellTower,
-  cottage,
-  pineTree,
-  sails,
-} from "./town-parts";
+import { paintChapel } from "./chapel-art";
+import { villageWell, fruitTree, lantern, mill, sails } from "./town-parts";
 import {
   LANDMARKS,
   DECORATIONS,
@@ -46,7 +38,12 @@ function decor(c: Ctx, kind: Decoration) {
   }
 }
 
-function building(c: Ctx, kind: Landmark, ruined: boolean, animated: boolean) {
+function building(
+  c: Ctx,
+  kind: Exclude<Landmark, "chapel">,
+  ruined: boolean,
+  animated: boolean,
+) {
   if (ruined) {
     for (const a of [-28, 25]) {
       line(
@@ -95,27 +92,7 @@ function building(c: Ctx, kind: Landmark, ruined: boolean, animated: boolean) {
         ],
         "#857061",
       );
-      if (kind === "windmill") sails(c, -2, -22, 0.52, 0.9);
-      else {
-        line(
-          c,
-          [
-            [-3, -13],
-            [-4, -55],
-          ],
-          "#6d4d37",
-          3.4,
-        );
-        line(
-          c,
-          [
-            [-11, -47],
-            [4, -47],
-          ],
-          "#966344",
-          3.7,
-        );
-      }
+      sails(c, -2, -22, 0.52, 0.9);
     } else {
       line(
         c,
@@ -147,10 +124,6 @@ function building(c: Ctx, kind: Landmark, ruined: boolean, animated: boolean) {
         2.6,
         i % 2 ? "#715c44" : "#b2966d",
       );
-  } else if (kind === "chapel") {
-    bellTower(c, 14, 0, 1.08);
-    cottage(c, -10, 12, 1, "violet");
-    pineTree(c, -33, -3, 0.92);
   } else if (kind === "orchard") {
     fruitTree(c, 1, -9, 1.6);
     fruitTree(c, -23, 3, 1.23);
@@ -195,11 +168,20 @@ export function countryTextures(
       decor(c, kind);
     });
   for (const site of LANDMARKS) {
-    for (const ruin of [false, true])
-      texture((ruin ? "ruined-" : "") + site, 160, 170, (c) => {
-        plot(c, ruin);
-        building(c, site, ruin, false);
-      });
+    for (const ruin of [false, true]) {
+      const key = (ruin ? "ruined-" : "") + site;
+      if (site === "chapel") {
+        texture(key, 112, 119, (c) => {
+          c.translate(56, 98);
+          paintChapel(c, ruin);
+        });
+      } else {
+        texture(key, 160, 170, (c) => {
+          plot(c, ruin);
+          building(c, site, ruin, false);
+        });
+      }
+    }
   }
   texture("mill-base", 160, 170, (c) => {
     plot(c, false);
