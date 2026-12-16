@@ -259,7 +259,7 @@ test("a paid forest tier needs confirmation and updates both gains", async ({
   await page.locator("#grow-forest").click();
   await expect(stages.locator("figcaption")).toHaveText([
     "Сплошная чаща",
-    "Золотая крона",
+    "Тёмная крона",
   ]);
   await page.locator("#forest-confirm").click();
   await expect(page.locator("#tile-title")).toHaveText("Древний лес");

@@ -7,7 +7,7 @@ export const FOREST_CAPTIONS: Record<ForestLevel, string> = {
   2: "3 дерева",
   3: "5 деревьев",
   4: "Сплошная чаща",
-  5: "Золотая крона",
+  5: "Тёмная крона",
 };
 
 export function forestFrame(

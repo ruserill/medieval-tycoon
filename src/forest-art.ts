@@ -33,31 +33,19 @@ function shade(c: Ctx, x: number, y: number, width: number) {
   c.fillRect(x - Math.floor(width / 6), y - 2, Math.round(width / 3), 2);
 }
 
-// The tall, ancient crown is coloured once on creation. Map the foliage
-// through a warm ramp, preserving the trunk, shadows and sprite alpha.
-function gild(c: Ctx, pine: boolean) {
+// Shade just the old tree's foliage before drawing the younger trees.
+// The broadleaf atlas has yellower highlights than the spruce needles.
+function darkenCrown(c: Ctx, pine: boolean) {
   const pixels = c.getImageData(0, 0, c.canvas.width, c.canvas.height);
   const data = pixels.data;
-  const ramp = [
-    [64, 41, 33],
-    [109, 50, 24],
-    [161, 66, 23],
-    [207, 95, 20],
-    [236, 137, 19],
-    [254, 176, 26],
-    [255, 210, 56],
-    [255, 232, 114],
-    [255, 248, 179],
-  ];
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i],
       g = data[i + 1],
       b = data[i + 2];
-    if (data[i + 3] < 45 || g <= b || r > g + 18 || g < 63) continue;
-    const t = Math.max(0, Math.min(7.99, (g - 45) / (pine ? 19 : 23)));
-    const lo = Math.floor(t);
-    for (let k = 0; k < 3; k++)
-      data[i + k] = ramp[lo][k] + (ramp[lo + 1][k] - ramp[lo][k]) * (t - lo);
+    if (g <= b || g <= r) continue;
+    data[i] = r * (pine ? 0.68 : 0.46);
+    data[i + 1] = g * (pine ? 0.76 : 0.72);
+    data[i + 2] = pine ? b * 0.71 : b * 0.69 + g * 0.115;
   }
   c.putImageData(pixels, 0, 0);
 }
@@ -165,7 +153,7 @@ export function forestStems(
     tree(18, 9, 26, accent);
     tree(drift, 15, 23, primary);
   } else {
-    // One golden veteran, framed by ten younger green trees. The open
+    // One ancient tree, framed by ten younger trees. The open
     // centre at the front gives a sightline to the great trunk.
     tree(drift, -5, variant === 2 ? 75 : 73, primary);
     tree(-26, -4, 33, primary);
@@ -194,7 +182,7 @@ export function paintForest(
   const mirror = variant === 1;
   for (const [i, [x, y, w, name]] of stems.entries()) {
     draw(c, name, x, y, w, mirror !== (i % 3 === 2));
-    if (i === 0 && level === 5) gild(c, kind === "pines");
+    if (i === 0 && level === 5) darkenCrown(c, kind === "pines");
   }
 
   const dir = mirror ? -1 : 1;
