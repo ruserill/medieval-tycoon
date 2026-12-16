@@ -36,6 +36,7 @@ import {
 } from "./market";
 import { treasuryPanel, type TreasuryView } from "./treasury-ui";
 import { ValleyScene } from "./scene";
+import { bindShortfall } from "./shortfall";
 import { ruinTexture } from "./ruins";
 import { demoFor, setArtLevel } from "./demo";
 import {
@@ -52,6 +53,11 @@ import {
   improveWorkshop,
   specialize,
   restoreLandmark,
+  isLandmark,
+  restorationCost,
+  revealCost,
+  PAYMENT_ERROR,
+  type Price,
   towerDiscovery,
   BUILDINGS,
   lostSite,
@@ -326,6 +332,7 @@ $("#app").innerHTML = `
   <dialog id="modal"><button id="modal-close" class="icon-button" aria-label="Закрыть">${icon("close")}</button><div id="modal-body"></div></dialog>
 `;
 
+const shortfall = bindShortfall(() => state);
 let previewPromotion = demo?.name === "promotion";
 const scene = new ValleyScene(
   () => state,
@@ -386,6 +393,7 @@ const scene = new ValleyScene(
     foldInspector(false);
     renderInspector();
     renderArt();
+    if (tapped && tool !== "inspect") warnPlacement();
     if (previewPromotion) {
       previewPromotion = false;
       showPromotion();
@@ -482,8 +490,15 @@ function changed(message = "", restoredTile?: Tile) {
   renderArt();
   if (message) toast(message);
 }
-function fail(message: string) {
-  toast(message);
+function warnPlacement() {
+  const button = document.querySelector<HTMLButtonElement>(
+    "#do-action[data-shortfall]",
+  );
+  if (button?.dataset.shortfall)
+    shortfall(JSON.parse(button.dataset.shortfall), scene.tileAnchor(selected));
+}
+function fail(message: string, cost?: Partial<Price>) {
+  if (!cost || !shortfall(cost, scene.tileAnchor(selected))) toast(message);
   render();
   renderArt();
 }
@@ -491,7 +506,11 @@ function explore(t: Tile) {
   tick();
   const before = state.tiles.length;
   const error = reveal(state, t);
-  if (error) return fail(error);
+  if (error)
+    return fail(
+      error,
+      error === PAYMENT_ERROR.reveal ? revealCost(state, t) : undefined,
+    );
   if (!t.revealed) {
     save();
     scene.updateMeter(t);
@@ -651,7 +670,13 @@ function performTap(action: TapAction) {
   tick();
   if (action === "restore") {
     const e = restoreLandmark(state, selected);
-    if (e) return fail(e);
+    if (e)
+      return fail(
+        e,
+        e === PAYMENT_ERROR.restoration && isLandmark(selected)
+          ? restorationCost(state, selected.building)
+          : undefined,
+      );
     return changed(
       isConnected(state, selected)
         ? "Постройка восстановлена."
@@ -682,7 +707,7 @@ function confirmClearance() {
   tick();
   const gain = earthworksPlan(state, [selected], true);
   const error = clearTerrain(state, selected, true);
-  if (error) return fail(error);
+  if (error) return fail(error, gain.locked ? undefined : gain.cost);
   const reward = clearanceReward(state, gain);
   const stock = gain.wood ? state.resources.wood : state.clay;
   changed(
@@ -738,6 +763,12 @@ function requestRoad(source: "map" | "card" | "confirm" = "map") {
   const confirmed = source === "confirm";
   if (!confirmed) pickedBend = undefined;
   const quote = selectedRoadPlan();
+  if (
+    source === "map" &&
+    !quote.earthworks.locked &&
+    quote.price > state.resources.gold
+  )
+    shortfall({ gold: quote.price }, scene.tileAnchor(t));
   if (!from && source === "map" && quote.error) return fail(quote.error);
   if (
     !confirmed &&
@@ -1256,7 +1287,7 @@ function planHere(b: Buildable) {
   if (!buildError(state, selected, b)) {
     pendingTap = { tile: selected, tool: b, action: "build" };
     renderInspector();
-  }
+  } else warnPlacement();
 }
 $("#tile-detail").addEventListener("click", (e) => {
   const button = (e.target as Element).closest("button");

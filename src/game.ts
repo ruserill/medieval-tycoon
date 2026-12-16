@@ -132,6 +132,21 @@ export const foodDecay = (s: State) =>
 export const foodReserve = (s: State, harvest: number) =>
   Math.round(Math.ceil(harvest) / foodDecay(s));
 
+// Keep funding failures distinct from unavailable sites, locked research,
+// storage limits and disconnected villages when presenting a quote.
+export const PAYMENT_ERROR = {
+  build: "Не хватает ресурсов для строительства.",
+  decoration: "Не хватает гемов. Загляните в казну.",
+  restoration: "Не хватает ресурсов для восстановления.",
+  reveal: "Не хватает золота. Нажмите на поместье, чтобы пополнить казну.",
+  village: "Накопите ресурсы для улучшения.",
+  gold: "Мало золота",
+  gems: "Мало гемов",
+  forestGold: "Не хватает золота.",
+  forestGems: "Не хватает гемов.",
+  workshop: "Не хватает ресурсов.",
+} as const;
+
 export const canAfford = (s: State, cost: Price) =>
   s.gems.balance >= (cost.gems ?? 0) &&
   RESOURCE_KEYS.every((r) => s.resources[r] >= cost[r]) &&
@@ -188,9 +203,7 @@ export function restorationCost(s: State, b: Landmark) {
 export function restorationError(s: State, b: Landmark) {
   if (s.level < FOOD_LEVEL && RESTORATION[b].income.food)
     return `Восстановление откроется на уровне ${FOOD_LEVEL} вместе с едой.`;
-  return canAfford(s, restorationCost(s, b))
-    ? null
-    : "Не хватает ресурсов для восстановления.";
+  return canAfford(s, restorationCost(s, b)) ? null : PAYMENT_ERROR.restoration;
 }
 
 export const BUILDINGS: Record<
@@ -401,9 +414,7 @@ export function buildError(
   }
   const cost = buildCost(s, b);
   if (!canAfford(s, cost))
-    return cost.gems
-      ? "Не хватает гемов. Загляните в казну."
-      : "Не хватает ресурсов для строительства.";
+    return cost.gems ? PAYMENT_ERROR.decoration : PAYMENT_ERROR.build;
   return null;
 }
 export function build(
@@ -458,9 +469,9 @@ export function forestOffer(s: State, t: Tile) {
     s.level < next.unlock
       ? `Откроется на уровне ${next.unlock}.`
       : s.resources.gold < next.gold
-        ? "Не хватает золота."
+        ? PAYMENT_ERROR.forestGold
         : s.gems.balance < next.gems
-          ? "Не хватает гемов."
+          ? PAYMENT_ERROR.forestGems
           : null;
   return { ...next, error };
 }
@@ -588,7 +599,7 @@ export function workshopOffer(s: State, t: Tile) {
     error: !isConnected(s, t)
       ? "Сначала восстановите дорогу."
       : !canAfford(s, cost)
-        ? "Не хватает ресурсов."
+        ? PAYMENT_ERROR.workshop
         : null,
   };
 }
@@ -615,7 +626,7 @@ export function specialtyOffer(s: State, t: Tile, role: Specialty) {
       : village.specialty === role
         ? "Выбрано"
         : !canAfford(s, cost)
-          ? "Мало золота"
+          ? PAYMENT_ERROR.gold
           : null;
   return {
     cost,
@@ -768,8 +779,7 @@ export const revealCost = (s: State, t: Tile) => exploration(s, t).cost;
 export function revealError(s: State, t: Tile): string | null {
   if (getTile(s, t.x, t.y) !== t || !canReveal(s, t))
     return "Начните с земли у границы ваших владений.";
-  if (!canAfford(s, revealCost(s, t)))
-    return "Не хватает золота. Нажмите на поместье, чтобы пополнить казну.";
+  if (!canAfford(s, revealCost(s, t))) return PAYMENT_ERROR.reveal;
   return null;
 }
 // A temporarily disconnected farm or mill still owns its surrounding plots.
@@ -914,8 +924,7 @@ export function villageError(s: State, t: Tile): string | null {
   if ((t.rank ?? 1) >= s.level) return "Сначала повысьте уровень поместья.";
   if ((t.taps ?? 0) < villageNeed(s, t))
     return "Нажимайте на деревню, чтобы развить её.";
-  if (!canAfford(s, villageCost(s, t)))
-    return "Накопите ресурсы для улучшения.";
+  if (!canAfford(s, villageCost(s, t))) return PAYMENT_ERROR.village;
   return null;
 }
 export function upgradeVillage(s: State, t: Tile): string | null {
@@ -957,10 +966,10 @@ export function improvementError(
   const data = improvementOffer(s, id);
   if (payWith === "gems") {
     if (!data.gemPrice || s.powerTrial) return "Оплата гемами недоступна";
-    return s.gems.balance < data.gemPrice ? "Мало гемов" : null;
+    return s.gems.balance < data.gemPrice ? PAYMENT_ERROR.gems : null;
   }
   if (payWith !== "gold" || !data.price) return "Оплата золотом недоступна";
-  return s.resources.gold < data.price ? "Мало золота" : null;
+  return s.resources.gold < data.price ? PAYMENT_ERROR.gold : null;
 }
 
 export function buyImprovement(

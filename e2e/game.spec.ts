@@ -191,6 +191,56 @@ test("distant tiles, dragging and overview navigation are free, even at the edge
   await expect(page.locator("#map-info")).toContainText("Земли 5 /");
 });
 
+test("shortfalls above the tapped plot and research show only missing resources", async ({
+  page,
+}) => {
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"), 7);
+  s.level = 2;
+  s.resources.gold = 23;
+  await load(page, serialize(s));
+  const { click, point } = await map(page);
+  const target = point(0, 1);
+  await click(0, 1);
+  const note = page.locator("#shortfall");
+  await expect(note).toContainText("77 золота");
+  const frame = (await note.boundingBox())!;
+  expect(frame.y + frame.height).toBeLessThan(target.y);
+  expect(Math.abs(frame.x + frame.width / 2 - target.x)).toBeLessThan(3);
+  expect(await gold(page)).toBe(23);
+  await page.locator("[data-tool=improve]").click();
+  const press = async (selector: string) => {
+    const button = page.locator(selector);
+    await expect(button).toBeDisabled();
+    const box = (await button.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  await press("[data-improve=purse]");
+  await expect(note).toContainText("477 золота");
+  await expect(page.locator("#modal #shortfall")).toBeVisible();
+  await press("[data-study-gems=collector]");
+  await expect(note).toHaveCount(0);
+  expect(await gold(page)).toBe(23);
+});
+
+test("placement and clearance quote deficits on the map without replacing the site", async ({
+  page,
+}) => {
+  const s = productiveValley();
+  s.improvements.earthworks = 1;
+  s.resources.gold = 13;
+  getTile(s, 1, 2)!.terrain = "hill";
+  await load(page, serialize(s));
+  const { click } = await map(page);
+  await page.locator("[data-tool=forest]").click();
+  await click(0, 2);
+  await expect(page.locator("#shortfall")).toContainText("687 золота");
+  await expect(page.locator("#do-action")).toBeDisabled();
+  await page.locator("[data-tool=clear]").click();
+  await click(1, 2);
+  await expect(page.locator("#shortfall")).toContainText("4 987 золота");
+  expect(await gold(page)).toBe(13);
+  expect((await saved(page)).tiles).toEqual(JSON.parse(serialize(s)).tiles);
+});
 test("keyboard and inspector select without charging and respect insufficient gold", async ({
   page,
 }) => {
@@ -403,7 +453,9 @@ test("a completed playthrough loads with the expanded board and 9th-level castle
   const { state } = playChapter(4);
   state.lastSaved = Date.parse("2026-01-01T12:00:00Z");
   await load(page, serialize(state));
-  await expect(page.getByText("Земли короны", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Земли короны", exact: true }),
+  ).toBeVisible();
   await expect(page.locator("#tile-title")).toHaveText("Замок");
   await page.screenshot({ path: "test-results/castle.png" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -544,6 +596,25 @@ function productiveValley() {
 }
 test.describe("construction on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("touching a gem offer quotes the balance still required, with no charge", async ({
+    page,
+  }) => {
+    const s = newGame(Date.parse("2026-01-01T12:00:00Z"), 7);
+    s.level = 4;
+    s.gems.balance = 10;
+    await page.setViewportSize({ width: 375, height: 660 });
+    await load(page, serialize(s));
+    await page.locator("#gems-card").tap();
+    const buy = page.locator('[data-order="strength"]');
+    await expect(buy).toBeDisabled();
+    const box = (await buy.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator("#shortfall")).toContainText("80 гемов");
+    await expect(page.locator("#gem-balance")).toHaveText("10");
+    await expect(page.locator("#shortfall")).toBeInViewport({ ratio: 1 });
+    await page.locator("#modal-close").tap();
+    await expect(page.locator("#shortfall")).toHaveCount(0);
+  });
   test("compact quest and forest controls leave the map free on a short phone", async ({
     page,
   }) => {
@@ -777,6 +848,7 @@ test("an income tick updates unaffordable roads without losing point A or spendi
   await click(0, 2);
   await expect(page.locator("#route-info")).toContainText("16 золота");
   await expect(page.locator("#do-action")).toBeDisabled();
+  await expect(page.locator("#shortfall")).toContainText("9 золота");
   expect(await gold(page)).toBe(7);
   await page.clock.setFixedTime(new Date(now + 9000));
   await expect(page.locator("#route-info .cost")).toHaveText("16");
@@ -1352,8 +1424,12 @@ test("the food demo compares rates at four stock levels without changing the cam
       "+" + gold,
       "+" + wood,
     ]);
-    await expect(page.locator("#gold-rate")).toHaveText("+" + gold + " / 9 сек");
-    await expect(page.locator("#wood-rate")).toHaveText("+" + wood + " / 9 сек");
+    await expect(page.locator("#gold-rate")).toHaveText(
+      "+" + gold + " / 9 сек",
+    );
+    await expect(page.locator("#wood-rate")).toHaveText(
+      "+" + wood + " / 9 сек",
+    );
     await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
     await expect(page.locator("#population")).toHaveText("599");
     expect(
@@ -1885,6 +1961,16 @@ test("a compact castle quest lists every shortage and tells the player when 12 f
   await expect(page.locator("#upgrade")).toBeDisabled();
   await expect(needs).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#upgrade")).toBeInViewport({ ratio: 1 });
+  const buy = (await page.locator("#upgrade").boundingBox())!;
+  await page.mouse.click(buy.x + buy.width / 2, buy.y + buy.height / 2);
+  const shortfall = page.locator("#shortfall");
+  await expect(shortfall.locator("span")).toHaveText([
+    "4 000 золота",
+    "3 древесины",
+    "10 еды",
+  ]);
+  await expect(shortfall).toBeInViewport({ ratio: 1 });
+  expect(await gold(page)).toBe(31000);
   await page.screenshot({ path: "test-results/castle-needs-compact.png" });
   await page.clock.setFixedTime(new Date(s.lastSaved + 90000));
   await expect(needs.locator("strong")).toHaveText("Не хватает 10 еды");

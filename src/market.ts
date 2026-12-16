@@ -1,5 +1,6 @@
 import {
   capacity,
+  PAYMENT_ERROR,
   roundStock,
   stats,
   type State,
@@ -52,7 +53,7 @@ export function offerFor(
         : !price
           ? "Изучено"
           : w.balance < price
-            ? "Мало гемов"
+            ? PAYMENT_ERROR.gems
             : undefined;
     return {
       id,
@@ -80,7 +81,7 @@ export function offerFor(
             : s.resources[resource] + quantity > capacity(s, resource)
               ? "Мало места на складе"
               : w.balance < price
-                ? "Мало гемов"
+                ? PAYMENT_ERROR.gems
                 : undefined;
   return { id, cost: "gems", price, gain: resource, quantity, count, error };
 }

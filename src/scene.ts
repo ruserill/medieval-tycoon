@@ -629,6 +629,20 @@ export class ValleyScene extends Phaser.Scene {
     this.drawSelection();
     this.onSelect(t, tapped);
   }
+  public tileAnchor(t: Tile) {
+    const p = position(townMidpoint(this.state(), t));
+    const camera = this.cameras.main;
+    const rect = this.game.canvas.getBoundingClientRect();
+    return {
+      x:
+        rect.left +
+        ((p.x - camera.worldView.x) * camera.zoom * rect.width) / camera.width,
+      y:
+        rect.top +
+        ((p.y - camera.worldView.y) * camera.zoom * rect.height) /
+          camera.height,
+    };
+  }
   public focusOn(t: Tile) {
     this.stopHold();
     if (!this.ready) return;

@@ -18,6 +18,7 @@ import {
   tradeLimit,
   type Trade,
 } from "./gems.ts";
+import { paymentAttrs } from "./goods-ui.ts";
 import { activeGold, offerFor, type Offer, type Purchase } from "./market.ts";
 import {
   icon,
@@ -45,7 +46,7 @@ function receipt(
 }
 
 function orderButton(o: Offer) {
-  return `<button class="gem-order" data-order="${o.id}" ${o.error ? "disabled" : ""} aria-label="${captions[o.id]} за ${number(o.price)} гемов">${receipt(o.price, o.cost)}</button>`;
+  return `<button class="gem-order" data-order="${o.id}" ${paymentAttrs(o.error, { gems: o.price })} aria-label="${captions[o.id]} за ${number(o.price)} гемов">${receipt(o.price, o.cost)}</button>`;
 }
 
 function tokenGoods(s: State, now: number) {

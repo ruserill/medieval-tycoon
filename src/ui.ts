@@ -72,7 +72,6 @@ import {
   COSTS,
   fieldsForStock,
   harvestsToStock,
-  RESOURCE_KEYS,
   foodSupply,
   foodReserve,
   CHAPTER_LEVELS,
@@ -173,6 +172,8 @@ import {
   resourceImage,
   resourceNames,
   amount,
+  paymentAttrs,
+  missingResources,
   stockLink,
   craftDescription,
   rateLine,
@@ -207,10 +208,7 @@ export function firstRoute(s: State, info: Info) {
 }
 
 function upgradeNeeds(s: State, cost: Resources, harvest: number) {
-  const units = { gold: "золота", wood: "древесины", food: "еды" };
-  const shortages = RESOURCE_KEYS.filter((r) => cost[r] > s.resources[r]).map(
-    (r) => `${number(Math.ceil(cost[r] - s.resources[r]))} ${units[r]}`,
-  );
+  const shortages = missingResources(s, cost).map((r) => r.text);
   let advice = "";
   if (s.resources.wood < cost.wood && !stats(s).income.wood)
     advice = s.improvements.homesteads
@@ -299,7 +297,7 @@ export function journal(s: State, info: Info) {
     ${goal.unlock ? `<div class="reward-row"><span>ОТКРОЕТСЯ</span><strong>${goal.unlock}</strong></div>` : ""}
     ${!ready && cost.gold ? `<div class="next-price">Уровень ${s.level + 1} <span>${amount(cost, s)}</span></div>` : ""}
     ${ready && !affordable ? upgradeNeeds(s, cost, info.income.food) : ""}
-    ${ready ? `<button class="primary ${cost.food ? "multi-cost" : ""}" id="upgrade" ${affordable ? "" : 'disabled aria-describedby="upgrade-needs"'}><span>Уровень ${s.level + 1} ${icon("arrow")}</span><span>${amount(cost, s) || "Бесплатно"}</span></button>` : ""}`;
+    ${ready ? `<button class="primary ${cost.food ? "multi-cost" : ""}" id="upgrade" ${paymentAttrs(!affordable, cost)} ${affordable ? "" : 'aria-describedby="upgrade-needs"'}><span>Уровень ${s.level + 1} ${icon("arrow")}</span><span>${amount(cost, s) || "Бесплатно"}</span></button>` : ""}`;
 }
 
 export const terrainNames = {
@@ -544,7 +542,7 @@ export function tilePanel(
         : same
           ? "Один участок"
           : "Построить дорогу";
-    const actions = `<button id="do-action" class="primary" data-action="route" ${error ? "disabled" : ""}>${button} ${plan?.price ? amount(coins(plan.price)) : icon("arrow")}</button>${error ? `<p class="action-hint">${error}</p>` : ""}`;
+    const actions = `<button id="do-action" class="primary" data-action="route" ${paymentAttrs(!!error, plan && !plan.earthworks.locked ? { gold: plan.price } : undefined)}>${button} ${plan?.price ? amount(coins(plan.price)) : icon("arrow")}</button>${error ? `<p class="action-hint">${error}</p>` : ""}`;
     return {
       title: heading,
       description:
@@ -713,7 +711,7 @@ export function tilePanel(
           const blocked = villageError(s, t);
           const full = (t.rank ?? 1) >= 6;
           if (full) detail += supplyList(s, villageCost(s, t), true);
-          detail += `<button id="village-upgrade" class="secondary" ${blocked ? "disabled" : ""}>Повысить уровень ${full ? "" : amount(villageCost(s, t), s)}</button>${blocked ? `<p class="hint">${blocked}</p>` : ""}`;
+          detail += `<button id="village-upgrade" class="secondary" ${paymentAttrs(blocked, villageCost(s, t))}>Повысить уровень ${full ? "" : amount(villageCost(s, t), s)}</button>${blocked ? `<p class="hint">${blocked}</p>` : ""}`;
         }
       }
       detail =
@@ -990,7 +988,7 @@ export function tilePanel(
       : action
         ? `
     ${cost ? `<div class="build-cost"><span>${action === "reveal" ? "ЗА НАЖАТИЕ" : "ЦЕНА"}</span><div>${amount(cost, s)}</div></div>` : ""}
-    <button id="do-action" class="primary" data-action="${action}" ${error ? "disabled" : ""}>${label}${action !== "tap" ? icon("arrow") : ""}</button>
+    <button id="do-action" class="primary" data-action="${action}" ${paymentAttrs(error, cost)}>${label}${action !== "tap" ? icon("arrow") : ""}</button>
     ${error ? `<p class="action-hint">${error}</p>` : ""}`
         : "";
   const clearOption =
@@ -1166,7 +1164,7 @@ export function roadPanel(s: State, plan: RoadPlan, repair = false) {
     ${difference > 0 ? `<p class="short">Не хватает ${number(Math.ceil(difference))} золота.</p>` : ""}
     <div class="clear-buttons">
       <button id="road-cancel" class="secondary">Отмена</button>
-      <button id="road-confirm" class="primary" ${plan.error ? "disabled" : ""}>${earthworks.hire ? "Нанять и построить" : "Построить"}</button>
+      <button id="road-confirm" class="primary" ${paymentAttrs(!!plan.error, !earthworks.locked ? { gold: plan.price } : undefined)}>${earthworks.hire ? "Нанять и построить" : "Построить"}</button>
     </div>`;
 }
 
@@ -1208,7 +1206,7 @@ export function clearancePanel(s: State, t: Tile) {
     ${cost.resin && s.materials.resin < cost.resin ? `<p class="short">Не хватает ${number(Math.ceil(cost.resin - s.materials.resin))} смолы.</p>` : ""}
     <div class="clear-buttons">
       <button id="clear-cancel" class="secondary">Отмена</button>
-      <button id="clear-confirm" class="primary" ${plan.locked || !enough ? "disabled" : ""}>${hire ? "Нанять и расчистить" : mountains ? "Снести гору" : "Расчистить"}</button>
+      <button id="clear-confirm" class="primary" ${paymentAttrs(plan.locked || !enough, plan.locked ? undefined : cost)}>${hire ? "Нанять и расчистить" : mountains ? "Снести гору" : "Расчистить"}</button>
     </div>`;
 }
 
@@ -1369,10 +1367,10 @@ function improvementRow(s: State, id: Improvement) {
   const price = gemOnly ? gemCost(row.gemPrice) : amount(coins(row.price), s);
   const alt = !gemOnly && !!row.gemPrice && !lock && !s.powerTrial;
   return `<div class="study-row${alt ? " dual" : ""}" data-study="${id}">
-    <button class="menu-row" ${gemOnly ? "data-study-gems" : "data-improve"}="${id}" ${improvementError(s, id, currency) ? "disabled" : ""}>
+    <button class="menu-row" ${gemOnly ? "data-study-gems" : "data-improve"}="${id}" ${paymentAttrs(improvementError(s, id, currency), { [currency]: gemOnly ? row.gemPrice : row.price })}>
       <span><strong>${row.name} · ${rank} / ${Math.max(row.max, rank)}</strong><small>${detail}${id === "earthworks" ? " Глины в запасе — " + number(s.clay) + "." : ""}</small></span>
       <span>${lock || price}</span></button>
-    ${alt ? `<button class="alternate-gems" data-study-gems="${id}" aria-label="${row.name} за ${row.gemPrice} гемов" ${improvementError(s, id, "gems") ? "disabled" : ""}>или ${gemCost(row.gemPrice)}</button>` : ""}
+    ${alt ? `<button class="alternate-gems" data-study-gems="${id}" aria-label="${row.name} за ${row.gemPrice} гемов" ${paymentAttrs(improvementError(s, id, "gems"), { gems: row.gemPrice })}>или ${gemCost(row.gemPrice)}</button>` : ""}
   </div>`;
 }
 export function studyConfirmation(
@@ -1392,7 +1390,7 @@ export function studyConfirmation(
     ${!error ? `<span>Останется ${gemCost(s.gems.balance - price)}</span>` : ""}</div>
     ${error ? `<p class="short">${error}</p>` : ""}
     <div class="clear-buttons"><button id="study-cancel" class="secondary">Отмена</button>
-    <button id="study-confirm" class="primary" ${error ? "disabled" : ""}>Изучить за ${gemCost(price)}</button></div>`;
+    <button id="study-confirm" class="primary" ${paymentAttrs(error, { gems: price })}>Изучить за ${gemCost(price)}</button></div>`;
 }
 
 function testPowerPanel(
@@ -1593,7 +1591,7 @@ export function specialtyPanel(s: State, selected: Tile) {
    .map((id) => {
      const role = SPECIALTIES[id],
        offer = specialtyOffer(s, village, id)!;
-     return `<button data-specialty="${id}" ${offer.error ? "disabled" : ""} aria-pressed="${village.specialty === id}">
+     return `<button data-specialty="${id}" ${paymentAttrs(offer.error, offer.cost)} aria-pressed="${village.specialty === id}">
      ${resourceImage(id)}<span><strong>${role.name}</strong><small>${role.detail}</small></span><b>${offer.error ?? (offer.cost.gold ? amount(offer.cost, s) : "Выбрать")}</b>
      ${village.specialty !== id ? incomeChange(offer.change) || '<small class="no-benefit">Сейчас доход не изменится</small>' : ""}
    </button>`;
@@ -1610,7 +1608,7 @@ export function workshopPanel(s: State, t: Tile) {
  <span>Стоимость <b>${amount(o.cost, s)}</b></span></div>
  ${!o.gain ? '<p class="short">Сейчас прибавки не будет. Проверьте соседние участки.</p>' : ""}
  ${o.error ? `<p class="short">${o.error}</p>` : ""}
- <div class="clear-buttons"><button id="workshop-cancel" class="secondary">Отмена</button><button id="workshop-confirm" class="primary" ${o.error ? "disabled" : ""}>Улучшить</button></div>`;
+ <div class="clear-buttons"><button id="workshop-cancel" class="secondary">Отмена</button><button id="workshop-confirm" class="primary" ${paymentAttrs(o.error, o.cost)}>Улучшить</button></div>`;
 }
 
 function breakdown(info: Info, id: keyof Resources | "population") {

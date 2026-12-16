@@ -7,6 +7,7 @@ import {
   MATERIAL_NAME,
   MATERIALS,
   RESOURCE_KEYS,
+  PAYMENT_ERROR,
   forestKind,
   forestOffer,
   productivity,
@@ -70,6 +71,49 @@ const onHand = (s: State, r: Good) =>
   r === "gold" || r === "wood" || r === "food"
     ? s.resources[r]
     : s.materials[r];
+const units = {
+  gold: "золота",
+  food: "еды",
+  wood: "древесины",
+  stone: "камня",
+  iron: "железа",
+  brick: "кирпича",
+  resin: "смолы",
+  copper: "меди",
+  sand: "кварцевого песка",
+  glass: "стекла",
+  gems: "гемов",
+} satisfies Record<keyof Price, string>;
+
+// Stocks may contain a fraction of a unit. Show the smallest whole amount
+// the player can add to cover the actual price of this action.
+export function missingResources(s: State, price: Partial<Price>) {
+  const keys = [...RESOURCE_KEYS, ...MATERIALS, "gems"] as const;
+  return keys.flatMap((resource) => {
+    const held = resource === "gems" ? s.gems.balance : onHand(s, resource);
+    const missing = Math.ceil((price[resource] ?? 0) - held);
+    if (missing <= 0) return [];
+    const unit =
+      resource === "gems" && missing % 10 === 1 && missing % 100 !== 11
+        ? "гема"
+        : units[resource];
+    return [{ resource, missing, text: `${number(missing)} ${unit}` }];
+  });
+}
+const fundingErrors: ReadonlySet<string> = new Set(
+  Object.values(PAYMENT_ERROR),
+);
+// Store the quote, not the current deficit. Income may arrive while a
+// dialog is open. Actions blocked for other reasons stay simply disabled.
+export function paymentAttrs(
+  error: boolean | string | null | undefined,
+  price?: Partial<Price>,
+) {
+  if (!error) return "";
+  if (!price || (typeof error === "string" && !fundingErrors.has(error)))
+    return "disabled";
+  return `disabled data-shortfall='${JSON.stringify(price)}'`;
+}
 export function amount(cost: Price, state?: State) {
   const gems = cost.gems
     ? `<span class="cost gem-price ${state && state.gems.balance < cost.gems ? "short" : ""}" aria-label="Гемы ${number(cost.gems)}" title="Гемы">${resourceImage("gems")}${number(cost.gems)}</span>`
@@ -140,7 +184,7 @@ export function laterJournal(s: State, info: Info, goal: Goal) {
  <div class="level-bonus">${resourceImage("gold")}+${number(townGold(next, true) - townGold(s.level, true))} / 9 сек ${resourceImage("population")}+${number(residents(next) - residents(s.level))}</div>
  ${goal.unlock ? `<div class="reward-row"><span>ОТКРОЕТСЯ</span><strong>${goal.unlock}</strong></div>` : ""}
  ${ready && after.percent !== info.supply.percent ? `<div class="supply-forecast">Доход после оплаты <b>${percentLabel(info.supply.percent)} → ${percentLabel(after.percent)}</b></div>` : ""}
- <button class="primary" id="upgrade" ${ready ? "" : "disabled"}>Повысить до ур. ${next}</button>
+ <button class="primary" id="upgrade" ${paymentAttrs(!ready, cost)}>Повысить до ур. ${next}</button>
  ${stockLink(s)}</div>`;
 }
 export function ledgerPanel(
@@ -245,5 +289,5 @@ export function forestPanel(s: State, t: Tile) {
  <div class="forest-rates"><span>${resourceImage("gold")}Золото с клетки <b>+${kind.income} → +${next.income}</b></span><span>${resourceImage("wood")}У лесопилки <b>+${number(timberYield(s))} за клетку</b></span></div>
  <p>Базовый доход за 9 секунд. Золото поступает и без дороги. Для древесины нужна соседняя работающая лесопилка.</p>
  <div class="clear-buttons"><button id="forest-cancel" class="secondary">Отмена</button>
- <button id="forest-confirm" class="primary" ${next.error ? "disabled" : ""}>Вырастить ${resourceImage(next.gems ? "gems" : "gold")}${number(next.gems || next.gold)}</button></div>${next.error ? `<p class="hint">${next.error}</p>` : ""}`;
+ <button id="forest-confirm" class="primary" ${paymentAttrs(next.error, { gold: next.gold, gems: next.gems })}>Вырастить ${resourceImage(next.gems ? "gems" : "gold")}${number(next.gems || next.gold)}</button></div>${next.error ? `<p class="hint">${next.error}</p>` : ""}`;
 }
