@@ -2,6 +2,7 @@ import {
   CRAFT_KEYS,
   CRAFTS,
   UNLOCK,
+  LEVEL_CAP,
   MATERIAL_NAME,
   MATERIALS,
   RESOURCE_KEYS,
@@ -188,7 +189,7 @@ export function stockPanel(s: State, focus?: Material) {
     const workshop = CRAFT_KEYS.find((key) => CRAFTS[key].material === focus)!;
     const use = required
       ? `Для уровня ${s.level + 1} нужно ${number(required)}. ${missing ? "Осталось собрать " + number(missing) + "." : "Запаса хватает."}`
-      : focus === "stone" && s.level < 14
+      : focus === "stone" && s.level < 14 && LEVEL_CAP >= 14
         ? "Первые 3 000 камня понадобятся для перехода с 13-го на 14-й уровень."
         : "Для ближайшего повышения столицы этот материал не требуется.";
     return `<div class="eyebrow">КОРОЛЕВСКИЙ СКЛАД</div><h2>${MATERIAL_NAME[focus]}</h2>

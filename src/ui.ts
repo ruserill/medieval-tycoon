@@ -9,6 +9,7 @@ import {
   MATERIAL_NAME,
   forestOffer,
   forestKind,
+  FORESTS,
   productivity,
   residents,
   type Resources,
@@ -48,6 +49,7 @@ import {
   RESOURCE_KEYS,
   foodSupply,
   FOOD_DECAY,
+  LEVEL_CAP,
   LEVEL_NAMES,
   IMPROVEMENTS,
   improvementError,
@@ -194,8 +196,13 @@ function upgradeNeeds(s: State, cost: Resources, harvest: number) {
 
 export function journal(s: State, info: Info) {
   const goal = levelGoal(s, info);
-  if (!goal)
-    return `<span class="quest-symbol">${icon("crown")}</span><h2>Королевство расцвело</h2><p>В ваших владениях уже ${s.explored} клеток и ${number(info.population)} жителей.</p><div class="completed">${icon("check")} Достигнут уровень ${s.level}</div>`;
+  if (!goal) {
+    const saved = s.level > LEVEL_CAP;
+    return `<span class="quest-symbol">${icon("crown")}</span>
+      <h2>${saved ? "Ваше королевство" : "Глава пройдена"}</h2>
+      <p>${saved ? `Сейчас поселения можно развивать до уровня ${LEVEL_CAP}. Ваши постройки и доход сохранены.` : "Исследуйте новые земли, соединяйте деревни и выращивайте густые леса."}</p>
+      <div class="completed">${icon("check")} ${saved ? `Ур. ${s.level} сохранён` : `Уровень ${s.level} из ${LEVEL_CAP}`}</div>`;
+  }
   if (goal.suppliesOnly) return laterJournal(s, info, goal);
   const ready = goalMet(goal);
   const cost = upgradeCost(s);
@@ -434,7 +441,9 @@ export function tilePanel(
     if (isGemSite(t)) {
       title = "Самоцветная жила";
       description =
-        "После разведки здесь можно построить самоцветную шахту. Открывается с уровня 30.";
+        Math.max(LEVEL_CAP, s.level) < UNLOCK.gemMine
+          ? "Добыча самоцветов в этой главе пока недоступна."
+          : `После разведки здесь можно построить самоцветную шахту с уровня ${UNLOCK.gemMine}.`;
     }
     const power = landStrength(s, townCentre(s, t));
     const base = strength(s);
@@ -507,11 +516,14 @@ export function tilePanel(
       detail = `<div class="connection">${icon("road")}Нет дороги к поместью</div>`;
     } else if (main || b === "village") {
       if (main) {
+        if (s.level >= LEVEL_CAP)
+          description =
+            "Нажимайте на столицу, чтобы собирать золото. Доход от поселений и построек поступает каждые 9 секунд.";
         detail = `<div class="manor-benefit">${icon("compass")}Сила клика ${strength(s)}<br>Открыто земель — ${number(s.explored)}</div>`;
-      } else if (t.rank === LEVEL_NAMES.length) {
+      } else if ((t.rank ?? 1) >= LEVEL_CAP) {
         description =
-          "Посёлок достиг высшего уровня. Можно менять занятие жителей и продолжать собирать золото.";
-        detail = '<div class="connection connected">Высший уровень</div>';
+          "Можно менять занятие жителей и продолжать собирать золото за нажатия.";
+        detail = '<div class="connection connected">Высший уровень главы</div>';
       } else {
         const { done, total, left } = villageProgress(s, t);
         description =
@@ -620,15 +632,18 @@ export function tilePanel(
     if (isGemSite(t)) {
       title = "Самоцветная жила";
       description =
-        "Запас в " +
-        gemYield(t) +
-        " гем. в день. Постройте самоцветную шахту с 30-го уровня и подведите дорогу.";
+        Math.max(LEVEL_CAP, s.level) < UNLOCK.gemMine
+          ? "Добыча самоцветов в этой главе пока недоступна."
+          : `Запас в ${gemYield(t)} гем. в день. Постройте самоцветную шахту с ${UNLOCK.gemMine}-го уровня и подведите дорогу.`;
     }
     if (t.terrain === "forest") {
       const kind = forestKind(t);
       const next = forestOffer(s, t);
       if (t.forestLevel || t.planted) title = kind.name;
-      kicker = `ЛЕС · СТУПЕНЬ ${t.forestLevel ?? 1} / 5`;
+      const stages = Object.values(FORESTS).filter(
+        (f) => f.unlock <= Math.max(LEVEL_CAP, s.level),
+      );
+      kicker = `ЛЕС · СТУПЕНЬ ${t.forestLevel ?? 1} / ${stages.length}`;
       const yieldWood = kind.wood * productivity(s.level).timber;
       const rate = (kind.income * (100 + info.supply.percent)) / 100;
       yieldPanel = `<div class="forest-yield"><div>${resourceImage("gold")}<b>+${rateNumber(rate)} золота</b><span>/ 9 с</span></div>${info.supply.percent ? `<small>Базовый доход +${kind.income} · еда ${percentLabel(info.supply.percent)}</small>` : ""}${info.timber.has(t) ? `<div>${resourceImage("wood")}<b>+${rateNumber((info.plots.get(t)!.total * (100 + info.supply.percent)) / 100)} древесины</b><span>/ 9 с</span></div>` : ""}</div>`;
@@ -878,7 +893,9 @@ export function buildingsMenu(s: State, quick: boolean) {
   ${s.level >= 4 ? `<label class="quick"><input id="quick" type="checkbox" ${quick ? "checked" : ""}/> Быстрая стройка одним нажатием по земле</label>` : ""}
   ${stockLink(s)}
   <div class="menu-list">${extraTools
-    .filter((b) => !isCraft(b) && (b !== "gemMine" || s.level >= 30))
+    .filter(
+      (b) => !isCraft(b) && (b !== "gemMine" || s.level >= UNLOCK.gemMine),
+    )
     .map(
       (b) => `
     ${b === "well" ? '<div class="eyebrow research-heading">Украшения</div>' : ""}
@@ -985,7 +1002,9 @@ export function strengthPanel(s: State, t: Tile) {
   const power = strength(s);
   const land = canReveal(s, t) ? exploration(s, t) : undefined;
   const village =
-    t.building === "village" && isConnected(s, t)
+    t.building === "village" &&
+    (townCentre(s, t).rank ?? 1) < LEVEL_CAP &&
+    isConnected(s, t)
       ? villageProgress(s, t)
       : undefined;
   const work = village ?? land;

@@ -30,6 +30,7 @@ import {
   isTownCentre,
   isRoute,
   roadAccess,
+  LEVEL_CAP,
   LEVEL_NAMES,
   type Tile,
   canReveal,
@@ -1237,7 +1238,7 @@ export class ValleyScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: true })
         .setData("tile", t);
       this.world.add(name);
-      if (connected && (main ? s.level === 1 : rank < LEVEL_NAMES.length))
+      if (connected && (main ? s.level === 1 : rank < LEVEL_CAP))
         this.addMeter(t, left, top + 9, compact ? 20 : main ? 88 : 48);
       occupied.push({
         x: left,

@@ -1,7 +1,7 @@
 import { ACTIVE_TICKS, ACTIVE_TAPS } from "./gems.ts";
 import {
   build,
-  MAX_LEVEL,
+  LEVEL_CAP,
   CRAFT_KEYS,
   CRAFTS,
   MATERIALS,
@@ -311,13 +311,11 @@ export function demoFor(name: string | null, atLevel = 0) {
     };
   }
   if (name === "levels" || name === "forests") {
-    const level =
-      Number.isInteger(atLevel) && atLevel >= 9 && atLevel <= MAX_LEVEL
-        ? atLevel
-        : name === "forests"
-          ? 206
-          : 9;
     const forest = name === "forests";
+    const level = Math.min(
+      LEVEL_CAP,
+      Number.isInteger(atLevel) && atLevel >= 9 ? atLevel : forest ? 206 : 9,
+    );
     const state = demoGrowth(level);
     const sites = [
       { title: "Столица", icon: "crown", x: 0, y: 0 },
@@ -332,8 +330,10 @@ export function demoFor(name: string | null, atLevel = 0) {
       name,
       title: forest ? "Густота леса" : "Рост королевства",
       intro: forest
-        ? "Сравните пять лесов у лесопилки и вырастите один из них."
-        : "Повысьте уровень столицы или соседней деревни. Все расходы в демо остаются в этой долине.",
+        ? "Сравните доход лесов у лесопилки и вырастите один из них."
+        : level >= LEVEL_CAP
+          ? "Столица достигла высшего уровня. Повысьте уровень соседней деревни."
+          : "Повысьте уровень столицы или соседней деревни. Все расходы в демо остаются в этой долине.",
       sites,
       state,
       view: { selected: center, center, zoom: 1.2 },

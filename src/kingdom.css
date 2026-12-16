@@ -417,8 +417,19 @@ dialog h3,
   font-weight: 700;
 }
 #app .goal-met,
+#app .completed,
 #app .connection.connected {
   color: #356028;
+}
+#app .completed {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 3px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
 }
 #app
   :is(
@@ -1208,6 +1219,18 @@ dialog h3,
     font-size: 10px;
     line-height: 1.28;
     margin-bottom: 6px;
+  }
+  #app .quest-card:has(.completed) :is(h2, p) {
+    display: none;
+  }
+  #app .quest-card:has(.completed) {
+    padding: 6px;
+  }
+  #app .quest-card .completed {
+    font-size: 11px;
+    margin: 0;
+    padding: 2px 0;
+    gap: 2px;
   }
   #app .quest-card .progress-track {
     height: 8px;

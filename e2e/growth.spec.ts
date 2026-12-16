@@ -115,10 +115,76 @@ test("the art tour shows both courtyards changing at every early level, with far
   expect(await save(page)).toBe(initial);
 });
 
-test("quarry, storehouse and ledger agree on the first cost in stone", async ({
+test("the level 11 promotion persists and only development offers level 12", async ({
   page,
-}) => {
+}, testInfo) => {
+  const s = newGame(now, 7);
+  s.level = 10;
+  s.resources = { gold: 500000, food: 2000, wood: 1000 };
+  await page.addInitScript(
+    ([k, raw]) => {
+      if (!localStorage.getItem(k)) localStorage.setItem(k, raw);
+    },
+    [SAVE_KEY, serialize(s)],
+  );
+  await show(page);
+  await expect(page.locator("#upgrade")).toHaveText("Повысить до ур. 11");
+  await page.locator("#upgrade").click();
+  await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 11");
+  await page.reload();
+  await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 11");
+  const current = JSON.parse((await save(page))!);
+  expect(current.level).toBe(11);
+  expect(current.resources).toEqual({ gold: 405000, food: 1200, wood: 750 });
+  if (testInfo.config.metadata.production) {
+    await expect(page.locator("#quest-count")).toHaveText("11 / 11");
+    await expect(page.locator("#level-dots .filled")).toHaveCount(11);
+    await expect(page.locator("#level-dots i:not(.filled)")).toHaveCount(0);
+    await expect(page.locator("#upgrade")).toHaveCount(0);
+    await expect(page.locator("#quest-content")).not.toContainText("12");
+    await page.setViewportSize({ width: 320, height: 568 });
+    const finished = page.locator("#quest-content .completed");
+    await expect(finished).toBeVisible();
+    await expect(finished).toContainText("Уровень 11 из 11");
+    expect(
+      await finished.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.clientHeight < 30,
+      ),
+    ).toBe(true);
+    await page.keyboard.press("Space");
+    const paid = JSON.parse((await save(page))!);
+    expect(paid.resources.gold).toBe(current.resources.gold + 75);
+    expect(paid.level).toBe(11);
+  } else {
+    await expect(page.locator("#upgrade")).toHaveText("Повысить до ур. 12");
+    await page.locator("#upgrade").click();
+    await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 12");
+  }
+});
+
+test("growth demo respects the release limit or shows the first stone cost in the quarry, storehouse and ledger", async ({
+  page,
+}, testInfo) => {
   await show(page, "?demo=levels&level=13");
+  if (testInfo.config.metadata.production) {
+    await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 11");
+    await expect(page.locator("#upgrade")).toHaveCount(0);
+    await drawer(page);
+    await expect(page.locator("button.stone")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await page.locator("[data-spot='1']").click();
+    await page.locator("#village-upgrade").click();
+    await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 11");
+    await expect(page.locator("#tile-detail")).toContainText(
+      "Высший уровень главы",
+    );
+    await expect(page.locator("#specialty")).toBeVisible();
+    await page.locator("#do-action").click();
+    await expect(
+      page.locator("#village-progress, #village-upgrade"),
+    ).toHaveCount(0);
+    return;
+  }
   await drawer(page);
   await expect(page.locator("#stone")).toHaveText("3 000");
   await expect(page.locator("#stone-rate")).toHaveText("+11 / 9 с");
@@ -143,7 +209,7 @@ test("quarry, storehouse and ledger agree on the first cost in stone", async ({
 
 test("a paid forest tier needs confirmation and updates both gains", async ({
   page,
-}) => {
+}, testInfo) => {
   await show(page, "?demo=forests");
   const income = page.locator(".forest-yield");
   await expect(income).toContainText("+1,1 золота");
@@ -157,6 +223,12 @@ test("a paid forest tier needs confirmation and updates both gains", async ({
   await expect(page.locator("#tile-title")).toHaveText("Густой лес");
   await expect(income).toContainText("+2,2 золота");
   await expect(page.locator("#wood-rate")).not.toHaveText(timber!);
+  if (testInfo.config.metadata.production) {
+    await expect(page.locator("#grow-forest")).toHaveCount(0);
+    await expect(page.locator("#tile-detail")).not.toContainText("51");
+    await expect(page.locator("#tile-kicker")).toContainText("2 / 2");
+    return;
+  }
   await page.locator("#grow-forest").click();
   await page.locator("#forest-confirm").click();
   await page.locator("#grow-forest").click();
@@ -184,6 +256,8 @@ test("stock and currency controls line up without clipping on small phones and w
     [SAVE_KEY, serialize(s)],
   );
   await show(page);
+  await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 249");
+  await expect(page.locator("#upgrade")).toHaveCount(0);
   await drawer(page);
   expect(await rows(page)).toEqual([
     "food",

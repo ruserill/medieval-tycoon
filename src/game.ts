@@ -3,7 +3,7 @@ import {
   type Price,
   MATERIALS,
   MATERIAL_NAME,
-  MAX_LEVEL,
+  LEVEL_CAP,
   LEVEL_PRICES,
   LEVEL_NAMES,
   CRAFTS,
@@ -321,7 +321,12 @@ export function collectMine(s: State, t: Tile): string | null {
 }
 export function forestOffer(s: State, t: Tile) {
   const next = nextForest(t);
-  if (!next || getTile(s, t.x, t.y) !== t) return;
+  if (
+    !next ||
+    next.unlock > Math.max(s.level, LEVEL_CAP) ||
+    getTile(s, t.x, t.y) !== t
+  )
+    return;
   const error =
     s.level < next.unlock
       ? `Откроется на уровне ${next.unlock}.`
@@ -652,20 +657,24 @@ export const tapGold = (s: State, level = s.level) =>
   tuning.tapGold +
   (level - 1) * tuning.tapGoldPerLevel +
   5 * s.improvements.purse;
-export const villageNeed = (s: State, t: Tile) =>
-  Math.max(
+export function villageNeed(s: State, t: Tile) {
+  const rank = townCentre(s, t).rank ?? 1;
+  if (rank >= LEVEL_CAP) return 0;
+  return Math.max(
     1,
     tuning.villageWork +
-      ((townCentre(s, t).rank ?? 1) - 1) * tuning.villageWorkPerLevel -
+      (rank - 1) * tuning.villageWorkPerLevel -
       5 * s.improvements.guild,
   );
+}
 export function villageProgress(s: State, t: Tile) {
   t = townCentre(s, t);
   const total = villageNeed(s, t);
   const done = Math.min(total, t.taps ?? 0);
   return { total, done, left: Math.ceil((total - done) / strength(s)) };
 }
-export const villageCost = (t: Tile) => townCost(t.rank ?? 1);
+export const villageCost = (t: Tile): Price =>
+  (t.rank ?? 1) >= LEVEL_CAP ? coins(0) : townCost(t.rank ?? 1);
 
 export function tapSettlement(s: State, t: Tile): string | null {
   if (t.building !== "manor" && t.building !== "village")
@@ -678,6 +687,7 @@ export function tapSettlement(s: State, t: Tile): string | null {
   s.gems.taps = Math.min(ACTIVE_TAPS, s.gems.taps + 1);
   const village = t.building === "village";
   const goal = village ? villageNeed(s, t) : FIRST_TASK_TAPS;
+  if (!goal) return null;
   t.taps = Math.min(goal, (t.taps ?? 0) + (village ? strength(s) : 1));
   return null;
 }
@@ -685,7 +695,7 @@ export function villageError(s: State, t: Tile): string | null {
   if (t.building !== "village" || !isConnected(s, t))
     return "Деревне нужна дорога.";
   t = townCentre(s, t);
-  if ((t.rank ?? 1) >= MAX_LEVEL) return "Деревня достигла высшего уровня.";
+  if ((t.rank ?? 1) >= LEVEL_CAP) return "Деревня достигла предела этой главы.";
   if ((t.rank ?? 1) >= s.level) return "Сначала повысьте уровень поместья.";
   if ((t.taps ?? 0) < villageNeed(s, t))
     return "Нажимайте на деревню, чтобы развить её.";
@@ -802,6 +812,7 @@ export interface Goal {
 }
 
 export function levelGoal(s: State, info = stats(s)): Goal | undefined {
+  if (s.level >= LEVEL_CAP) return;
   const ranks = Object.values(s.improvements).reduce(
     (a, b) => a + b,
     s.gems.rank,
@@ -893,7 +904,6 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         alternate: { label: "Нажатия", current: s.settlementTaps, target: 300 },
       };
     default: {
-      if (s.level >= MAX_LEVEL) return;
       const price = upgradeCost(s);
       const needed = [...RESOURCE_KEYS, ...MATERIALS].filter(
         (key) => (price[key] ?? 0) > 0,
@@ -948,7 +958,7 @@ export function goalMet(goal: Goal) {
   );
 }
 export const upgradeCost = (s: State): Price =>
-  LEVEL_PRICES[s.level - 1] ?? coins(0);
+  s.level >= LEVEL_CAP ? coins(0) : LEVEL_PRICES[s.level - 1];
 export function upgradeError(s: State): string | null {
   const goal = levelGoal(s);
   if (!goal) return "В этой главе замок уже достиг высшего уровня.";

@@ -157,7 +157,10 @@ export function nextForest(t: Tile) {
   return { level, ...FORESTS[level] };
 }
 
+// Keep the full table for balance simulations and saves from earlier releases.
+// Only the public build stops settlement promotions at the current art milestone.
 export const MAX_LEVEL = LEVEL_DATA.length;
+export const LEVEL_CAP = import.meta.env?.PROD ? 11 : MAX_LEVEL;
 export const residents = (level: number) => LEVEL_DATA[level - 1][1];
 export const townGold = (level: number, capital = false) =>
   LEVEL_DATA[level - 1][0] + (capital ? 50 : 0);
