@@ -2093,7 +2093,7 @@ test.describe("growing hamlets", () => {
   const now = Date.parse("2026-01-01T12:00:00Z");
   test("four quarters share one rank, tap reward, job and yield across a reload", async ({
     page,
-  }) => {
+  }, testInfo) => {
     const s = demoTowns();
     s.lastSaved = now;
     await load(page, serialize(s));
@@ -2145,14 +2145,20 @@ test.describe("growing hamlets", () => {
     await page.locator("#modal-close").click();
     await click(-3, -4);
     await expect(page.locator("#tile-title")).toHaveText("Лесопилка");
-    await page.locator("#workshop").click();
-    // After the village grows, the 2% shortage affects both the preview and the payout.
-    await expect(page.locator("#food-effect")).toHaveText("−2%");
-    await expect(page.locator("#modal-body")).toContainText("+2,94");
-    await page.locator("#workshop-confirm").click();
-    await expect(page.locator("#wood-rate")).toHaveText("+8,82 / 9 с");
+    const production = testInfo.config.metadata.production;
+    const wood = production ? "+5,88 / 9 с" : "+8,82 / 9 с";
+    if (production) {
+      await expect(page.locator("#workshop")).toHaveCount(0);
+      await expect(page.locator("#tile-kicker")).toHaveText("ПРОИЗВОДСТВО");
+    } else {
+      await page.locator("#workshop").click();
+      await expect(page.locator("#food-effect")).toHaveText("−2%");
+      await expect(page.locator("#modal-body")).toContainText("+2,94");
+      await page.locator("#workshop-confirm").click();
+    }
+    await expect(page.locator("#wood-rate")).toHaveText(wood);
     await page.reload();
-    await expect(page.locator("#wood-rate")).toHaveText("+8,82 / 9 с");
+    await expect(page.locator("#wood-rate")).toHaveText(wood);
     await expect(page.locator("#food-rate")).toHaveText("+27 / 9 с");
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "src",

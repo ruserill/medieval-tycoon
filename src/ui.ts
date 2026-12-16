@@ -43,6 +43,7 @@ import {
   GROVE_RADIUS,
   radiusLabel,
   specialtyRadius,
+  WORKSHOP_UPGRADES,
   workshopOffer,
   specialtyOffer,
   isWorkshop,
@@ -783,7 +784,11 @@ export function tilePanel(
     }
     if (isWorkshop(t)) {
       const offer = workshopOffer(s, t);
-      kicker = `ПРОИЗВОДСТВО · УР. ${t.tier ?? 1} / 3`;
+      kicker = WORKSHOP_UPGRADES
+        ? `ПРОИЗВОДСТВО · УР. ${t.tier ?? 1} / 3`
+        : t.tier
+          ? `ПРОИЗВОДСТВО · УР. ${t.tier}`
+          : "ПРОИЗВОДСТВО";
       if (connected && offer)
         detail += `<button id="workshop" class="secondary">${icon("plus")}Улучшить до ур. ${offer.next}</button>`;
     }

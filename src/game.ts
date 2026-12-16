@@ -564,7 +564,10 @@ export function housePreview(s: State, t: Tile, info = stats(s)) {
     delta: incomeDelta(info.income, after.income),
   };
 }
+// Production keeps existing workshop tiers and their output but stops new purchases.
+export const WORKSHOP_UPGRADES = !import.meta.env?.PROD;
 export function workshopOffer(s: State, t: Tile) {
+  if (!WORKSHOP_UPGRADES) return;
   if (!isWorkshop(t) || !t.revealed || getTile(s, t.x, t.y) !== t) return;
   const tier = t.tier ?? 1;
   if (tier >= 3) return;
