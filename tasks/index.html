@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#183929" />
+    <meta name="robots" content="noindex" />
+    <title>Задачи разработки · Тихая долина</title>
+    <link rel="icon" href="/art/crest.svg" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="brand" href="/"
+          ><img src="/art/crest.svg" alt="" width="46" height="46" />Тихая
+          долина</a
+        >
+        <nav>
+          <a href="https://github.com/ruserill/medieval-tycoon/issues"
+            >GitHub Issues</a
+          ><a class="play" href="/">К игре</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <h1>Задачи разработки</h1>
+          <p id="summary" role="status">Получаем задачи из GitHub…</p>
+        </div>
+        <button id="reload" type="button" disabled>
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M17 4v5h-5M16.7 9a7 7 0 1 0-1.8 6" /></svg
+          >Обновить
+        </button>
+      </div>
+      <section aria-label="Отбор задач" id="filters" hidden>
+        <div id="states" role="group" aria-label="Статус"></div>
+        <div class="tools">
+          <input
+            type="search"
+            id="query"
+            placeholder="Название или номер задачи"
+            aria-label="Поиск по названию или номеру задачи"
+          />
+          <select id="role" aria-label="Роль">
+            <option value="">Все роли</option>
+          </select>
+          <span id="count" aria-live="polite"></span>
+        </div>
+      </section>
+      <div id="board" aria-busy="true"></div>
+      <noscript
+        >Для отображения доски нужен JavaScript. Все карточки доступны в GitHub
+        Issues.</noscript
+      >
+    </main>
+    <footer class="wrap">
+      <a href="https://github.com/ruserill/medieval-tycoon/issues?q=is%3Aissue"
+        >Все задачи на GitHub</a
+      >
+      <span>Статус «В проде» означает, что обновление опубликовано.</span>
+    </footer>
+    <script type="module" src="/src/tasks.ts"></script>
+  </body>
+</html>

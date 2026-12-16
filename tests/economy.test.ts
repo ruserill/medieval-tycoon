@@ -75,19 +75,20 @@ describe("production and village occupations", () => {
     const before = serialize(s);
     const offer = specialtyOffer(s, edge, "food")!;
     expect(offer.cost.gold).toBe(0);
-    expect(offer.change.food).toBe(2.5);
+    // Both local farms are inside the working mill radius.
+    expect(offer.change.food).toBe(5);
     expect(serialize(s)).toBe(before);
     const start = stats(s).income;
     expect(specialize(s, edge, "food")).toBeNull();
     expect(hub.specialty).toBe("food");
     expect(edge.specialty).toBeUndefined();
-    expect(stats(s).income.food).toBe(start.food + 2.5);
+    expect(stats(s).income.food).toBe(start.food + 5);
     expect(specialize(s, edge, "food")).toBeTruthy();
     expect(s.resources.gold).toBe(gold);
     const change = specialtyOffer(s, hub, "gold")!;
     expect(change).toMatchObject({
       cost: { gold: 500 },
-      change: { food: -2.5, gold: 38.75 },
+      change: { food: -5, gold: 38.75 },
     });
     expect(specialize(s, edge, "gold")).toBeNull();
     expect(stats(s).income.gold).toBe(start.gold + 38.75);
@@ -218,7 +219,7 @@ describe("production and village occupations", () => {
         ),
       ).toBe(info.baseIncome[r]);
     s.resources.food = 0;
-    expect(stats(s).income.gold).toBeCloseTo(info.baseIncome.gold * 0.7);
+    expect(stats(s).income.gold).toBeCloseTo(info.baseIncome.gold * 0.9);
     expect(stats(s).income.food).toBe(info.baseIncome.food);
   });
 });

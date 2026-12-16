@@ -5,6 +5,9 @@ import {
   stats,
   area,
   routeLink,
+  isConnected,
+  restoreLandmark,
+  network,
   type Tile,
 } from "../src/game.ts";
 import {
@@ -17,7 +20,7 @@ import {
 import { parseSave, serialize } from "../src/save.ts";
 import { demoFor } from "../src/demo.ts";
 import { demolish } from "../src/demolition.ts";
-import { travelAt } from "../src/traffic.ts";
+import { travelAt, villagePaths, chapelWalks } from "../src/traffic.ts";
 import { deliveryAt } from "../src/delivery.ts";
 
 function clearing() {
@@ -83,7 +86,7 @@ describe("two approaches and road repair", () => {
       a = tile(0, 0),
       b = tile(3, 3);
     tile(3, 0).terrain = "water";
-    tile(0, 2).building = "house";
+    tile(0, 2).building = "well";
     const before = serialize(s);
     for (const bend of ["x", "y"] as const)
       expect(buildRoad(s, a, b, { bend }).error).toBeTruthy();
@@ -165,4 +168,91 @@ describe("travellers stay on the deck", () => {
       }
     },
   );
+});
+
+describe("one free passage between streets", () => {
+  it.each([
+    "chapel",
+    "windmill",
+    "farm",
+    "lumber",
+    "mine",
+    "house",
+    "tower",
+  ] as const)(
+    "links roads through a %s without changing its tile or charging twice",
+    (building) => {
+      const { s, tile } = clearing();
+      const yard = tile(0, 2);
+      if (building === "tower") yard.terrain = "hill";
+      if (building === "mine") yard.terrain = "vein";
+      yard.building = building;
+      const original = structuredClone(yard),
+        before = s.resources.gold;
+      const far = tile(0, 4);
+      const plan = buildRoad(s, tile(0, 0), far);
+      expect(plan.error).toBeNull();
+      expect(plan.sites).toEqual([tile(0, 1), tile(0, 3)]);
+      expect(s.resources.gold).toBe(before - 16);
+      expect(yard).toEqual(original);
+      expect(isConnected(s, far)).toBe(true);
+      expect(isConnected(s, yard)).toBe(true);
+      const route = villagePaths(s).find((path) => path.at(-1) === far)!;
+      expect(route).toContain(yard);
+      expect(
+        travelAt({ path: route, offset: 0, stepMs: 1000, outfit: 0 }, 2000)
+          .alpha,
+      ).toBe(0);
+      const copy = parseSave(serialize(s))!;
+      expect(isConnected(copy, getTile(copy, 0, 4)!)).toBe(true);
+      expect(demolish(s, tile(0, 1))).toBeNull();
+      expect(isConnected(s, far)).toBe(false);
+      expect(repairRoad(s, far)?.error).toBeNull();
+      expect(isConnected(s, far)).toBe(true);
+      expect(yard).toEqual(original);
+    },
+  );
+  it("connects both sides on restoration, including a turn to the chapel, with no road through ruins", () => {
+    const { s, tile } = clearing(),
+      church = tile(2, 0);
+    church.building = "chapel";
+    church.ruined = true;
+    s.resources.wood = 90;
+    tile(1, 0).building = tile(2, 1).building = "road";
+    expect(isConnected(s, tile(2, 1))).toBe(false);
+    expect(restoreLandmark(s, church)).toBeNull();
+    expect(isConnected(s, tile(2, 1))).toBe(true);
+    expect(chapelWalks(s)[0].path).toEqual([church, tile(1, 0), tile(0, 0)]);
+    expect(buildRoad(s, church, tile(2, 2))).toMatchObject({
+      price: 8,
+      error: null,
+    });
+    expect(isConnected(s, tile(2, 2))).toBe(true);
+  });
+  it("never uses a row of touching buildings as a street, even in reverse or for automatic repair", () => {
+    const { s, tile } = clearing();
+    tile(0, 1).building = "house";
+    tile(0, 2).building = "chapel";
+    tile(0, 3).building = "road";
+    const a = tile(0, 0),
+      b = tile(0, 4);
+    const original = serialize(s);
+    for (const [start, end] of [
+      [a, b],
+      [b, a],
+    ]) {
+      expect(buildRoad(s, start, end).error).toContain("Между зданиями");
+    }
+    expect(isConnected(s, tile(0, 1))).toBe(true);
+    expect(isConnected(s, tile(0, 2))).toBe(false);
+    expect(isConnected(s, b)).toBe(false);
+    expect(network(s).has("0,3")).toBe(false);
+    expect(chapelWalks(s)).toHaveLength(0);
+    expect(serialize(s)).toBe(original);
+    const repair = repairPlan(s, b)!;
+    expect(repair.sites.length).toBeGreaterThan(0);
+    expect(repair.sites.every((n) => !n.building)).toBe(true);
+    expect(repairRoad(s, b)?.error).toBeNull();
+    expect(isConnected(s, b)).toBe(true);
+  });
 });

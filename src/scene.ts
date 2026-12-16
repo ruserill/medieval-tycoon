@@ -5,6 +5,7 @@ import {
   quarryTexture,
 } from "./biome-art";
 import { capitalScope, villageScope } from "./town-scope";
+import type { Tool } from "./ui";
 import { isGemSite, isMountain } from "./world";
 import { makeCraftTextures } from "./craft-art";
 import { isCraft } from "./levels";
@@ -28,7 +29,9 @@ import { FOG_BLOCK, mistFrame, paintMist } from "./mist";
 import { RUIN_CENTER, RUIN_HEIGHT, ruinTexture, hasRuinDetail } from "./ruins";
 import {
   type State,
-  type Buildable,
+  canClear,
+  WINDMILL_RADIUS,
+  millReport,
   area,
   productionRadius,
   productionPreview,
@@ -36,6 +39,7 @@ import {
   housePreview,
   isSettlement,
   carriesRoad,
+  isPassage,
   townCentre,
   townCells,
   townMidpoint,
@@ -81,7 +85,7 @@ import {
   courtyardStyle,
 } from "./town-art";
 import { roadChoices, repairPlan, type RoadPlan } from "./roads";
-import { journeys, travelAt, type Journey } from "./traffic";
+import { chapelWalks, journeys, travelAt, type Journey } from "./traffic";
 import {
   PEOPLE_SHEET,
   PERSON_GROUND,
@@ -137,7 +141,7 @@ function scenery(state: State) {
     fields,
     plots,
     ruins: visibleRuins(state, roads),
-    people: journeys(state),
+    people: [...journeys(state), ...chapelWalks(state, roads)],
     deliveries: deliveries(state, roads),
     towers: state.tiles.filter((t) => t.building === "tower"),
   };
@@ -166,7 +170,7 @@ export class ValleyScene extends Phaser.Scene {
   private landscape?: ReturnType<typeof scenery>;
   private preview?: Phaser.GameObjects.Graphics;
   private plan?: RoadPlan;
-  private tool: "inspect" | Buildable = "inspect";
+  private tool: Tool = "inspect";
   public roadStart?: Tile;
   public hovered?: (tile?: Tile) => void;
   public gestureStarted?: () => void;
@@ -454,6 +458,19 @@ export class ValleyScene extends Phaser.Scene {
       | Tile
       | undefined;
     if (this.overview) return ground;
+    if (this.tool === "clear") {
+      // The centre of a plot always targets the actual ground. Outside it,
+      // the canopy or roof that the player can see takes priority.
+      if (ground) {
+        const centre = position(ground);
+        if (
+          Math.abs(pos.x - centre.x) / W + Math.abs(pos.y - centre.y) / H <
+          0.68
+        )
+          return ground;
+      }
+      return hit?.revealed && (hit.building || canClear(hit)) ? hit : ground;
+    }
     if (objects[0]?.getData("discovery") || objects[0]?.getData("price"))
       return hit;
     // Keep individual ground cells selectable, including every town entrance.
@@ -539,9 +556,13 @@ export class ValleyScene extends Phaser.Scene {
     this.repeatTimer = undefined;
   }
 
-  public setTool(tool: "inspect" | Buildable, start?: Tile) {
+  public setTool(tool: Tool, start?: Tile) {
     this.stopHold();
-    const changesMap = tool === "road" || this.tool === "road";
+    const changesMap =
+      tool === "road" ||
+      this.tool === "road" ||
+      tool === "clear" ||
+      this.tool === "clear";
     this.tool = tool;
     this.roadStart = start;
     this.showPlan();
@@ -556,10 +577,13 @@ export class ValleyScene extends Phaser.Scene {
     line.lineStyle(2, color).fillStyle(color, 0.28);
     // Only new construction gets an overlay. Existing streets and the
     // four cells of each courtyard stay clear even when the route continues.
-    const sites = new Set(plan.sites);
-    for (const t of sites)
+    for (const t of plan.sites)
       line.fillPoints(diamond(t), true).strokePoints(diamond(t), true);
-    line.lineStyle(5, color, 0.8);
+    this.traceNewRoad(line.lineStyle(5, color, 0.8), plan);
+  }
+
+  private traceNewRoad(line: Phaser.GameObjects.Graphics, plan: RoadPlan) {
+    const sites = new Set(plan.sites);
     for (let i = 1; i < plan.path.length; i++) {
       const a = plan.path[i - 1],
         b = plan.path[i];
@@ -989,13 +1013,22 @@ export class ValleyScene extends Phaser.Scene {
           .setOrigin(0.5, TOWN_GROUND / TOWN_HEIGHT),
       );
     }
+    // Water seams go under the overhanging soil. The dry grid still
+    // outlines the whole top of each bank and the road can meet the deck.
+    const waterGrid = this.add.graphics().lineStyle(1.5, 0x24648b, 0.82);
+    this.world.add(waterGrid);
+    for (const t of sorted)
+      if (t.revealed && t.terrain === "water")
+        waterGrid.strokePoints(diamond(t), true);
     drawTerrainDetails(this, this.world, s, sorted, this.ruins);
     // Cover the exposed soil on the adjacent meadow's cut edge. The lot
     // shares a flat surface with it, even while the next plots are veiled.
     for (const t of villageGrounds) previewRuin(t, "-base");
     // Draw the grid after all terrain so the next row cannot cover its edges.
     const frontier =
-      this.tool === "road" ? [] : sorted.filter((t) => canReveal(s, t));
+      this.tool === "road" || this.tool === "clear"
+        ? []
+        : sorted.filter((t) => canReveal(s, t));
     const grid = this.add.graphics();
     this.world.add(grid);
     grid.fillStyle(0xfff0c4, 0.32).lineStyle(2, 0xf3d68b, 1);
@@ -1005,7 +1038,7 @@ export class ValleyScene extends Phaser.Scene {
     }
     grid.lineStyle(1.5, 0x415c37, 0.85);
     for (const t of sorted) {
-      if (t.revealed && t.partOf === undefined)
+      if (t.revealed && t.terrain !== "water" && t.partOf === undefined)
         grid.strokePoints(footprint(s, t), true);
     }
     const paths = this.add.graphics();
@@ -1209,9 +1242,11 @@ export class ValleyScene extends Phaser.Scene {
           ? 65
           : t.building === "tower" || t.building === "manor"
             ? 88
-            : t.building === "mine"
-              ? 35
-              : 46;
+            : t.building === "royalMine"
+              ? 54
+              : t.building === "mine"
+                ? 35
+                : 46;
         return { tile: t, x, top: y - height, bottom: y + 15, half: 31 };
       });
     const quotes = frontier.map((tile) => {
@@ -1419,7 +1454,8 @@ export class ValleyScene extends Phaser.Scene {
     const labels = this.add.graphics();
     this.world!.add(labels);
     for (const t of [start, ...choices.keys()]) {
-      if (t === start ? isSettlement(t) : carriesRoad(t)) continue;
+      if (isPassage(t) || (t === start ? isSettlement(t) : carriesRoad(t)))
+        continue;
       const p = position(t);
       const plan = choices.get(t);
       const label = this.priceLabel(
@@ -1667,15 +1703,16 @@ export class ValleyScene extends Phaser.Scene {
     if (!this.highlight || !this.selected) return;
     const g = this.highlight.clear();
     const t = this.selected;
+    if (this.tool === "clear") {
+      g.lineStyle(3, 0xe85e36, 1).strokePoints(diamond(t), true);
+      return;
+    }
     const kind = t.building ?? this.tool;
     this.drawTownScope(g, t);
     if (this.tool === "inspect" && !this.overview && t.revealed && t.building) {
       const plan = repairPlan(this.state(), t);
       if (plan) {
-        g.lineStyle(3, 0xba5833, 0.8).strokePoints(
-          plan.path.map(position),
-          false,
-        );
+        this.traceNewRoad(g.lineStyle(3, 0xba5833, 0.8), plan);
         for (const site of plan.sites) {
           const points = diamond(site);
           g.lineStyle(3, 0xb3512d)
@@ -1685,6 +1722,46 @@ export class ValleyScene extends Phaser.Scene {
           const p = position(site);
           g.fillStyle(0xffebbe).fillCircle(p.x, p.y, 4);
         }
+      }
+    }
+    if (
+      t.revealed &&
+      kind === "windmill" &&
+      this.tool === "inspect" &&
+      !this.overview
+    ) {
+      const s = this.state();
+      const { active, fields } = millReport(s, t, stats(s));
+      const r = WINDMILL_RADIUS;
+      const edge = [
+        diamond({
+          x: Math.max(-WORLD_RADIUS, t.x - r),
+          y: Math.max(-WORLD_RADIUS, t.y - r),
+        })[0],
+        diamond({
+          x: Math.min(WORLD_RADIUS, t.x + r),
+          y: Math.max(-WORLD_RADIUS, t.y - r),
+        })[1],
+        diamond({
+          x: Math.min(WORLD_RADIUS, t.x + r),
+          y: Math.min(WORLD_RADIUS, t.y + r),
+        })[2],
+        diamond({
+          x: Math.max(-WORLD_RADIUS, t.x - r),
+          y: Math.min(WORLD_RADIUS, t.y + r),
+        })[3],
+      ];
+      const color = active ? 0xffde69 : 0xc4eaff;
+      g.lineStyle(4, 0x57341c, 0.8).strokePoints(edge, true);
+      g.lineStyle(2, color, 1).strokePoints(edge, true);
+      for (const plot of fields) {
+        const points = diamond(plot, 0.89);
+        g.fillStyle(color, 0.27)
+          .fillPoints(points, true)
+          .lineStyle(4, 0x623612, 0.75)
+          .strokePoints(points, true)
+          .lineStyle(2, color, 1)
+          .strokePoints(points, true);
       }
     }
     if (
@@ -1767,7 +1844,7 @@ export class ValleyScene extends Phaser.Scene {
       t.revealed || this.ruins.has(t)
         ? footprint(this.state(), this.selected)
         : diamond(this.selected);
-    if (this.tool === "road" && isSettlement(t)) {
+    if (this.tool === "road" && (isSettlement(t) || isPassage(t))) {
       this.highlight.lineStyle(2, 0xffe6a1).strokePoints(points, true);
       return;
     }

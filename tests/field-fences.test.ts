@@ -54,13 +54,13 @@ describe("field fences", () => {
     expect(fieldFenceMask(s, at(2, 1), after)).toBe(0);
   });
 
-  it("leaves road, bridge and settlement approaches open without exposing hidden plots", () => {
+  it("leaves road and bridge entrances open and keeps fences beside the entire town", () => {
     const { s, at } = farmyard();
     const field = at(1, 0),
       entrance = at(2, 0);
     const { fields } = stats(s);
     expect(fieldFenceMask(s, field, fields)).toBe(1);
-    for (const kind of ["road", "bridge", "manor", "village"] as const) {
+    for (const kind of ["road", "bridge"] as const) {
       entrance.building = kind;
       entrance.revealed = true;
       expect(fieldFenceMask(s, field, fields)).toBe(0);
@@ -68,6 +68,27 @@ describe("field fences", () => {
       expect(fieldFenceMask(s, field, fields)).toBe(1);
     }
   });
+
+  it.each(["village", "manor"] as const)(
+    "fences all eight edges next to a 2×2 %s",
+    (building) => {
+      const { s, at } = farmyard();
+      for (const [side, dx, dy] of [
+        [1, 1, 0],
+        [2, -1, 0],
+        [4, 0, 1],
+        [8, 0, -1],
+      ]) {
+        for (const k of [0, 1]) {
+          const next = at(dx * 2 + k * dy, dy * 2 + k * dx);
+          next.building = building;
+          if (k) next.partOf = 1;
+          const field = at(dx + k * dy, dy + k * dx);
+          expect(fieldFenceMask(s, field, stats(s).fields) & side).toBe(side);
+        }
+      }
+    },
+  );
 
   it("tracks the actual harvest when a plot is left fallow, replanted or disconnected", () => {
     const { s, at } = farmyard();

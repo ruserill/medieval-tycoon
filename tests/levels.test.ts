@@ -140,7 +140,7 @@ describe("settlement growth and the royal storehouse", () => {
     const active = reload(s);
     expect(active.materials.stone).toBeCloseTo(stone + 12.1);
     active.resources.food = 0;
-    expect(stats(active).materialIncome.stone).toBe(7);
+    expect(stats(active).materialIncome.stone).toBe(9);
     for (const t of active.tiles) if (t.building === "road") delete t.building;
     expect(stats(active).materialIncome.stone).toBe(0);
     advance(active, 9);

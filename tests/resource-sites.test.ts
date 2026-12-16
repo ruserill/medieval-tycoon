@@ -125,8 +125,8 @@ describe("permanent deposits and production sites", () => {
         expect(buildError(s, site, "road", true)).toBeTruthy();
         expect(build(s, site, "road", true)).toBeTruthy();
         expect(endpointError(s, site, true)).toBeTruthy();
-        expect(roadChoices(s, home).has(site)).toBe(false);
-        expect(roadChoices(s, home).has(end)).toBe(false);
+        expect(roadChoices(s, home).has(site)).toBe(mine);
+        expect(roadChoices(s, home).has(end)).toBe(mine);
         for (const [a, b] of [
           [home, end],
           [site, site],
@@ -138,12 +138,17 @@ describe("permanent deposits and production sites", () => {
           expect(blocked.error).toMatch(/защищена/);
         }
         const [x, y] = roadVariants(s, home, at(2, 2));
-        expect(x.error).toMatch(/защищена/);
+        if (mine) {
+          expect(x.error).toBeNull();
+          expect(x.sites).not.toContain(site);
+          expect(x.price).toBe((crew ? 0 : 19000) + 5000 + 3 * 8);
+        } else expect(x.error).toMatch(/защищена/);
         expect(y.error).toBeNull();
         expect(planRoad(s, home, at(2, 2)).axis).toBe("y");
-        expect(
-          buildRoad(s, home, at(2, 2), { bend: "x", hire: true }).error,
-        ).toBeTruthy();
+        if (!mine)
+          expect(
+            buildRoad(s, home, at(2, 2), { bend: "x", hire: true }).error,
+          ).toBeTruthy();
         expect(serialize(s)).toBe(before);
         expect(parseSave(before)).toEqual(s);
       }

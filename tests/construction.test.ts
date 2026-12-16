@@ -89,14 +89,16 @@ describe("settler families", () => {
   it("rejects a loss to the whole treasury, even if the house by itself earns gold", () => {
     const s = demoTowns();
     s.improvements.ledger = 10;
-    s.resources.food = 123;
+    // A larger base makes the one-point rounding boundary matter even with the 10% cap.
+    getTile(s, -2, 7)!.building = "royalMine";
+    s.resources.food = 295;
     const t = getTile(s, 1, 1)!;
     const raw = serialize(s);
     expect(housePreview(s, t)).toMatchObject({
       connected: true,
       employed: false,
-      gold: 13.32,
-      delta: { gold: -1.08 },
+      gold: 16.74,
+      delta: { gold: -0.16 },
     });
     expect(buildError(s, t, "house")).toMatch(/нехватки еды/);
     expect(build(s, t, "house")).toMatch(/нехватки еды/);
@@ -296,7 +298,7 @@ describe("straight roads and bridges", () => {
     tile(0, 4).revealed = true;
     reject(tile(6, 0));
     reject({ ...end });
-    tile(2, 0).building = "house";
+    tile(2, 0).building = "well";
     reject();
     reject(tile(2, 0));
     delete tile(2, 0).building;
@@ -394,8 +396,8 @@ describe("village streets", () => {
         villages: 1,
         population: 420 + 35 + 4,
         baseIncome: { gold: 235 + 80 + 18 },
-        supply: { normal: 230, percent: -3 },
-        income: { gold: 323.01 },
+        supply: { normal: 230, percent: -1 },
+        income: { gold: 329.67 },
       });
       const saved = decodeSave(serialize(s))!;
       expect(isConnected(saved, getTile(saved, 3, 5)!)).toBe(true);
@@ -446,8 +448,8 @@ describe("village streets", () => {
       villages: 2,
       population: 420 + 2 * 35,
       baseIncome: { gold: 235 + 2 * 80 },
-      supply: { normal: 245, percent: -5 },
-      income: { gold: 375.25 },
+      supply: { normal: 245, percent: -2 },
+      income: { gold: 387.1 },
     });
     const persisted = decodeSave(serialize(s))!;
     expect(stats(persisted).villages).toBe(2);
@@ -467,7 +469,7 @@ describe("village streets", () => {
     expect(build(s, mill, "lumber")).toBeNull();
     expect(stats(s).fields.has(village)).toBe(false);
     expect(stats(s).baseIncome).toMatchObject({ food: 6, wood: 1 });
-    expect(stats(s).income).toMatchObject({ food: 6, wood: 0.97 });
+    expect(stats(s).income).toMatchObject({ food: 6, wood: 0.99 });
   });
 });
 
@@ -559,9 +561,10 @@ describe("the eight neighbours of a farm and a sawmill", () => {
     expect(build(s, tile(1, 0), "farm")).toMatch(/дорога/);
     expect(build(s, tile(0, 1), "road")).toBeNull();
     expect(build(s, tile(1, 2), "road")).toBeNull();
+    expect(isConnected(s, tile(1, 2))).toBe(false);
     expect(build(s, tile(0, 2), "farm")).toBeNull();
     expect(build(s, tile(2, 1), "farm")).toMatch(/дорога/);
-    expect(isConnected(s, tile(1, 2))).toBe(false);
+    expect(isConnected(s, tile(1, 2))).toBe(true);
     expect(build(s, center, "farm")).toBeNull();
     delete tile(0, 1).building;
     expect(stats(s).fields.size).toBe(0);

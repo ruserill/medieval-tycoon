@@ -1,5 +1,9 @@
 import {
   type Tile,
+  stats,
+  isPassage,
+  passageError,
+  roadNode,
   type State,
   COSTS,
   FLATTEN_GOLD,
@@ -47,6 +51,7 @@ export function endpointError(
     return "Выберите открытую клетку.";
   if (t.terrain === "water")
     return "Для моста нужны две точки на суше по разным берегам.";
+  if (isPassage(t) && !replace) return null;
   const protectedSite = roadSiteError(t);
   if (protectedSite) return protectedSite;
   if (t.building && !carriesRoad(t) && !(replace && canReplaceWithRoad(t)))
@@ -106,7 +111,14 @@ function pricePath(
       );
     if (prev && !routeLink(prev, t))
       return fail("Нельзя пересекать мост поперёк.");
-    if (carriesRoad(t)) continue;
+    if (replace && isPassage(t) && path.length > 1)
+      return fail(
+        roadSiteError(t) ||
+          "Путь перекрыт постройкой. Заменять здания целой линией нельзя.",
+      );
+    const passage = prev && passageError(prev, t);
+    if (passage) return fail(passage);
+    if (carriesRoad(t) || (isPassage(t) && !replace)) continue;
     const protectedSite = roadSiteError(t);
     if (protectedSite) return fail(protectedSite);
     if (t.building && !replace)
@@ -173,7 +185,7 @@ export function planRoad(
   to: Tile,
   options: RoadOptions = {},
 ): RoadPlan {
-  const replace = !!options.replace && from === to && canReplaceWithRoad(from);
+  const replace = !!options.replace;
   if (options.bend || from.x === to.x || from.y === to.y)
     return segments(s, from, to, options.bend ?? "x", replace);
   // Suggest a usable, affordable route. The player chooses before anything is built.
@@ -191,8 +203,11 @@ function commit(s: State, plan: RoadPlan, hire = false) {
   const error = prepareGround(s, plan.sites, hire);
   if (error) return { ...plan, error };
   s.resources.gold -= plan.price - plan.earthworks.price;
+  // Only mutate the cells in the quote. A through-building keeps all its data.
+  let site = 0;
   for (const [i, t] of plan.path.entries()) {
-    if (carriesRoad(t)) continue;
+    if (t !== plan.sites[site]) continue;
+    site++;
     delete t.tier;
     delete t.ruined;
     if (t.terrain === "water") {
@@ -240,6 +255,7 @@ function repairPath(
   origin: Tile,
   roads: ReadonlySet<string>,
   allowQuarry: boolean,
+  avoid?: ReadonlySet<Tile>,
 ) {
   type Step = {
     tile: Tile;
@@ -324,13 +340,16 @@ function repairPath(
         const n = getTile(s, prev.x + dx, prev.y + dy);
         if (
           !n?.revealed ||
+          avoid?.has(n) ||
           tooWide(prev, n) ||
           !routeLink(prev, n) ||
-          roadSiteError(n) ||
-          (n.building && !carriesRoad(n))
+          passageError(prev, n) ||
+          (!isPassage(n) && roadSiteError(n)) ||
+          (n.building && !roadNode(n))
         )
           break;
         if (
+          !n.building &&
           n.terrain === "hill" &&
           (!allowQuarry || earthworksPlan(s, [n]).locked)
         )
@@ -354,8 +373,8 @@ function repairPath(
           via,
           parent: step,
           sequence: ++sequence,
-          sites: step.sites + via.filter((t) => !carriesRoad(t)).length,
-          hills: step.hills + Number(n.terrain === "hill"),
+          sites: step.sites + via.filter((t) => !roadNode(t)).length,
+          hills: step.hills + Number(!n.building && n.terrain === "hill"),
           forests: step.forests + Number(n.terrain === "forest"),
           length: step.length + via.length,
         };
@@ -370,7 +389,7 @@ function repairPath(
   }
 }
 
-export function repairPlan(s: State, origin: Tile, roads = network(s)) {
+function cheapestRepair(s: State, origin: Tile, roads: Set<string>) {
   if (
     s.level < UNLOCK.road ||
     getTile(s, origin.x, origin.y) !== origin ||
@@ -391,6 +410,24 @@ export function repairPlan(s: State, origin: Tile, roads = network(s)) {
   const direct = repairPath(s, origin, roads, true);
   return direct && (!easy || direct.price < easy.price) ? direct : easy;
 }
+// Only auto-connects may detour. Never reroute a player's chosen endpoints.
+// A short path around wheat is worth up to six more ordinary road plots.
+export function repairPlan(
+  s: State,
+  origin: Tile,
+  roads = network(s),
+  fields?: ReadonlySet<Tile>,
+) {
+  const plan = cheapestRepair(s, origin, roads);
+  if (!plan || origin.building !== "windmill") return plan;
+  const wheat = fields ?? stats(s).fields;
+  if (!plan.sites.some((t) => wheat.has(t))) return plan;
+  const around = repairPath(s, origin, roads, false, wheat);
+  return around && around.price <= plan.price + 6 * COSTS.road.gold
+    ? around
+    : plan;
+}
+
 export function repairRoad(s: State, origin: Tile) {
   const plan = repairPlan(s, origin);
   return plan ? commit(s, plan, true) : undefined;

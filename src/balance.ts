@@ -7,6 +7,7 @@ export const VILLAGE_POPULATION = 35;
 export const GOLD_PER_POINT = 100;
 export const FIRST_TASK_TAPS = 40;
 export const MINE_INCOME = 100;
+export const ROYAL_MINE_INCOME = 250;
 export const HOUSE = {
   price: 1500,
   residents: 4,
@@ -19,6 +20,7 @@ export const FLATTEN_GOLD = 5000;
 export const MOUNTAIN_LEVEL = 35;
 // User's 3×3 layout replaces the PDF's wider farm radius in this prototype.
 export const FARM_RADIUS = 1;
+export const WINDMILL_RADIUS = 6;
 export const SCOUT_RADIUS = 4;
 // Village occupations follow the two local objectives in the first chapter.
 export const HEART_LEVEL = 7;
@@ -46,7 +48,7 @@ export const TEST_BALANCE = {
   residentsPerFood: 2,
   abundantRatio: 1.5,
   surplusBonus: 10,
-  shortagePenalty: 30,
+  shortagePenalty: 10,
 };
 
 // Display prices. The specialist strength schedule includes the final

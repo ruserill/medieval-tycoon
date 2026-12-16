@@ -1,7 +1,9 @@
 import { ACTIVE_TICKS, ACTIVE_TAPS } from "./gems.ts";
 import {
   build,
+  CHAPTER_LEVELS,
   LEVEL_CAP,
+  emptyResearch,
   CRAFT_KEYS,
   CRAFTS,
   MATERIALS,
@@ -11,6 +13,7 @@ import {
   extendWorld,
   getTile,
   classicValley as newGame,
+  newGame as campaign,
   reveal,
   stats,
   townCentre,
@@ -290,6 +293,106 @@ function artValley(level: number) {
 }
 
 export function demoFor(name: string | null, atLevel = 0) {
+  if (name === "promotion") {
+    const level =
+      Number.isInteger(atLevel) && atLevel >= 2
+        ? Math.min(CHAPTER_LEVELS, atLevel)
+        : 8;
+    const state = artValley(level);
+    state.improvements = emptyResearch();
+    const center = { title: "Столица", icon: "crown", x: 0, y: 0 };
+    return {
+      name,
+      state,
+      title: "Королевская грамота",
+      intro: "Посмотрите, что открывается при повышении уровня столицы.",
+      sites: [center],
+      view: { selected: center, center, zoom: 1.2 },
+    };
+  }
+  if (name === "mill") {
+    const state = demoValley();
+    const at = (x: number, y: number) => getTile(state, x, y)!;
+    // The eastern farm crosses the boundary. Only its western row is milled.
+    // A second patch by the road makes the full bonus easy to compare.
+    for (let x = -9; x <= -4; x++) {
+      for (let y = -3; y <= 3; y++) {
+        const t = at(x, y);
+        t.revealed = true;
+        if (x >= -7 && x <= -5 && y > 0 && y < 3) t.terrain = "grass";
+      }
+    }
+    countLand(state);
+    const mill = at(-7, 0),
+      chapel = at(7, 1);
+    for (const site of [mill, chapel]) {
+      site.terrain = "grass";
+      site.building = site === mill ? "windmill" : "chapel";
+      site.ruined = true;
+    }
+    state.resources.gold = 30000;
+    must(buildRoad(state, at(-4, 0), at(-6, 0)).error);
+    must(build(state, at(-6, 1), "farm"));
+    must(restoreLandmark(state, mill));
+    must(restoreLandmark(state, chapel));
+    const sites = [
+      { title: "Мельница", icon: "wheat", x: mill.x, y: mill.y },
+      { title: "Край зоны", icon: "farm", x: 0, y: -4 },
+      { title: "Часовня", icon: "house", x: chapel.x, y: chapel.y },
+      { title: "Мост", icon: "road", x: 5, y: 0 },
+    ];
+    return {
+      name,
+      state,
+      title: "От поля до мельницы",
+      intro:
+        "Выберите мельницу, чтобы увидеть поля с двойным урожаем. У часовни за рекой священник идёт по мосту в деревню и обратно.",
+      sites,
+      view: {
+        selected: sites[0],
+        center: { x: -4, y: -1 },
+        zoom: 1.25,
+        fitWidth: 560,
+      },
+    };
+  }
+  if (name === "mines") {
+    // Use natural deposits on the campaign map and the real road entrances.
+    const state = campaign(Date.now(), 7);
+    const at = (x: number, y: number) => getTile(state, x, y)!;
+    state.level = 8;
+    state.resources.gold = 30000;
+    state.gems.balance = 100;
+    for (const t of state.tiles) t.revealed = distance(t) <= 16;
+    countLand(state);
+    const sites = [
+      { title: "Обычная", icon: "coin", x: 4, y: 4 },
+      { title: "Королевская", icon: "crown", x: 6, y: 9 },
+      { title: "Жила", icon: "compass", x: -2, y: 9 },
+    ];
+    must(buildRoad(state, at(0, 0), at(0, 4)).error);
+    must(buildRoad(state, at(0, 4), at(3, 4)).error);
+    // Two farms keep food at equilibrium so both gold rates are stable.
+    must(build(state, at(3, 3), "farm"));
+    must(build(state, at(1, 1), "farm"));
+    must(build(state, at(4, 4), "mine"));
+    must(build(state, at(6, 9), "royalMine"));
+    state.resources.food = stats(state).supply.normal;
+    return {
+      name,
+      state,
+      title: "Золотые копи",
+      intro:
+        "Обычная шахта даёт 100 золота у дороги, королевская — 250 без неё. Выберите свободную жилу и постройте любую за пробную валюту.",
+      sites,
+      view: {
+        selected: sites[1],
+        center: { x: 5, y: 6.5 },
+        zoom: 1.65,
+        fitWidth: 310,
+      },
+    };
+  }
   if (name === "art") {
     const level =
       Number.isInteger(atLevel) && atLevel >= 1 && atLevel <= 11 ? atLevel : 1;

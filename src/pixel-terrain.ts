@@ -1,15 +1,13 @@
 import type Phaser from "phaser";
-import { isCraft } from "./levels";
 import {
   type State,
   type Tile,
   type RuinSight,
   getTile,
   directions,
-  routeLink,
+  streetLink,
   isSettlement,
-  isDecoration,
-  carriesRoad,
+  isRoute,
   townCentre,
 } from "./world.ts";
 import type { Ctx } from "./drawing.ts";
@@ -375,29 +373,6 @@ export function layer(
 
 // Buildings on a street get the matching half of the approach. Ignore
 // decorative plots and the streetless sides of a bridge.
-function street(a: Tile, b: Tile) {
-  if (
-    a.ruined ||
-    b.ruined ||
-    !a.building ||
-    !b.building ||
-    isDecoration(a) ||
-    isDecoration(b) ||
-    !routeLink(a, b)
-  )
-    return false;
-  if (carriesRoad(a) && carriesRoad(b)) return true;
-  const [route, building] = carriesRoad(a) ? [a, b] : [b, a];
-  if (route.building === "road" || route.building === "village" || route.street)
-    return true;
-  return (
-    route.building === "manor" &&
-    building.building !== "farm" &&
-    building.building !== "lumber" &&
-    !isCraft(building.building)
-  );
-}
-
 // Clockwise from the upper-right side of the diamond. Each pair is
 // the offset of an inside quarter and the step across its outside edge.
 // The town may occupy any orientation relative to its saved anchor.
@@ -421,7 +396,7 @@ export function courtyardRoads(s: State, midpoint: Pick<Tile, "x" | "y">) {
     const n = getTile(s, left + x + dx, top + y + dy);
     if (!n?.revealed || !n.building) continue;
     const quarter = getTile(s, left + x, top + y);
-    if (quarter?.revealed && street(quarter, n)) mask |= 1 << bit;
+    if (quarter?.revealed && streetLink(quarter, n)) mask |= 1 << bit;
   }
   return mask;
 }
@@ -435,7 +410,7 @@ export function drawRoad(
   let mask = 0;
   directions.forEach(([dx, dy], i) => {
     const n = getTile(s, t.x + dx, t.y + dy);
-    if (!n?.revealed || !street(t, n)) return;
+    if (!n?.revealed || !streetLink(t, n)) return;
     if (
       isSettlement(t) &&
       isSettlement(n) &&
@@ -462,7 +437,7 @@ export function fieldFenceMask(s: State, t: Tile, fields: ReadonlySet<Tile>) {
     if (
       next &&
       (fields.has(next) ||
-        (next.revealed && (next.building === "farm" || carriesRoad(next))))
+        (next.revealed && (next.building === "farm" || isRoute(next))))
     )
       continue;
     mask |= 1 << bit;
@@ -498,7 +473,8 @@ function visibleFace(t?: Tile, n?: Tile): Face | undefined {
   const water = t.terrain === "water";
   if (!n?.revealed) return water ? "falls" : "turf";
   if (water === (n.terrain === "water")) return;
-  if ((t.bridgeAxis || n.bridgeAxis) && routeLink(t, n)) return;
+  // The deck and approaches go on top of the bank. Only the width
+  // of the actual road is covered, never an entire side of the river.
   return water ? "shore" : "bank";
 }
 
@@ -540,17 +516,21 @@ export function drawTerrainDetails(
       const n = side === 1 ? right : left;
       const face = visibleFace(t, n);
       if (!face) continue;
-      // Extend a straight bank into its next segment. At a bend or a
-      // change of height, leave the foreground plot's surface untouched.
+      // Continue a peninsula's vertical face down to the water plane.
+      // Only ground in front of a bank can hide its bottom corner.
       const front = getTile(s, t.x + 1, t.y + 1);
       const trim =
         face !== "shore" &&
         !!front &&
         (front.revealed || ruins.has(front)) &&
-        visibleFace(side === 1 ? left : right, front) !== face;
+        (face === "bank"
+          ? front.terrain !== "water"
+          : visibleFace(side === 1 ? left : right, front) !== face);
       const bank = water ? n : t;
       const reeds =
         (face === "bank" || face === "shore") &&
+        !t.bridgeAxis &&
+        !n?.bridgeAxis &&
         bank?.terrain === "grass" &&
         !bank.building &&
         Math.abs(t.x * 7 + t.y * 5 + side) % 3 === 0;

@@ -35,6 +35,7 @@ import {
   country,
   outerTerrain,
   hasOuterSite,
+  sample,
   planVillages,
 } from "./frontier.ts";
 export * from "./regions.ts";
@@ -59,6 +60,7 @@ export const LANDMARKS = ["chapel", "windmill"] as const;
 export type Landmark = (typeof LANDMARKS)[number];
 export const DECORATIONS = ["well", "garden", "lantern"] as const;
 export type Decoration = (typeof DECORATIONS)[number];
+export type GoldMine = "mine" | "royalMine";
 export type Building =
   | Craft
   | Landmark
@@ -71,7 +73,7 @@ export type Building =
   | "lumber"
   | "house"
   | "tower"
-  | "mine"
+  | GoldMine
   | "gemMine";
 export type Buildable =
   | Exclude<Building, "manor" | "village" | "bridge" | Landmark>
@@ -285,12 +287,83 @@ export function dryMillSite(s: State, t: Pick<Tile, "x" | "y">) {
   return true;
 }
 
+// Return the ground as it was before any player action or town placement.
+// Landmarks must not move when the player clears a forest or loads a sector.
+function naturalGround(s: State, x: number, y: number): Tile {
+  if (isModernChart(s, chunkId(x, y)))
+    return generateTile(s.worldSeed!, x, y, s.geography);
+  return {
+    x,
+    y,
+    terrain: inValley(x, y) ? terrainAt(x, y) : outerTerrain(x, y),
+    revealed: false,
+  };
+}
+
+export const LANDMARK_SPACING = 10;
+const firstChapels = [
+  [-4, -2],
+  [-3, 6],
+  [2, 7],
+  [11, 1],
+] as const;
+function chapelCandidate(s: State, x: number, y: number) {
+  if (Math.abs(x) + Math.abs(y) > 15)
+    return !inValley(x, y) || sample(x, y, s.worldSeed! ^ 811) % 3 === 0;
+  // These are the four possible chapel rolls in the first 15 rings.
+  // Only the first one on suitable terrain can be discovered in this area.
+  for (const [a, b] of firstChapels) {
+    if (x === a && y === b) return true;
+    if (landmarkAt(naturalGround(s, a, b)) === "chapel") return false;
+  }
+  return false;
+}
+
+function spacedLandmark(s: State, t: Tile, kind: Landmark) {
+  if (kind === "chapel" && !chapelCandidate(s, t.x, t.y)) return false;
+  const d = distance(t),
+    r = LANDMARK_SPACING - 1;
+  for (
+    let y = Math.max(-WORLD_RADIUS, t.y - r);
+    y <= Math.min(WORLD_RADIUS, t.y + r);
+    y++
+  )
+    for (
+      let x = Math.max(-WORLD_RADIUS, t.x - r);
+      x <= Math.min(WORLD_RADIUS, t.x + r);
+      x++
+    ) {
+      // A fixed order (ring, y, x) makes ties independent of exploration order.
+      const other = Math.abs(x) + Math.abs(y);
+      if (other > d || (other === d && (y > t.y || (y === t.y && x >= t.x))))
+        continue;
+      // Check the inexpensive coordinate roll before looking beyond the chart.
+      if (landmarkAt({ x, y, terrain: "grass", revealed: false }) !== kind)
+        continue;
+      if (kind === "chapel" && !chapelCandidate(s, x, y)) continue;
+      const origin = naturalGround(s, x, y);
+      if (
+        landmarkAt(origin) === kind &&
+        (kind !== "windmill" || dryMillSite(s, origin))
+      )
+        return false;
+    }
+  return true;
+}
+
 export function lostSite(s: State, t: Tile): Landmark | undefined {
   const kind = landmarkAt(t);
-  // Preserve found buildings and the hand-placed examples on the tutorial map.
-  if (kind === "windmill" && !t.building && t.biome && !dryMillSite(s, t))
+  // Keep discovered ruins and the hand-placed examples on the tutorial map.
+  if (!kind || t.building) return kind;
+  if (
+    kind === "windmill" &&
+    (t.biome || s.worldSeed !== undefined) &&
+    !dryMillSite(s, t)
+  )
     return;
-  return kind;
+  return s.worldSeed === undefined || spacedLandmark(s, t, kind)
+    ? kind
+    : undefined;
 }
 export function discoverSite(s: State, t: Tile) {
   const site = lostSite(s, t);
@@ -669,6 +742,25 @@ function settleable(s: State, t: Tile) {
   );
 }
 
+// Random towns fit around the ore already in the ground. Test all twelve
+// neighbours of a 2×2 lot even when the next chart has not been loaded yet.
+function besideGold(s: State, corner: Tile, dx: number, dy: number) {
+  const left = corner.x + Math.min(0, dx),
+    top = corner.y + Math.min(0, dy);
+  for (let x = left - 1; x <= left + 2; x++)
+    for (let y = top - 1; y <= top + 2; y++) {
+      if (
+        (x >= left && x <= left + 1 && y >= top && y <= top + 1) ||
+        Math.abs(x) > WORLD_RADIUS ||
+        Math.abs(y) > WORLD_RADIUS
+      )
+        continue;
+      const t = getTile(s, x, y) ?? naturalGround(s, x, y);
+      if (isGoldSite(t) && !isGemSite(t)) return true;
+    }
+  return false;
+}
+
 // Check each newly scouted neighbour once it reaches the frontier. This
 // makes its ruined silhouette, price and 2×2 outline stable before spending
 // on it. A failed roll is stable across saves and across other approaches.
@@ -709,7 +801,11 @@ export function surveySettlements(s: State, opened: readonly Tile[]) {
         )
           continue;
         const sites = wing(s, c, dx, dy);
-        if (sites.length !== 3 || sites.some((n) => !freeCorner(s, n)))
+        if (
+          sites.length !== 3 ||
+          sites.some((n) => !freeCorner(s, n)) ||
+          besideGold(s, c, dx, dy)
+        )
           continue;
         if (
           ![c, ...sites].some((a) =>
@@ -837,8 +933,10 @@ export const isMountain = (t: Tile) =>
 export const isGemSite = (t: Tile) =>
   t.building === "gemMine" ||
   (!!t.biome && t.terrain === "vein" && gemYield(t) > 0);
+export const isGoldMine = (b: Tile["building"] | Buildable): b is GoldMine =>
+  b === "mine" || b === "royalMine";
 export const isGoldSite = (t: Tile) =>
-  t.terrain === "vein" || t.building === "mine" || t.building === "gemMine";
+  t.terrain === "vein" || isGoldMine(t.building) || t.building === "gemMine";
 export const canDemolish = (t: Tile) =>
   t.revealed &&
   !!t.building &&
@@ -848,6 +946,12 @@ export const canDemolish = (t: Tile) =>
   !isLandmark(t);
 // The street through a settlement can join several roads at no extra cost.
 export const carriesRoad = (t: Tile) => isRoute(t) || isSettlement(t);
+// Occupied yards connect streets for free. They cannot serve as the
+// street of a second building, even if that first yard is connected.
+export const isPassage = (t: Tile) =>
+  !!t.building && !t.ruined && !carriesRoad(t) && !isDecoration(t);
+export const roadNode = (t: Tile) => carriesRoad(t) || isPassage(t);
+
 // Bridges have two ends. A road on the bank beside the deck cannot enter sideways.
 export function routeLink(a: Tile, b: Tile) {
   const axis = a.x === b.x ? "y" : "x";
@@ -855,6 +959,37 @@ export function routeLink(a: Tile, b: Tile) {
     Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1 &&
     (!a.bridgeAxis || a.bridgeAxis === axis) &&
     (!b.bridgeAxis || b.bridgeAxis === axis)
+  );
+}
+
+// Use the same physical connection for road planning, the visible paths
+// and routing. Here an empty dry plot in a plan stands for a future road.
+export function passageError(a: Tile, b: Tile): string | null {
+  if (!isPassage(a) && !isPassage(b)) return null;
+  if (isPassage(a) && isPassage(b))
+    return "Между зданиями нужна хотя бы одна клетка дороги.";
+  const [yard, street] = isPassage(a) ? [a, b] : [b, a];
+  if (street.terrain === "water")
+    return "Между мостом и зданием нужна клетка дороги на берегу.";
+  if (
+    street.building === "manor" &&
+    !street.street &&
+    (yard.building === "farm" ||
+      yard.building === "lumber" ||
+      isCraft(yard.building))
+  )
+    return "Между мастерской и поместьем нужна клетка дороги.";
+  return null;
+}
+
+export function streetLink(a: Tile, b: Tile) {
+  return (
+    a.revealed &&
+    b.revealed &&
+    roadNode(a) &&
+    roadNode(b) &&
+    routeLink(a, b) &&
+    !passageError(a, b)
   );
 }
 
@@ -866,8 +1001,7 @@ export function network(s: State, previous?: Map<Tile, Tile>): Set<string> {
     const t = queue[i];
     for (const [dx, dy] of directions) {
       const next = getTile(s, t.x + dx, t.y + dy);
-      if (!next?.revealed || !carriesRoad(next) || !routeLink(t, next))
-        continue;
+      if (!next || !streetLink(t, next)) continue;
       const k = key(next.x, next.y);
       if (connected.has(k)) continue;
       connected.add(k);
@@ -897,7 +1031,7 @@ export function hasRoad(s: State, t: Tile, roads = network(s)) {
 
 export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
   if (!t.revealed || t.ruined) return false;
-  if (isDecoration(t)) return true;
+  if (isDecoration(t) || t.building === "royalMine") return true;
   if (t.building === "farm" || t.building === "lumber")
     return !!s.improvements.homesteads || hasRoad(s, t, roads);
   if (isCraft(t.building)) return hasRoad(s, t, roads);
@@ -907,7 +1041,7 @@ export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
 export function besideNetwork(s: State, t: Tile, roads: ReadonlySet<string>) {
   return directions.some(([dx, dy]) => {
     const n = getTile(s, t.x + dx, t.y + dy);
-    return !!n && roads.has(key(n.x, n.y)) && routeLink(t, n);
+    return !!n && carriesRoad(n) && roads.has(key(n.x, n.y)) && routeLink(t, n);
   });
 }
 

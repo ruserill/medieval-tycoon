@@ -2,17 +2,14 @@ import {
   type Resource,
   type State,
   type Tile,
-  directions,
-  getTile,
-  key,
+  isGoldMine,
+  isPassage,
   network,
   productionTiles,
-  roadAccess,
-  routeLink,
   tileIndex,
 } from "./game.ts";
 
-import { bridgeLevel } from "./traffic.ts";
+import { bridgeLevel, nearestTowns, pathToTown } from "./traffic.ts";
 
 export interface Delivery {
   path: Tile[];
@@ -21,51 +18,17 @@ export interface Delivery {
   offset: number;
 }
 
-// Starting together at the connected villages finds the nearest destination
-// for every junction in a single pass. Never take a shortcut through a yard.
-function villageRoutes(s: State, roads: ReadonlySet<string>) {
-  const queue = s.tiles.filter(
-    (t) => t.building === "village" && roads.has(key(t.x, t.y)),
-  );
-  const steps = new Map<Tile, { next?: Tile; distance: number }>();
-  for (const t of queue) steps.set(t, { distance: 0 });
-  for (let i = 0; i < queue.length; i++) {
-    const t = queue[i];
-    const distance = steps.get(t)!.distance + 1;
-    for (const [dx, dy] of directions) {
-      const n = getTile(s, t.x + dx, t.y + dy);
-      if (!n || steps.has(n) || !roads.has(key(n.x, n.y)) || !routeLink(t, n))
-        continue;
-      steps.set(n, { next: t, distance });
-      queue.push(n);
-    }
-  }
-  return steps;
-}
-
 export function deliveries(s: State, roads = network(s)): Delivery[] {
   const result: Delivery[] = [];
-  const routes = villageRoutes(s, roads);
+  const routes = nearestTowns(s, roads);
   if (!routes.size) return result;
   for (const t of s.tiles) {
     const b = t.building;
-    if (!t.revealed || (b !== "farm" && b !== "lumber" && b !== "mine"))
+    if (!t.revealed || (b !== "farm" && b !== "lumber" && !isGoldMine(b)))
       continue;
-    if (b !== "mine" && !productionTiles(s, t, b).length) continue;
-    let entrance: Tile | undefined;
-    for (const [dx, dy] of directions) {
-      const n = getTile(s, t.x + dx, t.y + dy);
-      if (!n || !routes.has(n)) continue;
-      // A mine may be connected directly to the manor. Farms and mills
-      // require a side entrance off a road or village street.
-      if (b === "mine" ? !routeLink(t, n) : !roadAccess(t, n, roads)) continue;
-      if (!entrance || routes.get(n)!.distance < routes.get(entrance)!.distance)
-        entrance = n;
-    }
-    if (!entrance) continue;
-    const path = [t];
-    for (let n: Tile | undefined = entrance; n; n = routes.get(n)!.next)
-      path.push(n);
+    if (!isGoldMine(b) && !productionTiles(s, t, b).length) continue;
+    const path = pathToTown(s, t, roads, routes, !isGoldMine(b));
+    if (!path) continue;
     const seed = tileIndex(t.x, t.y);
     result.push({
       path,
@@ -129,8 +92,8 @@ export function deliveryAt(trip: Delivery, ms: number) {
   const doorway = Math.min(
     progress,
     length - progress,
-    a.building === "manor" ? t : 1,
-    b.building === "manor" ? 1 - t : 1,
+    a.building === "manor" || isPassage(a) ? t : 1,
+    b.building === "manor" || isPassage(b) ? 1 - t : 1,
   );
   return {
     x: a.x + dx * t,

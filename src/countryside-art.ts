@@ -11,6 +11,7 @@ import {
   paintGarden,
 } from "./homestead-art";
 import { paintSeam } from "./mine-art";
+import { paintRoyalMine } from "./royal-mine-art";
 
 export function countryTextures(
   texture: (key: string, w: number, h: number, draw: (c: Ctx) => void) => void,
@@ -31,6 +32,7 @@ export function countryTextures(
   plot("well", paintWell);
   plot("vein", (c) => paintSeam(c, "vein"));
   plot("mine", (c) => paintSeam(c, "mine"));
+  plot("royalMine", paintRoyalMine);
   for (const ruined of [false, true]) {
     const prefix = ruined ? "ruined-" : "";
     plot(prefix + "chapel", (c) => paintChapel(c, ruined));

@@ -73,7 +73,12 @@ const greatCities: readonly Coordinate[] = [
   [108, -216],
 ];
 const fixedYards = new Set<number>();
+// Reserve the full ring around each 2×2 courtyard, including corners. This
+// set exists before loading any sector, so sector order never affects gold.
+const fixedGoldMargin = new Set<number>();
 for (const [x, y] of [[-1, -1], ...FIXED_TOWNS]) {
+  for (let i = x - 1; i <= x + 2; i++)
+    for (let j = y - 1; j <= y + 2; j++) fixedGoldMargin.add(tileIndex(i, j));
   for (const i of [x, x + 1])
     for (const j of [y, y + 1]) fixedYards.add(tileIndex(i, j));
 }
@@ -358,7 +363,9 @@ export function generateTile(
     (x === 5 && y === -1)
   )
     return tile("grass", "meadow");
-  if (deposits.has(id)) return tile("vein", "downs");
+  // Use the same biome for a retired seam so saved discoveries remain valid.
+  const gold = () => tile(fixedGoldMargin.has(id) ? "grass" : "vein", "downs");
+  if (deposits.has(id)) return gold();
   if (gemSites.has(id)) return tile("vein", "downs");
   const market = marketLand.has(id);
   const salt = (n: number) => sample(x, y, seed ^ n) % 10000;
@@ -401,10 +408,19 @@ export function generateTile(
   if (d > 50 && salt(31) < 85) return tile("grass", "marsh");
   if (d > 130 && salt(32) < 150) return tile("grass", "moor");
   if (d > 30 && salt(33) < (x < 0 || y > 0 ? 1100 : 600)) return mountain();
-  if (d > 15 && salt(34) < 65) return tile("vein", "downs");
+  if (d > 15 && salt(34) < 65) return gold();
   if (d > 4 && salt(35) < 460) return tile("hill", "downs");
   if (salt(36) < forestChance(d) * 100) return tile("forest", "grove");
   return tile("grass", fjord ? "fjord" : islet ? "island" : "meadow");
+}
+
+// Only a former gold roll can give natural grass in the downs biome.
+export function retiredGoldVein(original: Tile) {
+  return (
+    original.terrain === "grass" &&
+    original.biome === "downs" &&
+    fixedGoldMargin.has(tileIndex(original.x, original.y))
+  );
 }
 
 export function fixedIn(id: number) {

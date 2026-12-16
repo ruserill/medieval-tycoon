@@ -338,12 +338,13 @@ describe("GDD milestones and roads", () => {
     expect(s.resources.gold - start).toBe(4 * 120);
     expect(s.settlementTaps - original.settlementTaps).toBe(4);
   });
-  it("does not use houses as through roads and enforces terrain and research gates", () => {
+  it("links a road through one house and enforces terrain and research gates", () => {
     const s = levelTwo(classicValley(0));
     for (let y = 1; y <= 3; y++) explore(s, 0, y);
     expect(build(s, getTile(s, 0, 1)!, "house")).toBeNull();
     expect(build(s, getTile(s, 0, 2)!, "road")).toBeNull();
-    expect(isConnected(s, getTile(s, 0, 3)!)).toBe(false);
+    expect(isConnected(s, getTile(s, 0, 3)!)).toBe(true);
+    expect(getTile(s, 0, 1)!.building).toBe("house");
     expect(build(s, getTile(s, 0, 1)!, "road")).toBeTruthy();
     expect(build(s, getTile(s, 0, 1)!, "road", true)).toBeNull();
     expect(isConnected(s, getTile(s, 0, 3)!)).toBe(true);

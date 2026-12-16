@@ -139,7 +139,7 @@ describe("mountains and hills", () => {
     expect(s.improvements.earthworks).toBe(0);
     expect(stats(s).materialBase.stone).toBe(10);
     advance(s, 9);
-    expect(s.materials.stone).toBe(7);
+    expect(s.materials.stone).toBe(9);
     expect(canDemolish(mountain)).toBe(false);
     expect(demolish(s, mountain)).toBeTruthy();
     expect(build(s, mountain, "road", true)).toMatch(/Каменоломня/);

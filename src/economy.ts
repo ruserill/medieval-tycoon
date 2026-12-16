@@ -1,5 +1,6 @@
 import {
   type State,
+  type GoldMine,
   type Tile,
   type Resource,
   type Resources,
@@ -24,6 +25,8 @@ import {
 } from "./levels.ts";
 import {
   FARM_RADIUS,
+  WINDMILL_RADIUS,
+  ROYAL_MINE_INCOME,
   HOUSE,
   FOOD_LEVEL,
   WOOD_LEVEL,
@@ -92,8 +95,13 @@ export const fieldYield = (s: State) =>
   productivity(s.level).field * (1 + s.improvements.harvest);
 export const timberYield = (s: State) =>
   productivity(s.level).timber * (1 + s.improvements.saw);
-export const goldMineYield = (s: State) =>
-  (productivity(s.level).mine * (100 + 5 * s.improvements.mining)) / 100;
+export const goldMineBase = (s: State, b: GoldMine) =>
+  b === "royalMine" ? ROYAL_MINE_INCOME : productivity(s.level).mine;
+export const goldMineYield = (s: State, b: GoldMine = "mine", tier = 1) =>
+  (goldMineBase(s, b) *
+    (100 + 5 * s.improvements.mining) *
+    (b === "mine" ? 1 + (tier - 1) * 0.5 : 1)) /
+  100;
 export function productionTiles(s: State, center: Tile, building: Producer) {
   const terrain = building === "farm" ? "grass" : "forest";
   return area(s, center, productionRadius(s, building)).filter(
@@ -135,9 +143,16 @@ type PlotYield = {
   rich: number;
   tier: number;
   bonus: number;
+  milling: number;
   total: number;
 };
-function yields(s: State, t: Tile, b: Producer, roads: Set<string>) {
+function yields(
+  s: State,
+  t: Tile,
+  b: Producer,
+  roads: Set<string>,
+  mills: ReadonlyMap<Tile, number>,
+) {
   const rate = (t.tier ?? 1) - 1;
   const boosted = nearbySpecialist(s, t, b, roads);
   const base = b === "farm" ? fieldYield(s) : timberYield(s);
@@ -145,13 +160,16 @@ function yields(s: State, t: Tile, b: Producer, roads: Set<string>) {
     const rich = b === "farm" && fertile(s, plot) ? base : 0;
     const tier = (base + rich) * rate * 0.5;
     const bonus = boosted ? (base + rich) * SPECIALTY_BONUS : 0;
+    const crop = base + rich + tier + bonus;
+    const milling = b === "farm" && mills.has(plot) ? crop : 0;
     const output: PlotYield = {
       producer: t,
       base,
       rich,
       tier,
       bonus,
-      total: base + rich + tier + bonus,
+      milling,
+      total: crop + milling,
     };
     return { plot, output };
   });
@@ -165,6 +183,8 @@ export function economy(s: State) {
     timber = new Set<Tile>();
   const plots = new Map<Tile, PlotYield>();
   const workplaces = new Set<Tile>();
+  const mills = new Map<Tile, number>();
+  const producers: { tile: Tile; building: Producer }[] = [];
   const occupied = new Set<Tile>();
   let built = 0;
   const empty = (): Resources => ({ gold: 0, wood: 0, food: 0 });
@@ -176,11 +196,13 @@ export function economy(s: State) {
     houses: empty(),
     woodland: empty(),
     mines: empty(),
+    royalMines: empty(),
     fields: empty(),
     fertile: empty(),
     forests: empty(),
     chapel: empty(),
     windmill: empty(),
+    milling: empty(),
     upgrades: empty(),
     specialties: empty(),
     ledger: empty(),
@@ -210,6 +232,11 @@ export function economy(s: State) {
     if (isLandmark(t)) {
       const payout = RESTORATION[t.building].income;
       if (payout.food && s.level < FOOD_LEVEL) continue;
+      if (t.building === "windmill") {
+        for (const cell of area(s, t, WINDMILL_RADIUS))
+          if (cell.revealed && cell.terrain === "grass")
+            mills.set(cell, (mills.get(cell) ?? 0) + 1);
+      }
       for (const r of ["wood", "gold", "food"] as const)
         sources[t.building][r] += payout[r];
       continue;
@@ -232,22 +259,29 @@ export function economy(s: State) {
         population += HOUSE.residents;
         break;
       case "mine":
+      case "royalMine": {
         workplaces.add(t);
-        sources.mines.gold += goldMineYield(s);
-        sources.upgrades.gold += goldMineYield(s) * ((t.tier ?? 1) - 1) * 0.5;
+        const base = goldMineYield(s, t.building);
+        const source =
+          t.building === "mine" ? sources.mines : sources.royalMines;
+        source.gold += base;
+        sources.upgrades.gold += goldMineYield(s, t.building, t.tier) - base;
         break;
+      }
       case "lumber":
       case "farm": {
         if (s.level < (t.building === "farm" ? FOOD_LEVEL : WOOD_LEVEL))
           continue;
-        for (const { plot, output } of yields(s, t, t.building, roads)) {
-          if ((plots.get(plot)?.total ?? 0) < output.total)
-            plots.set(plot, output);
-        }
+        producers.push({ tile: t, building: t.building });
         break;
       }
     }
   }
+  // Resolve the entire mill coverage before comparing shared plots. Map
+  // generation order must not affect harvests or stack a second multiplier.
+  for (const { tile, building } of producers)
+    for (const { plot, output } of yields(s, tile, building, roads, mills))
+      if ((plots.get(plot)?.total ?? 0) < output.total) plots.set(plot, output);
   for (const [plot, output] of plots) {
     workplaces.add(output.producer);
     const wheat = output.producer.building === "farm";
@@ -255,6 +289,7 @@ export function economy(s: State) {
     (wheat ? fields : timber).add(plot);
     (wheat ? sources.fields : sources.forests)[r] += output.base;
     sources.fertile.food += output.rich;
+    sources.milling.food += output.milling;
     sources.upgrades[r] += output.tier;
     sources.specialties[r] += output.bonus;
   }
@@ -289,6 +324,7 @@ export function economy(s: State) {
     fields,
     timber,
     plots,
+    mills,
     sources,
     housing,
     baseIncome,
@@ -303,6 +339,29 @@ export function economy(s: State) {
   };
 }
 
+// Count only the extra harvest that would disappear without this mill.
+// Inactive mills show the potential gain on currently uncovered fields.
+export function millReport(
+  s: State,
+  mill: Tile,
+  info: ReturnType<typeof economy>,
+) {
+  const active = s.level >= FOOD_LEVEL && isConnected(s, mill, info.roads);
+  const fields = area(s, mill, WINDMILL_RADIUS).filter((t) =>
+    info.fields.has(t),
+  );
+  let shared = 0,
+    bonus = 0;
+  for (const field of fields) {
+    if ((info.mills.get(field) ?? 0) > Number(active)) shared++;
+    else {
+      const plot = info.plots.get(field)!;
+      bonus += plot.total - plot.milling;
+    }
+  }
+  return { active, fields, shared, bonus };
+}
+
 // Marginal yield of the plot, compared with using all other producers.
 // Do not count the field being consumed by the proposed building.
 export function marginal(
@@ -314,10 +373,10 @@ export function marginal(
   const overlap = new Map<Tile, number>();
   for (const n of area(s, t, 2 * productionRadius(s, b))) {
     if (n === t || n.building !== b || !isConnected(s, n, info.roads)) continue;
-    for (const { plot, output } of yields(s, n, b, info.roads))
+    for (const { plot, output } of yields(s, n, b, info.roads, info.mills))
       overlap.set(plot, Math.max(overlap.get(plot) ?? 0, output.total));
   }
-  const options = yields(s, t, b, info.roads);
+  const options = yields(s, t, b, info.roads, info.mills);
   const sources = options.map((o) => o.plot),
     fresh = sources.filter((f) => !overlap.has(f));
   const gain = options.reduce(
@@ -334,6 +393,7 @@ export function marginal(
       (info.fields.has(t) ? info.plots.get(t)!.total : 0),
     wood: b === "lumber" ? gain : 0,
     fertile: options.filter((v) => v.output.rich).length,
+    milled: options.filter((v) => v.output.milling).length,
     specialist: nearbySpecialist(s, t, b, info.roads),
   };
 }

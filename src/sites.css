@@ -1,0 +1,795 @@
+/* Inline plans show a land use and its currency before entering a build tool. */
+#app .site-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-block: 10px 6px;
+}
+#app .site-option {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  padding: 6px;
+  min-height: 56px;
+  align-items: center;
+  text-align: left;
+  border-radius: 7px;
+  background: linear-gradient(#fff8da 0 10%, #ffeaca 10%, #f8d48d);
+  border: 2px solid #9e582d;
+  color: #522e1a;
+  box-shadow:
+    inset 0 0 0 1px #fffcde,
+    0 2px #61351c;
+  font: 700 14px/1.15 var(--body);
+}
+/* The name has the full width, with output and cost on the line underneath. */
+#app .site-option strong {
+  font-weight: 720;
+}
+#app .site-option:has(small) > span:nth-child(2) {
+  display: contents;
+}
+#app .site-option:has(small) .site-art {
+  grid-row: 1 / 3;
+}
+#app .site-option:has(small) strong {
+  grid-column: 2 / -1;
+  align-self: end;
+}
+#app .site-option:has(small) :is(small, .site-price) {
+  align-self: start;
+  min-height: 19px;
+  align-content: center;
+}
+#app .site-option[data-plan="royalMine"] {
+  background: linear-gradient(#ffefea, #f6dfef 14%, #e4c0e1);
+  border-color: #8f5073;
+  color: #592946;
+}
+#app .site-option:is(:hover, :focus-visible) {
+  filter: brightness(1.06);
+  border-color: #6a3a1c;
+}
+#app .site-option:active {
+  translate: 0 1px;
+}
+#app .site-option small {
+  display: grid;
+  color: #69442b;
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.2;
+  font-weight: 600;
+}
+#app .site-option .site-price {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+#app .site-price .cost {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  gap: 3px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#app .site-price .resource-symbol {
+  width: 19px;
+  height: 19px;
+}
+#app .site-art {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 43px;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+#app .site-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  max-width: 100%;
+  min-height: 0;
+  display: block;
+}
+#app .building-thumb[data-art="royalMine"] {
+  transform: translate(2%, -26%) scale(1.56);
+}
+#app .clear-preview [data-art="royalMine"] {
+  transform: translate(2%, -19%) scale(1.13);
+}
+#app #back-to-site {
+  margin-top: 8px;
+}
+#app .inspector:has(.mine-yield):has([data-action="build"]) #tile-description,
+#app dialog:has([data-art="royalMine"]) .decoration-offer + p.hint {
+  color: #7c3321;
+  font-weight: 600;
+}
+#app .inspector :is(.mine-yield, .mill-yield) > div {
+  gap: 5px;
+}
+#app .inspector :is(.mine-yield, .mill-yield) > div b {
+  font-weight: 720;
+}
+#app .inspector .production-panel small {
+  font-size: 11px;
+  line-height: 1.2;
+}
+#app .clearing #tile-kicker {
+  color: #952a1e;
+}
+#app .clearing #tile-image {
+  width: 88px;
+  margin-bottom: 4px;
+}
+#app .clearing .tile-art .art-halo:before,
+#app .clearing .tile-art .art-halo:after {
+  display: none;
+}
+#app .clear-rate {
+  font: 700 14px/1.4 var(--body);
+  color: #713b21;
+  margin: 7px 0;
+}
+@media (max-width: 1350px), (max-height: 730px) {
+  #app .inspector .site-option {
+    grid-template-columns: 33px minmax(0, 1fr) auto;
+    font-size: 12px;
+    gap: 1px 5px;
+    min-height: 44px;
+    padding: 4px;
+  }
+  #app .inspector .site-art {
+    width: 32px;
+    height: 33px;
+  }
+  #app .inspector .site-price .cost,
+  #app .inspector .site-option small {
+    font-size: 11px;
+  }
+  #app .inspector .site-price .resource-symbol {
+    width: 15px;
+    height: 15px;
+  }
+  #app .inspector .site-option:has(small) :is(small, .site-price) {
+    min-height: 15px;
+  }
+  #app .inspector .site-options {
+    gap: 6px;
+    margin-block: 6px;
+  }
+}
+@media (max-width: 1050px), (max-height: 650px) {
+  #app .clear-rate {
+    font-size: 12px;
+    margin: 4px 0;
+  }
+}
+/* In a short window the plot menu fits the same eight choices in two columns. */
+@media (max-width: 385px), (max-height: 790px) {
+  #app #modal:has(.site-options) {
+    max-height: calc(100dvh - 24px);
+    padding: 14px;
+  }
+  #app #modal:has(.site-options) h2 {
+    font-size: 20px;
+    margin: 3px 30px 10px 0;
+  }
+  #app dialog .site-options {
+    gap: 6px;
+    margin-block: 6px;
+  }
+  #app dialog .site-option {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 4px;
+    padding: 4px;
+    min-height: 44px;
+    font-size: 12px;
+  }
+  #app dialog .site-art {
+    width: 32px;
+    height: 32px;
+  }
+  #app dialog .site-price .cost {
+    font-size: 11px;
+  }
+  #app dialog .site-price .resource-symbol {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (min-width: 480px) and (max-height: 610px) {
+  #app #modal:has(.site-options) {
+    width: min(536px, 96vw);
+    max-width: 96vw;
+    padding: 12px;
+  }
+  #app dialog .site-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Keep the camera controls clear of the wider production card on tablets. */
+@media (min-width: 761px) {
+  #app
+    .game-layout:not(.overview):has(
+      .inspector:not(.collapsed)
+        :is(
+          .site-options,
+          .mine-yield,
+          .mill-yield,
+          .production-panel,
+          #back-to-site
+        )
+    ) {
+    --card: max(var(--site-min, 268px), var(--side));
+    --card-edge: calc(var(--card) + 2 * var(--gap));
+    .inspector:not(.collapsed) {
+      width: var(--card);
+    }
+    .map-controls {
+      right: var(--card-edge);
+    }
+    @media (min-height: 531px) {
+      .world-caption {
+        right: var(--card-edge);
+      }
+    }
+  }
+}
+@media (min-width: 1351px) {
+  #app {
+    --site-min: 312px;
+  }
+}
+@media (max-width: 760px) {
+  #app {
+    --site-height: min(41vh, 310px);
+  }
+}
+@media (min-width: 761px) and (min-height: 711px) and (max-height: 865px) {
+  #app .inspector:has(.site-options) .forest-yield {
+    padding: 5px 8px;
+    margin: 5px 0;
+  }
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    )
+    .tile-art {
+    height: 135px;
+  }
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    )
+    .tile-art.land-pedestal {
+    #tile-image,
+    .art-halo:before,
+    .art-halo:after {
+      top: 55%;
+    }
+  }
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    )
+    .inspector-body {
+    padding: 10px 12px;
+  }
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    )
+    #tile-title {
+    margin: 5px 0;
+    font-size: 20px;
+  }
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    )
+    .inspector-foot {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-height: 625px) {
+  #app
+    .inspector:has(#site-menu, #tile-detail > .connection:only-child)
+    :is(.section-label, .inspector-foot, .eyebrow) {
+    display: none;
+  }
+}
+@media (min-width: 400px) and (max-width: 760px) and (min-height: 531px) {
+  #app .inspector:has(.site-options) .forest-yield:has(> div + div) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+}
+/* Leave the warning, price and both actions visible at the same time. */
+@media (max-width: 760px), (max-height: 710px) {
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    ):not(.collapsed) {
+    display: block;
+    max-height: var(--site-height, calc(100% - 42px));
+  }
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    )
+    :is(.tile-art, .eyebrow, .section-label) {
+    display: none;
+  }
+  #app
+    .game-layout
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    ):not(.collapsed)
+    .inspector-body {
+    display: block;
+    padding: 9px 11px;
+  }
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    )
+    #tile-title {
+    font-size: 18px;
+    margin: 0 27px 6px 0;
+    padding: 0;
+  }
+  #app
+    .inspector:has(#tile-detail > .connection:only-child):has(
+      #tile-action:empty
+    ):not(.collapsed)
+    #tile-description,
+  #app
+    .inspector:not(.collapsed):has(.mill-yield, .mine-yield, #plan-mine)
+    #tile-description {
+    display: block;
+    font-size: 12px;
+    line-height: 1.25;
+    margin: 5px 0;
+  }
+  #app .inspector:has(.site-options, .production-panel) #tile-description {
+    display: none;
+  }
+  #app .inspector:has(.production-panel) .production-panel {
+    margin: 4px 0;
+    padding: 0;
+    border: none;
+  }
+  #app .inspector:has(.production-panel) .production-panel > div:last-child {
+    gap: 2px;
+    font-size: 11px;
+  }
+  #app .inspector:has(.production-panel) .production-panel strong {
+    font-size: 12px;
+  }
+  #app .inspector:has(.production-panel) .neighbours {
+    --side: 16px;
+  }
+  #app .inspector:has(.production-panel) .neighbours.extended {
+    --side: 12px;
+  }
+  #app
+    .game-layout
+    .inspector:has(.production-panel, .mine-yield)
+    #tile-detail:has(#workshop) {
+    display: contents;
+  }
+  #app
+    .game-layout
+    .inspector:not(.collapsed):has(#workshop):has(.production-panel)
+    .inspector-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  #app
+    .inspector:has(#workshop)
+    :is(#tile-title, #tile-yield, #tile-description, .production-panel) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  #app .inspector:has(.mine-yield) #workshop {
+    grid-column: 1 / -1;
+  }
+  #app .inspector:has(.production-panel) #tile-action .demolish {
+    flex-direction: row;
+  }
+  #app
+    .inspector:has(.production-panel, .mine-yield)
+    :is(#workshop, #tile-action .demolish) {
+    margin: 0;
+    width: 100%;
+    min-height: 36px;
+    font-size: 11px;
+    gap: 3px;
+    padding: 3px;
+  }
+  #app .inspector:has(.mill-yield) .connection {
+    margin: 5px 0 0;
+  }
+}
+@media (max-width: 760px), (max-height: 940px) {
+  #app .inspector #tile-action:has(#back-to-site) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 5px;
+    align-items: center;
+  }
+  #app #tile-action:has(#back-to-site) .build-cost {
+    margin: 0;
+  }
+  #app #tile-action:has(#back-to-site) .build-cost > span {
+    display: none;
+  }
+  #app #tile-action:has(#back-to-site) .action-hint {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  #app #tile-action:has(#back-to-site) :is(#do-action, #back-to-site) {
+    min-height: 38px;
+    height: 100%;
+    justify-content: center;
+    margin: 0;
+    padding: 5px;
+    font-size: 12px;
+  }
+  #app #tile-action:has(#back-to-site) #do-action .icon {
+    display: none;
+  }
+  #app .inspector:has(#back-to-site) #tap-hint {
+    font-size: 11px;
+    margin-top: 5px;
+  }
+}
+@media (max-height: 530px) and (min-width: 480px) {
+  #app
+    .game-layout:not(.overview)
+    .inspector:not(.collapsed):has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    ) {
+    width: var(--card);
+    max-height: calc(100% - 54px);
+  }
+  #app
+    .game-layout:not(.overview):has(
+      .inspector:not(.collapsed)
+        :is(
+          .site-options,
+          .mine-yield,
+          .mill-yield,
+          .production-panel,
+          #back-to-site
+        )
+    ) {
+    --card: clamp(252px, 46vw, 284px);
+  }
+  #app
+    .game-layout
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    ):not(.collapsed)
+    .inspector-body {
+    padding: 5px 9px;
+  }
+  #app
+    .inspector:has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    )
+    #tile-title {
+    font-size: 17px;
+    margin-bottom: 4px;
+  }
+  #app
+    .inspector:not(.collapsed):has(.mill-yield, .mine-yield, #plan-mine)
+    #tile-description {
+    font-size: 11px;
+    margin: 4px 0;
+    line-height: 1.19;
+  }
+  #app .inspector:has(.site-options, .mill-yield, .mine-yield) .forest-yield {
+    padding: 3px 5px;
+    margin: 4px 0;
+  }
+  #app
+    .inspector:has(.site-options, .mill-yield, .mine-yield)
+    .forest-yield
+    > div {
+    font-size: 11px;
+    gap: 4px;
+  }
+  #app
+    .inspector:has(.site-options, .mill-yield, .mine-yield)
+    .forest-yield
+    > div
+    img {
+    width: 17px;
+    height: 17px;
+  }
+  #app
+    .inspector:has(.site-options, .mill-yield, .mine-yield)
+    .forest-yield
+    small {
+    font-size: 11px;
+    margin: 2px 0 0;
+  }
+  #app .inspector:has(.site-options) .forest-yield {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+  }
+  #app .inspector:has(.site-options) .forest-yield > div {
+    gap: 2px;
+    font-size: 10px;
+  }
+  #app .inspector .site-options {
+    margin: 3px 0;
+  }
+  #app .inspector:has(.site-options) .site-note {
+    font-size: 11px;
+    margin: 2px 0;
+  }
+  #app .inspector:has(.site-options) #tile-action .primary,
+  #app #tile-action:has(#back-to-site) :is(#do-action, #back-to-site) {
+    min-height: 34px;
+    padding-block: 3px;
+  }
+  #app .inspector:has(#back-to-site) #tap-hint {
+    font-size: 10px;
+    margin-top: 4px;
+    line-height: 1.15;
+  }
+  #app .game-layout .inspector:has(.production-panel) #tile-action {
+    flex-direction: row;
+  }
+  #app
+    .game-layout
+    .inspector:has(.production-panel)
+    :is(.demolish, #workshop)
+    .icon {
+    display: none;
+  }
+  #app
+    .game-layout
+    .inspector:has(.production-panel)
+    :is(.demolish, #workshop) {
+    min-height: 40px;
+    height: 100%;
+  }
+  #app .game-layout .inspector:has(.mill-yield) .connection,
+  #app
+    .game-layout
+    .inspector:has(#tile-action:empty)
+    #tile-detail
+    > .connection:only-child {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    margin: 2px 0 0;
+    padding: 3px 4px;
+    font-size: 11px;
+  }
+  #app
+    .inspector:has(#tile-detail > .connection:only-child):has(
+      #tile-action:empty
+    ):not(.collapsed)
+    #tile-description {
+    display: block;
+    font-size: 11px;
+    line-height: 1.2;
+    margin: 4px 0;
+  }
+  #app .game-layout.clearing .inspector #tile-description {
+    display: none;
+  }
+  #app .game-layout.clearing .inspector #tile-title {
+    font-size: 15px;
+    line-height: 1.08;
+    margin-bottom: 2px;
+  }
+  #app .game-layout.clearing .inspector .clear-rate {
+    line-height: 1.15;
+    margin: 2px 0;
+  }
+  #app .game-layout.clearing .inspector #end-clear {
+    margin-top: 4px;
+  }
+  #app .game-layout.clearing .inspector .inspector-body {
+    padding-block: 6px;
+  }
+}
+
+@media (max-height: 370px) and (min-width: 480px) {
+  #app
+    .game-layout:not(.overview)
+    .inspector:not(.collapsed):has(
+      .site-options,
+      .mine-yield,
+      .mill-yield,
+      .production-panel,
+      #back-to-site
+    ) {
+    top: 8px;
+    max-height: calc(100% - 16px);
+  }
+  #app
+    .game-layout:not(.overview):has(
+      .inspector:not(.collapsed)
+        :is(
+          .site-options,
+          .mine-yield,
+          .mill-yield,
+          .production-panel,
+          #back-to-site
+        )
+    )
+    .world-caption {
+    right: calc(var(--card) + 17px);
+  }
+}
+@media (min-width: 761px) and (max-height: 385px) {
+  #app .inspector:has(#site-menu) #tile-description {
+    margin: 4px 0;
+  }
+  #app .inspector #site-menu {
+    margin: 0;
+    font-size: 11px;
+    padding-inline: 3px;
+  }
+  #app .inspector #site-menu .icon {
+    display: none;
+  }
+}
+/* A 480px-wide phone still uses the portrait HUD when turned sideways. */
+@media (min-width: 480px) and (max-width: 535px) and (max-height: 530px) {
+  #app dialog .site-option {
+    font-size: 11px;
+    gap: 3px;
+  }
+  #app
+    .game-layout:not(.overview):has(
+      .inspector:not(.collapsed)
+        :is(
+          .site-options,
+          .mine-yield,
+          .mill-yield,
+          .production-panel,
+          #back-to-site,
+          #site-menu,
+          #tile-detail > .connection:only-child
+        )
+    ) {
+    --card: 255px;
+    .inspector {
+      width: var(--card);
+      inset: 5px 7px auto auto;
+      max-height: calc(100% - 10px);
+    }
+    .inspector .inspector-body {
+      padding: 4px 7px;
+    }
+    .inspector .site-options {
+      margin: 2px 0;
+    }
+    .inspector .site-note {
+      margin: 1px 0;
+    }
+    .inspector #tile-title {
+      font-size: 16px;
+      margin-bottom: 2px;
+    }
+    .inspector :is(.tile-art, .eyebrow, .section-label) {
+      display: none;
+    }
+    .world-caption {
+      right: calc(var(--card) + 15px);
+    }
+    .world-caption :is(#overview, #exit-demo) {
+      font-size: 9px;
+      padding-inline: 4px;
+    }
+    .map-controls {
+      inset: auto auto 7px 8px;
+      flex-direction: row;
+    }
+    &.demo .journal {
+      inset: 48px calc(var(--card) + 15px) auto 8px;
+      max-height: calc(100% - 90px);
+    }
+    &.demo .quest-card {
+      padding: 5px;
+    }
+    .demo-nav {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .demo-nav .secondary {
+      font-size: 10px;
+      min-width: 0;
+    }
+  }
+}
+/* After a food tick the bonus text shares the row with both forest yields. */
+@media (max-width: 760px), (max-height: 530px) {
+  #app .inspector:has(.site-options) .forest-yield:has(small) {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0 5px;
+    padding: 1px 4px;
+    margin: 2px 0;
+    align-items: center;
+  }
+  #app .inspector:has(.site-options) .forest-yield:has(small) > div {
+    grid-column: 1;
+    gap: 2px;
+  }
+  #app .inspector:has(.site-options) .forest-yield small {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    margin: 0;
+    font-size: 10px;
+    line-height: 1.15;
+  }
+}

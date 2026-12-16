@@ -61,7 +61,7 @@ describe("food reserves and the nine-second payment", () => {
     });
     expect(foodSupply(6, 165, 0).percent).toBe(0);
     expect(foodSupply(6, 165, 125).percent).toBe(10);
-    expect(foodSupply(7, 165, 0).percent).toBe(-30);
+    expect(foodSupply(7, 165, 0).percent).toBe(-10);
     expect(foodSupply(7, 165, 82.99).percent).toBe(-1);
     expect(foodSupply(7, 165, 83).percent).toBe(0);
     expect(foodSupply(7, 165, 124).percent).toBe(9);
@@ -69,12 +69,12 @@ describe("food reserves and the nine-second payment", () => {
     const s = valley();
     expect(stats(s)).toMatchObject({
       population: 420 + 5 * 35 + 4,
-      supply: { normal: 300, abundant: 450, stock: 150, percent: -15 },
+      supply: { normal: 300, abundant: 450, stock: 150, percent: -5 },
     });
     delete getTile(s, 8, 0)!.building;
     expect(stats(s)).toMatchObject({
       population: 420 + 4 * 35 + 4,
-      supply: { normal: 282, abundant: 423, percent: -15 },
+      supply: { normal: 282, abundant: 423, percent: -5 },
     });
   });
   it("scales progressively without jumps at either cap, including for large kingdoms", () => {
@@ -84,7 +84,7 @@ describe("food reserves and the nine-second payment", () => {
         { length: abundant + 3 },
         (_, n) => foodSupply(8, residents, n).percent,
       );
-      expect(curve[0]).toBe(-30);
+      expect(curve[0]).toBe(-10);
       expect(curve[normal]).toBe(0);
       expect(curve[abundant - 1]).toBeLessThan(10);
       expect(curve[abundant]).toBe(10);
@@ -93,8 +93,10 @@ describe("food reserves and the nine-second payment", () => {
     }
   });
   it.each([
-    [0, -30, 564.9, 4.2],
-    [150, -15, 685.95, 5.1],
+    [0, -10, 726.3, 5.4],
+    [75, -8, 742.44, 5.52],
+    [150, -5, 766.65, 5.7],
+    [225, -3, 782.79, 5.82],
     [300, 0, 807, 6],
     [375, 5, 847.35, 6.3],
     [450, 10, 887.7, 6.6],
@@ -129,15 +131,16 @@ describe("food reserves and the nine-second payment", () => {
     const s = valley();
     s.resources.food = 0;
     expect(advance(s, 8.999)).toEqual({ gold: 0, wood: 0, food: 0 });
-    expect(advance(s, 0.001)).toEqual({ gold: 564.9, wood: 4.2, food: 7 });
-    // With 300 food needed, the first seven units still round to a 30% penalty.
-    expect(stats(s).supply.percent).toBe(-30);
-    expect(advance(s, 9).gold).toBe(564.9);
-    expect(stats(s).supply.percent).toBe(-29);
-    expect(advance(s, 9).gold).toBe(572.97);
+    expect(advance(s, 0.001)).toEqual({ gold: 726.3, wood: 5.4, food: 7 });
+    // A reserve of 30 out of 300 restores the first percentage point.
+    expect(stats(s).supply.percent).toBe(-10);
+    expect(advance(s, 4 * 9).gold).toBeCloseTo(4 * 726.3);
+    expect(s.resources.food).toBe(33);
+    expect(stats(s).supply.percent).toBe(-9);
+    expect(advance(s, 9).gold).toBe(734.37);
     advance(s, 3600);
     expect(s.resources.food).toBe(140);
-    expect(stats(s).supply.percent).toBe(-16);
+    expect(stats(s).supply.percent).toBe(-6);
     // One farm plateaus at 140. Two tier upgrades and a second farm
     // increase the harvest to 19, above spoilage at the normal reserve.
     const first = getTile(s, 0, -4)!;
@@ -192,16 +195,16 @@ describe("food reserves and the nine-second payment", () => {
     const s = valley();
     const plot = getTile(s, -2, -4)!;
     const plan = clearancePlan(s, plot)!;
-    expect(plan.income).toEqual({ food: 0, wood: -0.85, gold: -0.85 });
+    expect(plan.income).toEqual({ food: 0, wood: -0.95, gold: -0.95 });
     const old = stats(s);
     expect(clearTerrain(s, plot)).toBeNull();
-    expect(stats(s).income.gold - old.income.gold).toBeCloseTo(-0.85);
-    expect(stats(s).income.wood - old.income.wood).toBeCloseTo(-0.85);
+    expect(stats(s).income.gold - old.income.gold).toBeCloseTo(-0.95);
+    expect(stats(s).income.wood - old.income.wood).toBeCloseTo(-0.95);
     const mill = getTile(s, -3, -4)!;
     delete mill.building;
     const base = stats(s).income.wood;
     const p = productionPreview(s, mill, "lumber");
-    expect(p.wood).toBe(4.25);
+    expect(p.wood).toBe(4.75);
     s.resources.gold = 8000;
     expect(build(s, mill, "lumber")).toBeNull();
     expect(s.resources.gold).toBe(0);
@@ -255,11 +258,11 @@ describe("food reserves and the nine-second payment", () => {
     expect(stats(s).supply).toMatchObject({
       normal: 470,
       stock: 250,
-      percent: -15,
+      percent: -5,
     });
     expect(upgrade(s)).toBeNull();
     expect(s.resources.food).toBe(0);
-    expect(stats(s).supply.percent).toBe(-30);
+    expect(stats(s).supply.percent).toBe(-10);
     expect(advance(s, 9).food).toBe(15);
   });
 });

@@ -2,6 +2,9 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   build: {
-    rollupOptions: { output: { manualChunks: { phaser: ["phaser"] } } },
+    rollupOptions: {
+      input: ["index.html", "tasks/index.html"],
+      output: { manualChunks: { phaser: ["phaser"] } },
+    },
   },
 });

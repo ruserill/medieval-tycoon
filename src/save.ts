@@ -1,8 +1,10 @@
-import { initialSeed } from "./realms.ts";
+import { initialSeed, retiredGoldVein } from "./realms.ts";
 import { newWallet, readWallet, startGemDay } from "./gems.ts";
 import {
   type State,
   isGemSite,
+  isGoldMine,
+  UNLOCK,
   MOUNTAIN_LEVEL,
   chunkId,
   type Tile,
@@ -194,7 +196,13 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     return false;
   if (t.building && !t.revealed && t.building !== "village") return false;
   if (t.building === "tower" && t.terrain !== "hill") return false;
-  if (t.building === "mine" && (t.terrain !== "vein" || isGemSite(original)))
+  if (
+    t.building === "royalMine" &&
+    original.terrain !== "vein" &&
+    !retiredGoldVein(original)
+  )
+    return false;
+  if (isGoldMine(t.building) && (t.terrain !== "vein" || isGemSite(original)))
     return false;
   if (
     t.building === "gemMine" &&
@@ -465,7 +473,8 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         return null;
       if (t.biome !== undefined && t.biome !== original.biome) return null;
       if (original.biome) t.biome = original.biome;
-      if (t.building === "gemMine" && s.level < 30) return null;
+      if (t.building === "royalMine" && s.level < UNLOCK.royalMine) return null;
+      if (t.building === "gemMine" && s.level < UNLOCK.gemMine) return null;
       if (isCraft(t.building) && s.level < CRAFTS[t.building].unlock)
         return null;
       if (

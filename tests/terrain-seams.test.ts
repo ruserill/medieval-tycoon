@@ -53,6 +53,24 @@ describe("isometric terrain edges", () => {
       front.revealed = near.revealed = true;
       near.terrain = "water";
       expect(texture()).not.toContain("-trim");
+      // A bend exposes the vertical bank all the way down to water.
+      (side === 1 ? left : right).terrain = "water";
+      expect(texture()).toMatch(/^bank-/);
+      expect(texture()).not.toContain("-trim");
+      // The deck masks its own entrance, leaving the rest of the bank intact.
+      top.building = "road";
+      near.building = "bridge";
+      near.bridgeAxis = side === 1 ? "x" : "y";
+      expect(texture()).toBe(`bank-${side}`);
+      top.terrain = "water";
+      top.building = "bridge";
+      top.bridgeAxis = near.bridgeAxis;
+      near.terrain = "grass";
+      near.building = "road";
+      delete near.bridgeAxis;
+      expect(texture()).toBe(`shore-${side}`);
+      top.terrain = "grass";
+      near.terrain = "water";
       front.terrain = "grass";
       expect(texture()).toContain("-trim");
     },

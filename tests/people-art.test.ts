@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Ctx } from "../src/drawing.ts";
-import { outfitCount } from "../src/traffic.ts";
+import { outfitCount, PRIEST_OUTFIT } from "../src/traffic.ts";
 import {
   PERSON_WIDTH,
   PERSON_HEIGHT,
@@ -73,7 +73,8 @@ describe("valley travellers", () => {
   it("keeps all costume frames distinct and one foot on the road", () => {
     const ids = new Set<string>(),
       art = new Set<string>();
-    for (let outfit = 0; outfit < outfitCount; outfit++)
+    expect(PRIEST_OUTFIT).toBe(outfitCount);
+    for (let outfit = 0; outfit <= PRIEST_OUTFIT; outfit++)
       for (const view of [1, 3])
         for (let f = 0; f < WALK_FRAMES; f++) {
           const pixels = frame(
@@ -90,7 +91,7 @@ describe("valley travellers", () => {
           ids.add(personFrame(outfit, view, f));
           art.add(pixels.join("|"));
         }
-    expect(ids.size).toBe(64);
+    expect(ids.size).toBe(80);
     expect(art.size).toBe(ids.size);
   });
   it("fits each porter and both cargo states inside all five turn views", () => {

@@ -30,6 +30,7 @@ import {
   generateTile,
   gemYield,
   MARKETS,
+  retiredGoldVein,
   townChance,
   townRadius,
 } from "../src/realms";
@@ -233,6 +234,11 @@ describe("campaign geography", () => {
       expect(cells).toHaveLength(4);
       for (const c of cells) {
         expect(c.revealed).toBe(t.revealed);
+        for (let x = c.x - 1; x <= c.x + 1; x++)
+          for (let y = c.y - 1; y <= c.y + 1; y++) {
+            const n = tile(copy, x, y);
+            expect(n.terrain !== "vein" || isGemSite(n)).toBe(true);
+          }
         expect(["water", "vein"]).not.toContain(c.terrain);
         expect(c.biome).not.toBe("marsh");
         const id = c.x + "," + c.y;
@@ -314,5 +320,38 @@ describe("campaign geography", () => {
     expect(plotWork({ ...tile, terrain: "grass", biome: "sand" })).toBe(3);
     expect(plotWork({ ...tile, terrain: "hill", biome: "mountain" })).toBe(13);
     expect(plotWork({ ...tile, terrain: "grass", biome: "marsh" })).toBe(8);
+  });
+});
+
+describe("gold outside the settlement perimeter", () => {
+  it("reserves all twelve border plots of the capital and all fixed courtyards independently of chart order", () => {
+    let retired = 0;
+    for (const seed of [0, 7, 19, 42, 99, 121, 234, 567, 12345, 0xffffffff]) {
+      for (const [x, y] of [[-1, -1], ...FIXED_TOWNS]) {
+        for (let i = x - 1; i <= x + 2; i++)
+          for (let j = y - 1; j <= y + 2; j++) {
+            const n = generateTile(seed, i, j);
+            if (n.terrain === "vein") expect(isGemSite(n)).toBe(true);
+            if (retiredGoldVein(n)) retired++;
+          }
+      }
+    }
+    expect(retired).toBeGreaterThan(0);
+  });
+  it("preserves a discovered legacy vein and a working mine abutting a distant town", () => {
+    const s = newGame(0, 7);
+    addChunk(s, chunkId(177, 126));
+    const n = tile(s, 177, 126);
+    expect(retiredGoldVein(n)).toBe(true);
+    expect(tile(s, 178, 126).building).toBe("village");
+    n.revealed = true;
+    n.terrain = "vein";
+    s.explored++;
+    s.level = 8;
+    for (const b of [undefined, "mine", "royalMine"] as const) {
+      if (b) n.building = b;
+      const saved = parseSave(serialize(s))!;
+      expect(tile(saved, n.x, n.y)).toEqual(n);
+    }
   });
 });

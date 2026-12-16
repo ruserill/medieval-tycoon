@@ -1,4 +1,5 @@
 import type Phaser from "phaser";
+import { PRIEST_OUTFIT } from "./traffic";
 import type { Ctx } from "./drawing";
 import type { Resource } from "./world";
 import { nearest } from "./pixel-sprites";
@@ -72,6 +73,19 @@ const settlers: Palette[] = [
     u: "#284f36",
     t: "#418239",
     T: "#98c152",
+  },
+  {
+    ...common,
+    h: "#756064",
+    j: "#bfa58e",
+    D: "#542434",
+    C: "#7d372e",
+    L: "#a94c37",
+    u: "#541f32",
+    t: "#782539",
+    T: "#aa4550",
+    f: "#fff1bd",
+    m: "#e5ae58",
   },
 ];
 type Grid = readonly string[];
@@ -286,6 +300,87 @@ const porters: Record<Resource, Palette> = {
   gold: { ...settlers[3], u: "#293857", t: "#325d95", T: "#71b5df" },
 };
 
+// A ring of grey hair around the tonsure leaves the head uncovered. The
+// stole and its embroidered cross move with the chest rather than the feet.
+const friarHeads = [
+  [
+    "...ooooo...",
+    "..oPPPPpo..",
+    ".oPPPPppso.",
+    "ojjpppppsho",
+    "ojfjjjjjhho",
+    "ojjjjhhhsso",
+    "ohjjhhhsspo",
+    ".ohhhhhsjo.",
+    "..ohhhjjo..",
+    "...ooooo...",
+  ],
+  [
+    "...ooooo...",
+    "..oPPPppo..",
+    ".oPPPPppso.",
+    "ojjpppppsho",
+    "ojfjjjjjhho",
+    "ojjhssppppo",
+    "ohjppoppopo",
+    ".osjppppjo.",
+    "..ohjjjfjo.",
+    "...ohjjjo..",
+    "....ooo....",
+  ],
+] as const;
+const priestSleeves = [
+  ["oTTo..", "oTtto.", ".ottto", ".ouuuo", "..opPo", "...oo."],
+  ["oTTo.", "oTtto", "ottuo", "ouuuo", ".opPo", "..oo."],
+  [".oTTo", ".oTto", "ottuo", "ouuuo", "opPo.", ".oo.."],
+  ["..oTTo", ".oTtto", "oTttuo", "ouuuo.", "opPo..", ".oo..."],
+] as const;
+
+function priest(
+  clothes: (x: number, y: number, rows: Grid) => void,
+  back: boolean,
+  sleeve: number,
+) {
+  if (sleeve > 1) clothes(3, -9, ["oTo.", "otto", "ouuo", "opPo", ".oo."]);
+  clothes(-6, -12, [
+    "...oooooo....",
+    "..oTTtttuo...",
+    "..oTttttuuo..",
+    "..oTttttuuo..",
+    "..oTtttutuo..",
+    "..otttutuuo..",
+    ".oTtttuttuuo.",
+    ".oTtttuttuuo.",
+    ".otttutttuuo.",
+    "oTtttutttuuuo",
+    ".ooooooooooo.",
+  ]);
+  if (back) {
+    clothes(-4, -11, [
+      ".omffffmo",
+      "ommmfffmo",
+      ".ommmmmu.",
+      "..oCuCo..",
+      "...ouo...",
+    ]);
+    clothes(-2, -8, ["..m..", ".mfm.", "..f..", "..m.."]);
+  } else {
+    clothes(-2, -11, [
+      "ffuuum",
+      "mffumm",
+      ".mfffm",
+      ".mfbfm",
+      ".mbbbm",
+      ".mfbfm",
+      ".mfbfm",
+      ".mfffm",
+      ".mm.mm",
+    ]);
+  }
+  clothes(-5 - Math.max(0, sleeve - 1), -10, priestSleeves[sleeve]);
+  clothes(-5, -20, friarHeads[back ? 0 : 1]);
+}
+
 export function paintPerson(
   c: Ctx,
   outfit: number | Resource,
@@ -320,6 +415,7 @@ export function paintPerson(
       frame < 4 ? step : step.map((row) => row.split("").reverse().join("")),
     );
   } else part(-5, -5, strides[frame]);
+  if (outfit === PRIEST_OUTFIT) return priest(clothes, back, sleeve);
   if (!carrier && sleeve > 1) clothes(3, -9, ["oTo", "oto", "opPo", ".oo"]);
   clothes(-4, -11, tunic[view]);
   if (!carrier) {

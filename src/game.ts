@@ -7,6 +7,7 @@ import {
   LEVEL_CAP,
   LEVEL_PRICES,
   CRAFTS,
+  CRAFT_KEYS,
   FORESTS,
   forCrafts,
   isCraft,
@@ -40,6 +41,7 @@ import {
   type Tile,
   canDemolish,
   isGoldSite,
+  isGoldMine,
   isGemSite,
   surveySettlements,
   hasRoad,
@@ -67,6 +69,8 @@ import {
   DISCOVERY_GOLD,
   FIRST_TASK_TAPS,
   MINE_INCOME,
+  WINDMILL_RADIUS,
+  ROYAL_MINE_INCOME,
   HOUSE,
   FOOD_DECAY,
   IMPROVEMENTS,
@@ -149,6 +153,7 @@ export const COSTS: Record<Buildable, Price> = {
   forest: coins(FORESTS[1].gold),
   tower: coins(2000),
   mine: coins(8000),
+  royalMine: { ...coins(0), gems: 50 },
   gemMine: { ...coins(5000000), brick: 40000 },
   farm: coins(3000),
   lumber: coins(8000),
@@ -163,6 +168,7 @@ export const UNLOCK: Record<Buildable, number> = {
   forest: FORESTS[1].unlock,
   tower: 3,
   mine: 5,
+  royalMine: 8,
   gemMine: 30,
   farm: FOOD_LEVEL,
   lumber: WOOD_LEVEL,
@@ -211,12 +217,11 @@ export const BUILDINGS: Record<
   chapel: {
     name: "Часовня",
     description:
-      "После восстановления паломники приносят 24 золота за 9 секунд у дороги.",
+      "У дороги приносит 24 золота за 9 секунд. Священник ходит в ближайшее поселение.",
   },
   windmill: {
     name: "Ветряная мельница",
-    description:
-      "После восстановления приносит 16 золота и 2 еды за 9 секунд у дороги.",
+    description: `У дороги приносит 16 золота и 2 еды за 9 секунд. Удваивает урожай полей в радиусе ${WINDMILL_RADIUS} клеток.`,
   },
   manor: {
     name: "Поместье",
@@ -247,6 +252,10 @@ export const BUILDINGS: Record<
     name: "Дозорная башня",
     description:
       "На холме у дороги. Рассеивает дымку над руинами в радиусе четырёх клеток.",
+  },
+  royalMine: {
+    name: "Королевская шахта",
+    description: `На золотой жиле. ${ROYAL_MINE_INCOME} золота за ${TICK_SECONDS} секунд без дороги.`,
   },
   gemMine: {
     name: "Самоцветная шахта",
@@ -284,7 +293,7 @@ export function roadSiteError(t: Tile): string | null {
   if (isCraft(t.building))
     return "Мастерскую можно снести только через карточку. Проведите дорогу рядом.";
   if (isGoldSite(t))
-    return t.building === "mine"
+    return isGoldMine(t.building)
       ? "Шахта защищена. Подведите дорогу к соседней клетке."
       : "Золотая жила защищена. Проведите дорогу в обход.";
   if (isWorkshop(t)) {
@@ -298,6 +307,36 @@ export function roadSiteError(t: Tile): string | null {
 
 export const canReplaceWithRoad = (t: Tile) =>
   canDemolish(t) && !isRoute(t) && !roadSiteError(t);
+// Show every unlocked use of this plot, even when the price or the road
+// is still missing. buildError checks those conditions again on purchase.
+export function sitePlans(s: State, t: Tile): Buildable[] {
+  if (
+    !t.revealed ||
+    t.building ||
+    t.partOf !== undefined ||
+    getTile(s, t.x, t.y) !== t
+  )
+    return [];
+  let options: Buildable[] = [];
+  if (isMountain(t)) options = ["quarry"];
+  else if (t.terrain === "vein")
+    options = isGemSite(t) ? ["gemMine"] : ["mine", "royalMine"];
+  else if (t.terrain === "hill") {
+    options = ["tower", "quarry"];
+    if (!earthworksPlan(s, [t]).locked) options.push("road");
+  } else if (t.terrain === "grass") {
+    options = [
+      "house",
+      "farm",
+      "lumber",
+      "forest",
+      "road",
+      ...CRAFT_KEYS.filter((b) => b !== "quarry"),
+      ...DECORATIONS,
+    ];
+  } else if (t.terrain === "forest" && !roadSiteError(t)) options = ["road"];
+  return options.filter((b) => UNLOCK[b] <= s.level);
+}
 export function buildError(
   s: State,
   t: Tile,
@@ -340,7 +379,7 @@ export function buildError(
     return "Выберите луг рядом с открытым лесом.";
   if (b === "tower" && t.terrain !== "hill") return "Поставьте башню на холме.";
   if (b === "gemMine" && !isGemSite(t)) return "Найдите самоцветную жилу.";
-  if (b === "mine" && (t.terrain !== "vein" || isGemSite(t)))
+  if (isGoldMine(b) && (t.terrain !== "vein" || isGemSite(t)))
     return "Найдите золотую жилу.";
   if (
     (b === "forest" || b === "house" || DECORATIONS.some((d) => d === b)) &&
@@ -1120,7 +1159,7 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
           current: heart(s).filter((t) => t.revealed).length,
           target: 41,
         },
-        unlock: "Лесопилка",
+        unlock: "Лесопилка и королевская шахта",
       };
     case 8:
       return {

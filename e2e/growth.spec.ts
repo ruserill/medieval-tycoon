@@ -215,8 +215,12 @@ test("the level 11 promotion persists and only development offers level 12", asy
   await show(page);
   await expect(page.locator("#upgrade")).toContainText("Уровень 11");
   await page.locator("#upgrade").click();
+  await expect(page.locator(".level-features")).toContainText("Густой лес");
+  await expect(page.locator(".level-studies")).toContainText("Ледник");
+  await page.locator("#level-ok").click();
   await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 11");
   await page.reload();
+  await expect(page.locator("#modal")).toBeHidden();
   await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 11");
   const current = JSON.parse((await save(page))!);
   expect(current.level).toBe(11);
@@ -243,6 +247,7 @@ test("the level 11 promotion persists and only development offers level 12", asy
   } else {
     await expect(page.locator("#upgrade")).toHaveText("Повысить до ур. 12");
     await page.locator("#upgrade").click();
+    await page.locator("#level-ok").click();
     await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 12");
   }
 });
@@ -286,6 +291,7 @@ test("growth demo respects the release limit or shows the first stone cost in th
   ).toContainText("3 000 / 3 000");
   await page.locator("#modal-close").click();
   await page.locator("#upgrade").click();
+  await page.locator("#level-ok").click();
   await expect(page.locator(".chapter-head h2")).toHaveText("14 → 15");
   await drawer(page);
   await expect(page.locator("#stone")).toHaveText("0");
@@ -494,7 +500,7 @@ test("a new seed survives reload and a poor harvest highlights the dropdown only
   await show(page);
   await expect(page.locator("#food-warning")).toBeVisible();
   await drawer(page);
-  await expect(page.locator("#food-effect")).toHaveText("−30%");
+  await expect(page.locator("#food-effect")).toHaveText("−10%");
   expect(await rows(page)).toEqual(["food", "population", "strength"]);
   await page.locator("#settings").click();
   await expect(list(page)).toBeHidden();
@@ -504,4 +510,47 @@ test("a new seed survives reload and a poor harvest highlights the dropdown only
   await page.reload();
   await expect(page.locator("#food-warning")).toBeVisible();
   expect(JSON.parse((await save(page))!).worldSeed).toBe(100);
+});
+
+test("the level-up preview fits a narrow phone, shows real art and leaves the active save intact", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(
+    (k) => localStorage.setItem(k, "untouched"),
+    SAVE_KEY,
+  );
+  await show(page, "?demo=promotion&level=8");
+  const dialog = page.getByRole("dialog", { name: "Крепость" });
+  await expect(dialog).toBeVisible();
+  const ok = dialog.getByRole("button", { name: "ОК" });
+  await expect(ok).toBeInViewport({ ratio: 1 });
+  await expect(dialog.locator(".level-buildings li")).toHaveCount(2);
+  await expect(dialog.locator(".level-buildings")).toContainText("250 золота");
+  await expect(dialog.locator(".level-studies li")).toHaveCount(3);
+  await expect(dialog.locator(".level-studies")).toContainText("Поленницы");
+  await expect
+    .poll(() =>
+      dialog
+        .locator("img")
+        .evaluateAll((els) =>
+          els.every((i) => (i as HTMLImageElement).naturalWidth > 0),
+        ),
+    )
+    .toBe(true);
+  await dialog.locator(".level-studies li").last().scrollIntoViewIfNeeded();
+  await expect(ok).toBeInViewport({ ratio: 1 });
+  expect(
+    await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth + 1),
+  ).toBeTruthy();
+  await ok.click();
+  await expect(page.locator("#modal")).toBeHidden();
+  await page.locator("#help").click();
+  await expect(page.locator("#modal-close")).toBeVisible();
+  await expect(page.locator("#modal")).not.toHaveAttribute(
+    "aria-labelledby",
+    "level-title",
+  );
+  await page.locator("#modal-close").click();
+  expect(await save(page)).toBe("untouched");
 });

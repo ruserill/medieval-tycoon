@@ -1,7 +1,13 @@
 import {
   type State,
+  key,
+  getTile,
+  directions,
+  roadAccess,
+  streetLink,
   type Tile,
   isSettlement,
+  isPassage,
   network,
   tileIndex,
 } from "./world.ts";
@@ -28,6 +34,80 @@ export interface Journey {
 }
 const pause = 0.45;
 export const outfitCount = 4;
+// A dedicated costume, never drawn from the random villager rotation.
+export const PRIEST_OUTFIT = outfitCount;
+// Starting together at the connected settlements finds the nearest destination
+// for every junction in a single pass. Use the same links as the road planner.
+export function nearestTowns(
+  s: State,
+  roads: ReadonlySet<string>,
+  includeManor = false,
+) {
+  const queue = s.tiles.filter(
+    (t) =>
+      (t.building === "village" || (includeManor && t.building === "manor")) &&
+      roads.has(key(t.x, t.y)),
+  );
+  const steps = new Map<Tile, { next?: Tile; distance: number }>();
+  for (const t of queue) steps.set(t, { distance: 0 });
+  for (let i = 0; i < queue.length; i++) {
+    const t = queue[i];
+    const distance = steps.get(t)!.distance + 1;
+    for (const [dx, dy] of directions) {
+      const n = getTile(s, t.x + dx, t.y + dy);
+      if (!n || steps.has(n) || !roads.has(key(n.x, n.y)) || !streetLink(t, n))
+        continue;
+      steps.set(n, { next: t, distance });
+      queue.push(n);
+    }
+  }
+  return steps;
+}
+
+export function pathToTown(
+  s: State,
+  t: Tile,
+  roads: ReadonlySet<string>,
+  routes: ReturnType<typeof nearestTowns>,
+  sideRoadOnly = false,
+) {
+  let entrance: Tile | undefined;
+  for (const [dx, dy] of directions) {
+    const n = getTile(s, t.x + dx, t.y + dy);
+    if (!n || !routes.has(n)) continue;
+    // Mines and chapels may connect directly to the manor. Farms and mills
+    // require a side entrance off a road or village street.
+    if (sideRoadOnly ? !roadAccess(t, n, roads) : !streetLink(t, n)) continue;
+    if (!entrance || routes.get(n)!.distance < routes.get(entrance)!.distance)
+      entrance = n;
+  }
+  if (!entrance) return;
+  const path = [t];
+  for (let n: Tile | undefined = entrance; n; n = routes.get(n)!.next)
+    path.push(n);
+  return path;
+}
+
+export function chapelWalks(s: State, roads = network(s)) {
+  const chapels = s.tiles.filter(
+    (t) => t.building === "chapel" && t.revealed && !t.ruined,
+  );
+  if (!chapels.length) return [];
+  const destinations = nearestTowns(s, roads, true);
+  const walks: Journey[] = [];
+  for (const t of chapels) {
+    const path = pathToTown(s, t, roads, destinations);
+    if (!path) continue;
+    const seed = tileIndex(t.x, t.y);
+    walks.push({
+      path,
+      offset: ((seed * 37) % 113) / 113,
+      stepMs: 2020 + (seed % 200),
+      outfit: PRIEST_OUTFIT,
+    });
+  }
+  return walks;
+}
 
 // Use stable, staggered departures. Panning, zooming and collecting gold
 // should not reset travellers or make them change into a new outfit.
@@ -77,8 +157,8 @@ export function travelAt(trip: Journey, ms: number) {
     dy = b.y - a.y;
   const towardRight = back ? dx < dy : dx > dy;
   const doorway = Math.min(
-    isSettlement(a) ? t : 1,
-    isSettlement(b) ? 1 - t : 1,
+    isSettlement(a) || isPassage(a) ? t : 1,
+    isSettlement(b) || isPassage(b) ? 1 - t : 1,
   );
   const deck = bridgeLevel(a, b, t);
   return {
