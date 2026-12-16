@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="ingot" x2=".72" y2="1">
+      <stop stop-color="#66829c"/><stop offset=".34" stop-color="#d5eaf7"/><stop offset=".57" stop-color="#89a4c1"/><stop offset="1" stop-color="#424762"/>
+    </linearGradient>
+    <g id="bar">
+      <path d="M2 31 7 19 39 3l14 7 4 15-33 17Z" fill="#3f4b65" stroke="#202637" stroke-width="3"/>
+      <path d="M3 31 8 19l11 6 4 15Z" fill="#7187a2"/>
+      <path d="M8 19 39 4l13 6-33 16Z" fill="url(#ingot)"/>
+      <path d="M20 26 52 11M20 26 7 19m13 7 4 14" stroke="#22273a" stroke-width="2" fill="none"/>
+      <path d="m11 18 27-13m-9 16 21-10" stroke="#d7efff" stroke-width="2"/>
+      <path d="m30 30 18-9" stroke="#5b6d84" stroke-width="3"/>
+    </g>
+  </defs>
+  <use href="#bar" x="3" y="18"/>
+  <use href="#bar" x="18" y="31"/>
+  <use href="#bar" x="9" y="3"/>
+  <path d="m27 17 10-5 16 8 5 16-9 5-6-16Z" fill="#cb602a" stroke="#512d2d" stroke-width="2"/>
+  <path d="m28 17 10-4 14 7-8 4Z" fill="#ffb751"/>
+  <path d="m47 27 3-2 3 10-3 2Z" fill="#ee8835"/>
+  <path d="m16 8 2 8 9 2-8 3-2 8-3-8-9-2 9-3Z" fill="#ecfaff"/>
+</svg>

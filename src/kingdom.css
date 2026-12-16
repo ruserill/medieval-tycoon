@@ -1,0 +1,1676 @@
+/* Game chrome uses the same dark outlines and stepped highlights as the map. */
+:root {
+  --title: "Podkova Variable", Georgia, serif;
+  --body: "Golos Text Variable", "Segoe UI", sans-serif;
+  --ink: #49281a;
+  --muted: #71502f;
+  --line: #cba268;
+  --green: #24513a;
+  --paper: #ffebbe;
+  --gold: #b6792a;
+  --walnut: #563223 url("/art/wood.svg") repeat;
+  --parchment:
+    linear-gradient(
+      90deg,
+      #bd783c25,
+      transparent 9%,
+      transparent 92%,
+      #b072322b
+    ),
+    radial-gradient(ellipse at 42% 16%, #fff7da 3%, #fae4b7 74%, #f3d09a);
+  --brass: linear-gradient(#fff0a8 0 6%, #dda34b 10%, #a55b26 91%, #744123 94%);
+  --bevel:
+    inset 0 2px #fff2bd, inset 0 -3px #ae6939, inset 2px 0 #f1bd72,
+    inset -2px 0 #d99551;
+  --rim:
+    0 0 0 2px #512918, 0 0 0 4px #a66334, 0 0 0 5px #361c18,
+    0 6px 0 1px #351915, 0 12px 13px #2710244a;
+  color: var(--ink);
+  font-family: var(--body);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+button,
+input,
+select {
+  font-family: inherit;
+}
+#app {
+  background: #3e251e;
+}
+#app h1,
+#app h2,
+#app h3,
+dialog h2,
+dialog h3,
+.brand,
+.build-label strong,
+#level-name {
+  font-family: var(--title);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+#app .eyebrow,
+#app .section-label {
+  color: #865327;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+#app button:focus-visible,
+#app a:focus-visible {
+  outline: 3px solid #ffbd3e;
+  outline-offset: 3px;
+}
+#app .topbar,
+#app .bottom-bar {
+  color: #fff1b8;
+  background: var(--walnut);
+}
+.topbar {
+  border: 0;
+  border-bottom: 3px solid #311913;
+  box-shadow:
+    inset 0 3px #955736,
+    inset 0 -8px #321e16,
+    0 2px 0 #cd8b38,
+    0 5px 0 #5c301c,
+    0 8px 14px #23101b52;
+}
+#app .brand {
+  min-width: 0;
+  color: #ffedb9;
+  font-size: clamp(20px, 1.9vw, 31px);
+  text-shadow: 0 2px 0 #2c1311;
+  gap: 8px;
+  line-height: 1;
+  white-space: nowrap;
+}
+#app .brand small {
+  font: 800 9px/1.1 var(--body);
+  color: #eabd81;
+  letter-spacing: 0.15em;
+  margin-top: 5px;
+}
+#app .crest {
+  clip-path: none;
+  display: block;
+  background: none;
+  padding: 0;
+  width: 54px;
+  height: 54px;
+  filter: drop-shadow(0 3px #30190e);
+}
+#app .income-meter {
+  background: #251710;
+  bottom: 0;
+  height: 6px;
+  border-inline: 3px solid #45261c;
+  box-shadow: 0 1px #6f411e;
+}
+#app .income-meter i {
+  background: linear-gradient(#ffffa8 15%, #ffc439 65%, #dc7916 75%);
+  box-shadow: 2px 0 #7a4918;
+}
+#app .resource.gold {
+  background: linear-gradient(#522d15, #75401d);
+  color: #ffe278;
+  border: 2px solid #2c150f;
+  border-radius: 10px;
+  box-shadow:
+    0 1px #d9924b,
+    0 -1px #9f6137,
+    inset 0 3px 4px #180e0c94;
+  text-shadow: 0 2px #1e130f;
+}
+#app .resource small {
+  color: #f3d4a0;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+#app .header-actions .icon-button,
+#app #modal-close,
+#app .map-controls .icon-button,
+#app #collapse-inspector {
+  color: #ffdc91;
+  background: linear-gradient(
+    #ac6c36 0 6%,
+    #874926 8%,
+    #61311e 85%,
+    #492018 86%
+  );
+  border: 2px solid #361c13;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 2px #d6974a,
+    0 1px #c78441;
+}
+#app .header-actions .icon-button:hover,
+#app #modal-close:hover,
+#app .map-controls .icon-button:hover {
+  filter: brightness(1.2);
+}
+#app .world:after {
+  box-shadow: inset 0 0 80px #39263544;
+}
+.game-layout {
+  background: #adceda;
+}
+#app .journal,
+#app .inspector,
+#app dialog {
+  scrollbar-color: #a06838 #d9b579;
+  color: var(--ink);
+}
+#app .journal,
+#app .inspector,
+#app .quest-card,
+#app dialog {
+  border-radius: 11px;
+}
+#app dialog,
+#app .inspector {
+  background: var(--parchment);
+  border: 3px solid #e2a853;
+  box-shadow: var(--bevel), var(--rim);
+}
+#app dialog::backdrop {
+  background: #28191385;
+  backdrop-filter: blur(3px);
+}
+#app #modal-close {
+  width: 32px;
+  height: 32px;
+  top: 11px;
+  right: 11px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+}
+#app #modal-close svg {
+  width: 17px;
+}
+#app dialog h2 {
+  line-height: 1.04;
+  margin: 7px 18px 17px 0;
+  font-size: 28px;
+}
+#app dialog h3 {
+  font-size: 20px;
+}
+#app dialog p,
+#app dialog small,
+#app dialog label,
+#app dialog .hint,
+#app .inspector-body p,
+#app .intro,
+#app .quest-card p {
+  color: #694323;
+  line-height: 1.45;
+}
+#app
+  :is(
+    .menu-row,
+    .gem-row,
+    .gem-power,
+    .gem-confirm,
+    .stock-row,
+    .specialties button,
+    .requirements,
+    .collect-summary,
+    .supply-status,
+    .income-lines,
+    .production,
+    .harvest,
+    .workshop-detail,
+    .clear-yield,
+    .gem-tasks
+  ) {
+  color: var(--ink);
+  background-color: #fff1cc;
+  border-color: #c69859;
+}
+#app :is(.menu-row, .stock-row, .specialties button, .income-lines, .gem-row) {
+  border: 1px solid #ce9c58;
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow:
+    inset 0 2px #fff6db,
+    0 2px #dbb47870;
+}
+#app .menu-list {
+  display: grid;
+  gap: 6px;
+}
+#app .menu-row:not(:disabled):hover,
+#app .specialties button:hover {
+  background: #fff9de;
+  border-color: #967335;
+}
+#app dialog :is(.menu-row, .stock-row, .income-lines, .gem-row) strong {
+  color: #5d3518;
+}
+#app
+  dialog
+  :is(
+    .cost,
+    .income-lines,
+    .production,
+    .gem-row,
+    .gem-yield,
+    .gem-progress,
+    .supply-scale,
+    .supply-rates,
+    .eyebrow
+  ) {
+  color: #805127;
+}
+#app dialog .menu-row:disabled {
+  background: #e8c99a;
+  opacity: 0.72;
+}
+#app dialog .menu-row:disabled img {
+  filter: saturate(0.6);
+}
+#app .menu-row > span:last-child {
+  min-width: 0;
+}
+#app .menu-row > span:last-child .cost {
+  display: flex;
+  justify-content: end;
+}
+#app
+  :is(
+    .cost.short,
+    .short,
+    .action-hint,
+    .field-warning,
+    #upgrade-needs strong
+  ) {
+  color: #a03928;
+}
+#app #upgrade-needs {
+  background: #f6cb90;
+  color: #764520;
+}
+#app .cost {
+  font-weight: 700;
+  color: #643d1e;
+}
+#app .primary,
+#app .secondary,
+#app .gem-order {
+  border: 2px solid #4f2c12;
+  border-radius: 8px;
+  font-family: var(--body);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+#app .primary,
+#app .gem-order:not(:disabled) {
+  border-color: #243719;
+  color: #fff4bc;
+  background: linear-gradient(
+    #669f36 0 10%,
+    #47862c 10%,
+    #397324 88%,
+    #29501b 89%
+  );
+  box-shadow:
+    inset 0 2px #aed755,
+    inset 0 -4px #28531b,
+    0 2px #4e391d;
+  text-shadow: 0 1.5px #21431b;
+}
+#app .primary .cost,
+#app .primary .icon,
+#app .primary strong,
+#app .primary:not(:disabled) .cost {
+  color: #fff4cb;
+}
+#app .secondary {
+  color: #553116;
+  background: linear-gradient(#ffe49e, #e5af62);
+  box-shadow:
+    inset 0 2px #ffefbf,
+    inset 0 -3px #bb7841,
+    0 1px #59351d;
+}
+#app .primary:hover:not(:disabled),
+#app .secondary:hover:not(:disabled),
+#app .gem-order:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+#app :is(.primary, .secondary, .gem-order):disabled {
+  background: linear-gradient(#e0c59d, #bfa17e);
+  opacity: 1;
+  color: #755338;
+  box-shadow:
+    inset 0 2px #fae5be,
+    inset 0 -2px #9c805e;
+  border-color: #907048;
+  text-shadow: none;
+}
+#app .primary:disabled .cost {
+  color: #553218;
+}
+#app .primary:disabled .cost.short {
+  color: #a02821;
+}
+#app .demolish,
+#app #demolish-confirm,
+#app #clear-confirm,
+#app #confirm-reset {
+  color: #fff6cd;
+  background: linear-gradient(#cf6443, #a84130);
+  box-shadow:
+    inset 0 2px #ef9c64,
+    inset 0 -3px #822b21,
+    0 1px #60241c;
+  border-color: #682a1d;
+}
+#app :is(.primary, .secondary, .tool, .gem-order):not(:disabled):active {
+  transform: translateY(2px);
+  filter: brightness(0.94);
+}
+#app .chronicle-art {
+  display: none;
+}
+#app .progress-track,
+#app .level-dots {
+  border: 2px solid #603b23;
+  background: #926344;
+  box-shadow:
+    inset 0 1px 3px #382018a8,
+    0 1px #fff8cc;
+  border-radius: 6px;
+}
+#app .progress-track {
+  height: 11px;
+}
+#app .progress-track i {
+  background: linear-gradient(#fbda55, #e49025);
+  box-shadow: inset 0 2px #ffec89;
+}
+#app .progress-label,
+#app .reward-row,
+#app .build-cost,
+#app .next-price,
+#app .tap-reward,
+#app .manor-benefit,
+#app .remaining,
+#app .site-note,
+#app .build-cost > span,
+#app .map-instructions {
+  color: #6f4521;
+  border-color: #ce9a5d;
+}
+#app .progress-label strong,
+#app .reward-row strong,
+#app .tap-reward strong,
+#app .next-price strong {
+  color: #315832;
+  font-weight: 700;
+}
+#app .reward-row > span:first-child {
+  color: #97632c;
+  font-weight: 700;
+}
+#app .goal-met,
+#app .connection.connected {
+  color: #356028;
+}
+#app
+  :is(
+    .quest-symbol,
+    .connection,
+    .supply-forecast,
+    .remaining,
+    .goal-met,
+    .completed,
+    .land-total
+  ) {
+  border-color: #d6ad66;
+  background-color: #f6d79e;
+}
+#app .inspector > .section-label {
+  background: #4d2a19 url("/art/wood.svg");
+  color: #fff0c1;
+  padding: 10px 15px;
+  border-bottom: 3px solid #cb8742;
+  text-shadow: 0 2px #391c16;
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+}
+#app .inspector > .section-label #coordinates {
+  color: #ffda8b;
+  font-weight: 700;
+  font-size: 11px;
+}
+#app #tile-image,
+#app .building-thumb,
+#app .illustration img {
+  image-rendering: pixelated;
+}
+#app #tile-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff7cb;
+  background: #436338;
+  border: 2px solid #254625;
+  box-shadow:
+    inset 0 1px #a2b95b,
+    0 1px #dfae60;
+  padding: 4px 11px;
+}
+#app .inspector-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  color: #aa723d;
+  padding: 3px 20px 11px;
+  font-size: 12px;
+}
+#app .inspector-foot i {
+  width: 32%;
+  height: 1px;
+  background: #ca9b56;
+}
+#app .inspector-foot svg {
+  color: #946427;
+}
+#app .town-base .resource-symbol,
+#app #grow-forest img,
+#app .stock-link img,
+#app #forest-confirm img,
+#app .level-bonus img,
+#app #collect-gems img,
+#app .supply-good img {
+  width: 21px;
+  height: 21px;
+  object-fit: contain;
+}
+#app .town-base {
+  font-size: 13px;
+  font-weight: 700;
+}
+#app .town-base,
+.forest-yield {
+  padding: 7px 9px;
+  border: 1px solid #b98a4f;
+  box-shadow:
+    inset 0 1px #fff1b8,
+    0 1px #fffad8;
+}
+#app #tile-yield:empty {
+  display: none;
+}
+#app .tile-art {
+  isolation: isolate;
+}
+#app .art-halo {
+  background: radial-gradient(
+    closest-side,
+    #fffed5 2%,
+    #fff5bcbc 53%,
+    transparent 99%
+  );
+  width: 100%;
+  height: 100%;
+  top: 0;
+  z-index: -1;
+}
+#app .tile-art:is(.land-pedestal, .town-pedestal) .art-halo:before,
+#app .tile-art:is(.land-pedestal, .town-pedestal) .art-halo:after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 68%;
+  width: 112px;
+  height: 56px;
+  clip-path: polygon(0 50%, 50% 0, 100% 50%, 50% 100%);
+  transform: translate(-50%, -50%);
+}
+#app .tile-art:is(.land-pedestal, .town-pedestal) .art-halo:before {
+  background: linear-gradient(90deg, #7c442c 50%, #9f572f 50%);
+  margin-top: 7px;
+}
+#app .tile-art:is(.land-pedestal, .town-pedestal) .art-halo:after {
+  background: linear-gradient(24deg, #79af37, #d5e972 80%);
+  box-shadow: inset 0 2px #c5e95b;
+}
+#app .tile-art.town-pedestal .art-halo:before,
+#app .tile-art.town-pedestal .art-halo:after {
+  width: 182px;
+  height: 91px;
+}
+#app .map-controls,
+#app #overview,
+#app #map-info,
+#app #exit-demo,
+#app #toast,
+#app .map-instructions,
+#app #route-guide:not([hidden]),
+#app .atlas-tools {
+  color: #fff1c8;
+  background: #4b2a1b url("/art/wood.svg");
+  border: 2px solid #422012;
+  box-shadow:
+    0 0 0 1px #dd9c54,
+    0 2px 0 1px #572f23,
+    0 4px 10px #2c191757,
+    inset 0 1px #c38550;
+  text-shadow: 0 1px #301b12;
+  border-radius: 10px;
+}
+#app #overview:hover,
+#app #overview[aria-pressed="true"] {
+  background: #356645;
+}
+#app #overview .icon,
+#app #map-info .icon {
+  color: #ffcf74;
+}
+#app .map-controls i {
+  background: #c78c42;
+}
+#app .map-instructions {
+  pointer-events: none;
+}
+#app #route-guide .cost {
+  color: #ffe68d;
+}
+#app .bottom-bar {
+  border-top: 3px solid #341c10;
+  box-shadow:
+    0 -1px #efac55,
+    0 -4px #703a1f,
+    0 -9px 16px #2c171946,
+    inset 0 3px #b77540,
+    inset 0 -3px #3a1c13;
+}
+#app .tool {
+  border-radius: 10px;
+  border: 2px solid #341e13;
+  background: linear-gradient(#95532d, #66391f);
+  box-shadow:
+    inset 0 2px #c58a4b,
+    inset 0 -4px #542a17,
+    0 1px #a2693a;
+  color: #fff4cf;
+  text-shadow: 0 1px #301a11;
+  transition:
+    filter 0.15s,
+    transform 0.15s;
+}
+#app .tool:hover:not(:disabled) {
+  filter: brightness(1.14);
+}
+#app .tool.active {
+  border-color: #f6c95d;
+  background: linear-gradient(#679939, #366525);
+  box-shadow:
+    0 0 0 2px #382016,
+    inset 0 2px #abcc50,
+    inset 0 -3px #2d4d1f,
+    0 3px #291712;
+}
+#app .tool.active .tool-pic,
+#app .tool-pic {
+  background: none;
+  color: #fff2b7;
+  border: 0;
+}
+#app .tool strong,
+#app .build-label strong {
+  color: #fff3c9;
+}
+#app .tool small {
+  color: #f9da9b;
+}
+#app .tool:disabled {
+  opacity: 1;
+  color: #d6b69b;
+  filter: saturate(0.58) brightness(0.86);
+}
+#app .tool:disabled .tool-pic {
+  filter: saturate(0.85);
+}
+#app .build-label {
+  min-width: auto;
+  align-items: center;
+  gap: 8px;
+}
+#app .build-label img {
+  width: 42px;
+}
+#app .build-label strong {
+  font-size: 21px;
+  display: inline;
+  margin: 0;
+}
+#app .save-status,
+#app .save-status small,
+#app .save-status svg {
+  color: #ffdc9e;
+}
+#app .save-status {
+  font-weight: 700;
+  text-shadow: 0 1px #240e0b;
+}
+
+/* The landscape reaches the edges. Keep the two sheets clear of map controls. */
+#app .map-controls #zoom {
+  color: #ffdc95;
+  font-weight: 700;
+}
+#app :is(#route-info.error, #route-info .cost.short) {
+  color: #ffb28d;
+}
+#app #route-guide .icon-button {
+  color: #ffdda0;
+}
+#app .level-dots {
+  padding: 0;
+  gap: 2px;
+  overflow: hidden;
+}
+#app .level-dots i {
+  height: 6px;
+  border-radius: 0;
+  background: #c4955c;
+}
+#app .level-dots .filled {
+  background: linear-gradient(#fff4a8 20%, #ffc440 30%, #e89228 79%);
+}
+#app .quest-card .section-label > span {
+  font-size: 11px;
+  color: #76431f;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+#app .quest-symbol {
+  color: #a04621;
+  float: left;
+  margin: 12px 9px 5px 0;
+}
+#app .quest-card p {
+  clear: both;
+}
+#app .quest-card .reward-row {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#app .quest-card .reward-row strong {
+  max-width: 100%;
+}
+#app .inspector .manor-benefit .icon {
+  color: #a1692b;
+}
+#app .intro {
+  padding-inline: 15px;
+  margin-bottom: 0;
+}
+#app .journal h1 {
+  font-size: 22px;
+  margin: 12px 15px 6px;
+}
+#app .game-layout.overview :is(.journal, .inspector) {
+  display: none;
+}
+#app .game-layout.overview .map-controls {
+  right: 18px;
+}
+#app .game-layout.overview .world-caption {
+  left: 18px;
+  right: 18px;
+}
+#app .atlas-tools :is(#chart-size, #atlas-scale) {
+  color: #ffecbe;
+  border-color: #dea751;
+}
+#app .atlas-tools #atlas-scale {
+  background: #386544;
+}
+#app #atlas-hint {
+  background: #482914;
+  color: #fff4ce;
+  border-color: #bf8b41;
+}
+#app .primary:disabled strong {
+  color: #753c21;
+}
+#app .tool strong {
+  font-family: var(--body);
+  font-weight: 650;
+  letter-spacing: 0;
+}
+#app .tool .tool-pic img {
+  filter: drop-shadow(0 2px 1px #351713aa);
+}
+#app .tool:disabled strong,
+#app .tool:disabled small {
+  color: #f5dbbd;
+}
+@media (min-width: 761px) {
+  #app {
+    min-height: 450px;
+  }
+  #app .game-layout {
+    --side: clamp(207px, 19.5vw, 314px);
+    --gap: clamp(12px, 1.4vw, 25px);
+    --side-offset: calc(var(--side) + 2 * var(--gap));
+    display: block;
+    padding: 0;
+    overflow: hidden;
+  }
+  #app .world {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+  }
+  #app .journal,
+  #app .inspector {
+    position: absolute;
+    top: calc(var(--gap) + 3px);
+    width: var(--side);
+    max-height: calc(100% - var(--gap) * 2 - 7px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  #app .journal {
+    left: var(--gap);
+    padding: 0;
+    background: var(--parchment);
+    border: 3px solid #e2a853;
+    box-shadow: var(--bevel), var(--rim);
+  }
+  #app .inspector {
+    right: var(--gap);
+  }
+  #app .world-caption {
+    top: calc(var(--gap) + 3px);
+    left: var(--side-offset);
+    right: var(--side-offset);
+  }
+  #app .game-layout:not(.overview) #route-guide {
+    top: calc(var(--gap) + 55px);
+    max-width: calc(100% - var(--side-offset) * 2);
+  }
+  #app .game-layout:not(.overview) .map-controls {
+    right: var(--side-offset);
+    bottom: calc(var(--gap) + 45px);
+  }
+  #app .map-controls .icon-button {
+    width: 32px;
+    height: 32px;
+  }
+  #app .map-controls #zoom {
+    width: 42px;
+    font-size: 12px;
+  }
+  #app .map-instructions {
+    bottom: var(--gap);
+    max-width: calc(100% - var(--side-offset) * 2);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  #app .chronicle-art {
+    display: block;
+    position: relative;
+    margin: 3px 3px 0;
+    isolation: isolate;
+    border-radius: 6px 6px 0 0;
+    background: #a9d8e6;
+    border-bottom: 3px solid #996133;
+  }
+  #app .chronicle-art img {
+    width: 100%;
+    aspect-ratio: 20/9;
+    object-fit: cover;
+    display: block;
+    image-rendering: pixelated;
+    border-radius: 6px 6px 0 0;
+  }
+  #app .chronicle-art #level-name {
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: -14px;
+    min-height: 32px;
+    display: grid;
+    place-items: center;
+    font-size: clamp(15px, 1.35vw, 22px);
+    line-height: 1;
+    text-align: center;
+    padding: 5px 3px 6px;
+    background: linear-gradient(#cf5035, #a22e26 72%, #7a2520);
+    border: 2px solid #56211a;
+    box-shadow:
+      inset 0 2px #ef9b4a,
+      inset 0 -2px #73201b,
+      0 1px #f4ce79,
+      0 2px 0 #67351c,
+      0 4px 5px #6f311a60;
+    color: #fff6c1;
+    text-shadow: 0 2px #742316;
+    border-radius: 5px;
+  }
+  #app .kingdom-card {
+    margin: 0 15px;
+    padding: 24px 0 14px;
+    gap: 7px;
+    justify-content: center;
+    border-top: 0;
+    border-bottom: 1px solid #d29d58;
+    box-shadow: 0 1px #fff3bf;
+  }
+  #app #level-caption {
+    color: #633818;
+    font-size: 13px;
+    font-weight: 700;
+    margin: 0;
+    text-align: center;
+  }
+  #app .quest-card {
+    background: transparent;
+    padding: 16px 17px 19px;
+    box-shadow: none;
+    border: 0;
+  }
+  #app .quest-card .section-label {
+    letter-spacing: 0.025em;
+    font-size: 12px;
+  }
+  #app .quest-card h2,
+  #app .inspector-body h2 {
+    font-size: clamp(21px, 1.85vw, 30px);
+    line-height: 1.04;
+    margin: 10px 0;
+  }
+  #app .quest-card .quest-symbol + h2 {
+    margin-top: 19px;
+  }
+  #app .quest-card p,
+  #app .inspector-body p,
+  #app .intro {
+    font-size: clamp(12px, 0.96vw, 15px);
+    line-height: 1.45;
+  }
+  #app .quest-card :is(.progress-label, .tap-reward, .goal-met),
+  #app .manor-benefit,
+  #app .build-cost,
+  #app .next-price {
+    font-size: clamp(11px, 0.91vw, 14px);
+  }
+  #app :is(.journal, .inspector) .primary {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  #app .tile-art {
+    height: 172px;
+  }
+  #app .tile-art.town-pedestal {
+    height: 196px;
+  }
+  #app .tile-art:is(.town-pedestal, .land-pedestal) #tile-image {
+    position: absolute;
+    top: 65%;
+    left: 50%;
+    margin: 0;
+    width: 192px;
+    height: auto;
+    transform: translate(-50%, -73.196%);
+  }
+  #app .tile-art.land-pedestal #tile-image {
+    width: 112px;
+    transform: translate(-50%, -82.35%);
+  }
+  #app .tile-art:is(.land-pedestal, .town-pedestal) .art-halo:before,
+  #app .tile-art:is(.land-pedestal, .town-pedestal) .art-halo:after {
+    top: 65%;
+  }
+  #app .inspector-body {
+    padding: 15px 18px;
+  }
+  #app .inspector-body .eyebrow {
+    font-size: 10px;
+  }
+  #app .tool strong {
+    font-size: clamp(14px, 1.04vw, 17px);
+  }
+  #app .tool small {
+    font-size: 11px;
+  }
+  #app .game-layout.demo.growth .demo-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app .game-layout.demo.growth .demo-nav .secondary {
+    font-size: 11px;
+    gap: 3px;
+    padding: 7px 4px;
+    justify-content: center;
+  }
+  #app .game-layout.demo.growth .demo-nav svg {
+    display: none;
+  }
+}
+@media (min-width: 1220px) {
+  #app .build-label {
+    display: flex;
+  }
+}
+@media (min-width: 761px) and (max-width: 1219px) {
+  #app .build-label {
+    display: none;
+  }
+  #app .brand {
+    font-size: 21px;
+  }
+  #app .crest {
+    width: 42px;
+    height: 42px;
+  }
+  #app .bottom-bar {
+    padding-inline: 14px;
+    gap: 10px;
+  }
+  #app .tool {
+    padding: 8px;
+    gap: 6px;
+  }
+  #app .quest-card,
+  #app .inspector-body {
+    padding: 13px;
+  }
+  #app .journal .quest-card .section-label {
+    font-size: 10px;
+  }
+  #app .quest-symbol {
+    display: none;
+  }
+  #app .quest-card .quest-symbol + h2 {
+    margin-top: 9px;
+  }
+  #app .tile-art.town-pedestal {
+    height: 171px;
+  }
+  #app .tile-art.town-pedestal #tile-image {
+    width: 166px;
+  }
+  #app .tile-art.town-pedestal .art-halo:before,
+  #app .tile-art.town-pedestal .art-halo:after {
+    width: 157px;
+    height: 78.5px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  #app .header-actions {
+    gap: 4px;
+  }
+  #app .header-actions .icon-button {
+    width: 31px;
+    height: 32px;
+  }
+  #app .game-layout {
+    --side: clamp(178px, 23vw, 216px);
+    --gap: 11px;
+  }
+  #app .inspector > .section-label {
+    padding: 8px;
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+  #app .inspector-body,
+  #app .quest-card {
+    padding: 11px 10px 13px;
+  }
+  #app .quest-card .section-label {
+    gap: 3px;
+  }
+  #app .inspector-body .eyebrow {
+    font-size: 9px;
+  }
+  #app .tile-art.town-pedestal #tile-image {
+    width: 150px;
+  }
+  #app .tile-art.town-pedestal .art-halo:before,
+  #app .tile-art.town-pedestal .art-halo:after {
+    width: 142px;
+    height: 71px;
+  }
+  #app .game-layout .world-caption :is(#map-info, #overview, #exit-demo) {
+    font-size: 10px;
+    letter-spacing: 0;
+    padding: 7px;
+  }
+  #app .resource-symbol {
+    max-width: 100%;
+  }
+}
+@media (min-width: 761px) and (max-height: 760px) {
+  #app .bottom-bar {
+    padding-block: 8px;
+    min-height: 78px;
+  }
+  #app .tool {
+    padding-block: 8px;
+    min-height: 55px;
+  }
+  #app .chronicle-art img {
+    height: clamp(60px, 12vh, 94px);
+  }
+  #app .game-layout {
+    --gap: 13px;
+  }
+  #app .tile-art {
+    height: 136px;
+  }
+  #app .tile-art.town-pedestal {
+    height: 148px;
+  }
+  #app .tile-art.town-pedestal #tile-image {
+    width: 150px;
+  }
+  #app .tile-art.town-pedestal .art-halo:before,
+  #app .tile-art.town-pedestal .art-halo:after {
+    width: 142px;
+    height: 71px;
+  }
+  #app .inspector-body {
+    padding: 10px 12px;
+  }
+  #app .inspector-body h2 {
+    margin: 6px 0;
+  }
+  #app .inspector-body p {
+    margin-bottom: 10px;
+    font-size: 12px;
+  }
+  #app .inspector-foot {
+    display: none;
+  }
+}
+
+#app .art-level,
+#app .art-switch,
+#app .art-trial .demo-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  align-items: center;
+}
+#app .art-level {
+  grid-template-columns: 40px 1fr 40px;
+  line-height: 1;
+  text-align: center;
+  color: #73381a;
+  font-size: 16px;
+  font-weight: 700;
+}
+#app .art-picker {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #ca924b;
+  margin-bottom: 12px;
+}
+#app .art-picker .secondary,
+#app .art-trial .demo-nav .secondary {
+  padding: 9px 5px;
+  margin: 0;
+  justify-content: center;
+  line-height: 1.15;
+  font-size: 13px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+#app .art-level .secondary {
+  font-size: 21px;
+  padding: 7px;
+}
+#app .art-switch .secondary[aria-pressed="true"] {
+  color: #fff7c0;
+  background: linear-gradient(#639237, #3b762c);
+  box-shadow:
+    inset 0 2px #c7d266,
+    inset 0 -3px #294a26,
+    0 1px #343715;
+  border-color: #263e18;
+}
+#app .art-trial .demo-nav svg {
+  display: none;
+}
+@media (max-width: 760px) {
+  #app .brand {
+    font-size: clamp(16px, 4.7vw, 22px);
+    gap: 4px;
+  }
+  #app .brand small {
+    display: none;
+  }
+  #app .crest {
+    width: 32px;
+    height: 34px;
+  }
+  #app .header-actions {
+    gap: 5px;
+  }
+  #app .world-caption {
+    left: 10px;
+    right: 10px;
+    top: 10px;
+  }
+  #app #overview,
+  #app #map-info,
+  #app #exit-demo {
+    border-radius: 7px;
+    font-size: 10px;
+    line-height: 1;
+    padding: 6px;
+    min-height: 27px;
+  }
+  #app .journal {
+    top: 46px;
+    left: 11px;
+    width: clamp(168px, 48vw, 216px);
+    overflow: visible;
+  }
+  #app .quest-card {
+    background: var(--parchment);
+    border: 2px solid #d39248;
+    box-shadow:
+      var(--bevel),
+      0 0 0 2px #4e2918,
+      0 4px 0 1px #312018,
+      0 5px 10px #38211a55;
+    padding: 9px 11px;
+    max-height: 100%;
+    overflow: auto;
+  }
+  #app .quest-card .section-label,
+  #app .quest-card .section-label > span {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+  #app .quest-card .section-label {
+    gap: 5px;
+  }
+  #app .quest-card h2 {
+    line-height: 1.02;
+    margin: 5px 0;
+    font-size: 17px;
+  }
+  #app .quest-card p {
+    font-size: 10px;
+    line-height: 1.28;
+    margin-bottom: 6px;
+  }
+  #app .quest-card .progress-track {
+    height: 8px;
+  }
+  #app .inspector > .section-label,
+  #app .inspector-foot,
+  #app .inspector.collapsed #tile-yield {
+    display: none;
+  }
+  #app .inspector {
+    bottom: 59px;
+    left: 11px;
+    right: 11px;
+    max-height: clamp(164px, 25vh, 214px);
+    grid-template-columns: 90px minmax(0, 1fr);
+    overscroll-behavior: contain;
+  }
+  #app .inspector-body {
+    padding: 12px 25px 12px 7px;
+  }
+  #app .inspector-body h2 {
+    font-size: 20px;
+    line-height: 1.06;
+  }
+  #app .inspector-body p {
+    font-size: 10px;
+    line-height: 1.3;
+  }
+  #app .inspector .tile-art {
+    height: 116px;
+    padding: 0;
+  }
+  #app .inspector .tile-art #tile-image {
+    width: 84px;
+    height: auto;
+    max-height: 93px;
+    margin: 0 0 10px;
+  }
+  #app .tile-art .art-halo {
+    width: 100%;
+    top: 0;
+  }
+  #app .inspector .tile-art .art-halo:before,
+  #app .inspector .tile-art .art-halo:after {
+    width: 76px;
+    height: 38px;
+    top: 62%;
+  }
+  #app .inspector .tile-art .art-halo:before {
+    margin-top: 4px;
+  }
+  #app .inspector .land-pedestal #tile-image {
+    width: 72px;
+    margin-bottom: 19px;
+  }
+  #app #tile-tag {
+    font-size: 7px;
+    padding: 3px 4px;
+    line-height: 1;
+    bottom: 2px;
+    border-width: 1px;
+  }
+  #app .inspector.collapsed {
+    max-height: 46px;
+  }
+  #app .inspector.collapsed .inspector-body {
+    padding: 9px 30px 9px 11px;
+  }
+  #app .inspector.collapsed h2 {
+    margin: 0;
+    font-size: 17px;
+  }
+  #app .town-base {
+    padding: 3px 6px;
+    font-size: 10px;
+    gap: 3px;
+    margin: 5px auto;
+  }
+  #app .town-base .resource-symbol {
+    width: 16px;
+    height: 16px;
+  }
+  #app .forest-yield > div {
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+  #app .forest-yield > div span {
+    margin-left: 0;
+  }
+  #app .forest-yield > div img {
+    width: 19px;
+    height: 19px;
+  }
+  #app .forest-yield small {
+    font-size: 10px;
+  }
+  #app .forest-yield {
+    padding: 5px;
+    margin: 5px 0;
+  }
+  #app .map-controls {
+    bottom: 12px;
+  }
+  #app .tool strong {
+    font: 700 clamp(8px, 2.4vw, 12px) / 1.1 var(--body);
+    letter-spacing: -0.03em;
+  }
+  #app .game-layout.demo .journal {
+    width: auto;
+    right: 11px;
+  }
+  #app .game-layout.demo:not(.growth) .demo-nav .secondary {
+    padding: 7px 3px;
+    justify-content: center;
+    text-align: center;
+  }
+  #app .game-layout.demo.art-trial .journal {
+    width: min(316px, calc(100% - 25px));
+    right: auto;
+  }
+  #app .art-trial .quest-card {
+    padding: 7px 9px;
+  }
+  #app .art-trial .art-picker {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  #app .art-trial .art-level {
+    grid-template-columns: 28px 1fr 28px;
+    font-size: 11px;
+  }
+  #app .art-trial .art-level,
+  #app .art-trial .art-switch {
+    gap: 3px;
+  }
+  #app .art-trial .art-picker .secondary {
+    font-size: 10px;
+    padding: 8px 0;
+  }
+  #app .art-trial .art-level .secondary {
+    font-size: 16px;
+    padding: 5px 0;
+  }
+  #app .art-trial .demo-nav {
+    margin-top: 6px;
+  }
+  #app .art-trial .demo-nav .secondary {
+    font-size: 11px;
+  }
+  #app .game-layout.growth .journal {
+    width: 165px;
+    right: auto;
+  }
+  #app .growth .later-level .primary {
+    font-size: 11px;
+    padding: 7px 3px;
+  }
+  #app .demo:not(.growth) .quest-card {
+    overflow: auto;
+  }
+  #app .journal {
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding: 3px 3px 5px;
+    margin: -3px;
+  }
+  #app #collapse-inspector {
+    top: 4px;
+    right: 4px;
+    width: 26px;
+    height: 26px;
+  }
+}
+@media (max-width: 760px) and (max-height: 730px) {
+  #app .journal {
+    top: 45px;
+    left: 8px;
+  }
+  #app .game-layout:not(.demo) .journal {
+    width: min(49%, 175px);
+  }
+  #app .game-layout.demo .journal {
+    right: 53px;
+  }
+  #app .game-layout.demo.art-trial .journal {
+    width: min(300px, calc(100% - 61px));
+  }
+  #app .art-trial .art-picker {
+    grid-template-columns: 1fr 1.15fr;
+    gap: 5px;
+  }
+  #app .art-trial .art-level {
+    grid-template-columns: 24px 1fr 24px;
+    font-size: 10px;
+  }
+  #app .art-trial .art-switch .secondary {
+    font-size: 9px;
+  }
+  #app .art-trial .demo-nav {
+    display: none;
+  }
+  #app .map-controls {
+    bottom: auto;
+  }
+  #app .game-layout:not(.demo) .map-controls {
+    top: 46px;
+  }
+  #app .inspector {
+    display: block;
+    bottom: 10px;
+    max-height: min(140px, 34%);
+  }
+  #app .inspector-body {
+    padding: 8px 11px;
+  }
+  #app .inspector .inspector-body h2 {
+    font-size: 17px;
+  }
+  #app .first-steps .inspector .town-base {
+    display: none;
+  }
+  #app .first-steps .quest-card {
+    padding: 6px 8px;
+  }
+  #app .first-steps .quest-card p {
+    font-size: 9px;
+    line-height: 1.25;
+    margin-bottom: 4px;
+  }
+  #app .first-steps .quest-card:has(#upgrade) {
+    padding-block: 7px;
+  }
+  #app .first-steps .quest-card .progress-track {
+    height: 7px;
+  }
+  #app .bottom-bar {
+    min-height: 70px;
+    padding: 6px 6px 7px;
+  }
+  #app .bottom-bar .tool {
+    min-height: 54px;
+  }
+  #app .bottom-bar .tool-pic {
+    width: 27px;
+    height: 27px;
+  }
+}
+@media (max-width: 365px) {
+  #app .brand {
+    font-size: 15px;
+    gap: 2px;
+  }
+  #app .brand .crest {
+    width: 26px;
+    height: 29px;
+  }
+  #app .header-actions {
+    gap: 3px;
+  }
+  #app .header-actions .icon-button {
+    width: 28px;
+    height: 30px;
+  }
+  #app .world-caption {
+    left: 7px;
+    right: 7px;
+  }
+  #app .world-caption :is(#map-info, #overview, #exit-demo) {
+    font-size: 9px;
+    padding: 5px;
+  }
+  #app .tools {
+    gap: 3px;
+  }
+  #app .tool strong {
+    font-size: 8px;
+  }
+}
+
+@media (min-width: 761px) and (max-height: 900px) {
+  #app .growth .chronicle-art img {
+    height: clamp(43px, 8.5vh, 80px);
+  }
+  #app .growth .kingdom-card {
+    padding: 21px 0 9px;
+    gap: 4px;
+  }
+  #app .growth .journal .quest-card {
+    padding: 7px 12px 12px;
+  }
+  #app .growth .chapter-head h2 {
+    margin-block: 4px;
+  }
+  #app .growth .level-lines {
+    gap: 4px;
+  }
+  #app .growth .journal :is(.primary, .secondary, .level-bonus) {
+    padding-block: 7px;
+    margin: 5px 0;
+  }
+  #app .growth .journal .supply-good {
+    font-size: 12px;
+  }
+}
+@media (min-width: 761px) and (max-height: 660px) {
+  #app .game-layout {
+    --gap: 10px;
+  }
+  #app .chronicle-art img {
+    height: 48px;
+  }
+  #app .journal .kingdom-card {
+    padding-top: 20px;
+    padding-bottom: 8px;
+    gap: 3px;
+  }
+  #app .game-layout .journal .quest-card {
+    padding-block: 8px;
+  }
+  #app .tile-art.town-pedestal {
+    height: 130px;
+  }
+  #app .tile-art.town-pedestal #tile-image {
+    width: 128px;
+  }
+  #app .tile-art.town-pedestal .art-halo:before,
+  #app .tile-art.town-pedestal .art-halo:after {
+    width: 120px;
+    height: 60px;
+  }
+}
+@media (max-width: 760px) and (max-height: 630px) {
+  #app .first-steps .journal {
+    top: 43px;
+    max-height: 70px;
+  }
+  #app .first-steps .quest-card {
+    padding: 6px 7px;
+  }
+  #app .first-steps .quest-card:not(:has(#upgrade)) .progress-label {
+    display: none;
+  }
+  #app .first-steps .quest-card:has(#upgrade) .goal-met {
+    display: none;
+  }
+  #app .first-steps .quest-card:has(#upgrade) .primary {
+    margin-top: 0;
+  }
+  #app .first-steps :is(.inspector-body h2, .inspector-body .primary) {
+    line-height: 1.2;
+  }
+  #app .first-steps .inspector {
+    max-height: calc(50% - 85px);
+  }
+}
+
+#app .material-card .stock-row {
+  padding: 14px;
+}
+#app .material-card :is(.stock-name, .stock-production) {
+  margin-bottom: 10px;
+}
+#app .material-card .stock-name > span {
+  font-size: 18px;
+}
+#app .material-card .stock-production span {
+  font-size: 15px;
+}
+#app .material-card .stock-building {
+  padding: 9px;
+}
+#app .material-card .stock-building img[data-art] {
+  width: 76px;
+  height: 78px;
+}
+#app .material-card .stock-price {
+  flex-wrap: wrap;
+}
+#app .stock-name,
+#app .stock-production {
+  flex-wrap: wrap;
+}
+#app .stock-row .stock-price {
+  display: flex;
+  flex-wrap: wrap;
+}
+#app .stock-building > span {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  #app .game-layout:not(.demo) .journal:has(#upgrade) {
+    max-height: calc(50% - 25px);
+    width: min(65%, 225px);
+  }
+  #app .game-layout:not(.demo) .journal:has(#upgrade) .quest-card {
+    padding: 6px 9px;
+  }
+  #app .game-layout:not(.demo) .quest-card:has(#upgrade) h2 {
+    margin-block: 2px;
+    font-size: 15px;
+  }
+  #app .game-layout:not(.demo) .quest-card:has(#upgrade) #upgrade-needs {
+    font-size: 10px;
+    line-height: 1.18;
+  }
+  #app .game-layout:not(.demo) .quest-card:has(#upgrade) .supply-forecast {
+    margin-block: 3px;
+  }
+}
+@media (max-width: 760px) and (max-height: 730px) {
+  #app .game-layout:not(.demo) .journal:has(#upgrade) {
+    width: min(63%, 224px);
+    max-height: calc(55% - 35px);
+  }
+  #app .game-layout:not(.demo) .journal:has(#upgrade) .quest-card {
+    padding: 4px 6px;
+  }
+  #app .game-layout:not(.demo) .journal:has(#upgrade) + .world .map-controls {
+    top: 46px;
+    right: 8px;
+    flex-direction: column-reverse;
+  }
+  #app
+    .game-layout:not(.demo)
+    .journal:has(#upgrade)
+    + .world
+    .map-controls
+    :is(i, #zoom) {
+    display: none;
+  }
+  #app .game-layout:not(.demo) .journal:has(#upgrade) #upgrade {
+    margin-top: 3px;
+  }
+}
+
+#app .tile-art.has-courtyard .art-halo:before,
+#app .tile-art.has-courtyard .art-halo:after {
+  display: none;
+}
+#app .art-switch {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+#app .art-trial .art-picker .art-switch button {
+  font-size: clamp(10px, 0.8vw, 13px);
+  padding-inline: 1px;
+}
+@media (max-width: 760px) {
+  #app .art-trial .art-picker {
+    grid-template-columns: 1fr;
+  }
+  #app .art-trial .art-level {
+    grid-template-columns: 31px 1fr 31px;
+  }
+  #app .art-trial .art-switch {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #app .art-trial .demo-nav {
+    display: none;
+  }
+}

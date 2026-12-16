@@ -22,7 +22,7 @@ function fixture() {
   // covered separately by towns.test.ts and the full campaign route.
   const s = seedValley(0);
   s.level = 9;
-  s.resources.food = 13;
+  s.resources.food = 210;
   const tile = (x: number, y: number) => getTile(s, x, y)!;
   const home = tile(0, 0);
   for (const t of area(s, home, 4)) t.revealed = true;
@@ -33,6 +33,7 @@ function fixture() {
 describe("clearing open terrain", () => {
   it("clears wild and planted forests for free and recalculates both neighbouring industries", () => {
     const { s, tile, home } = fixture();
+    s.resources.gold = 2 * 8 + 2 * 700 + 3000 + 8000;
     expect(buildRoad(s, home, tile(0, 2)).error).toBeNull();
     const plot = tile(0, 3);
     const farm = tile(1, 2),
@@ -64,7 +65,7 @@ describe("clearing open terrain", () => {
     expect(plot.planted).toBeUndefined();
     const wild = tile(-1, 1);
     expect(wild.terrain).toBe("forest");
-    expect(clearancePlan(s, wild)?.income.gold).toBe(0);
+    expect(clearancePlan(s, wild)?.income.gold).toBe(-1);
     expect(clearTerrain(s, wild)).toBeNull();
     expect(s.resources).toEqual(stock);
     expect(decodeSave(serialize(s))).toEqual(s);
@@ -134,14 +135,14 @@ describe("clearing open terrain", () => {
 });
 
 describe("settlement taps", () => {
-  it("increases gold at all nine manor levels for both settlements while keeping exploration strength and passive income independent", () => {
+  it("increases gold at all manor levels for both settlements while keeping exploration strength and passive income independent", () => {
     const { s, tile, home } = fixture();
     expect(buildRoad(s, home, tile(0, 4)).error).toBeNull();
     const village = tile(0, 4);
-    s.resources.food = 30; // Keep 60 residents at exactly the normal stock.
-    const income = stats(s).income;
+    expect(LEVEL_NAMES).toHaveLength(249);
     for (let level = 1; level <= LEVEL_NAMES.length; level++) {
       s.level = level;
+      const income = stats(s).income;
       const expected = 25 + 5 * (level - 1);
       expect(tapGold(s)).toBe(expected);
       const gold = s.resources.gold;
@@ -151,11 +152,11 @@ describe("settlement taps", () => {
       expect(stats(s).income).toEqual(income);
     }
     expect(buyImprovement(s, "purse")).toBeNull();
-    expect(tapGold(s)).toBe(70);
+    expect(tapGold(s)).toBe(25 + 248 * 5 + 5);
     expect(strength(s)).toBe(1);
     s.resources.gold = 30000;
     expect(buyImprovement(s, "strength")).toBeNull();
     expect(strength(s)).toBe(2);
-    expect(tapGold(s)).toBe(70);
+    expect(tapGold(s)).toBe(25 + 248 * 5 + 5);
   });
 });

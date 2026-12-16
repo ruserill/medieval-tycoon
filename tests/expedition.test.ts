@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getTile,
-  newGame,
+  classicValley,
   canReveal,
   reveal,
   exploration,
@@ -19,14 +19,14 @@ import {
 import { parseSave, restore, serialize } from "../src/save.ts";
 
 function ready() {
-  const s = newGame(0);
+  const s = classicValley(0);
   s.level = 3;
   return s;
 }
 const tile = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("player-funded exploration during absence", () => {
   it("starts disabled, requires the right level, a real target and a whole affordable limit", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     expect(commission(s, 500)).toBeTruthy();
     s.level = 3;
     const before = serialize(s);

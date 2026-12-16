@@ -7,7 +7,7 @@ import {
   getTile,
   landPointPrice,
   landWork,
-  newGame,
+  classicValley,
   MAP_SIZE,
   plotWork,
   reveal,
@@ -63,7 +63,7 @@ describe("land prices at the base rate", () => {
   });
 
   it("counts a village once on the real board and keeps the cost independent of strength", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     const plots = s.tiles.filter((t) => !t.revealed && t.partOf === undefined);
     expect(plots).toHaveLength(2346);
     expect(Math.max(...plots.map(distance))).toBe(50);

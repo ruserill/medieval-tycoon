@@ -1,10 +1,16 @@
 import { ACTIVE_TICKS, ACTIVE_TAPS } from "./gems.ts";
 import {
   build,
+  MAX_LEVEL,
+  CRAFT_KEYS,
+  CRAFTS,
+  MATERIALS,
+  upgradeCost,
+  type ForestLevel,
   distance,
   extendWorld,
   getTile,
-  newGame,
+  classicValley as newGame,
   reveal,
   stats,
   townCentre,
@@ -198,7 +204,141 @@ export function demoWorld() {
   return s;
 }
 
-export function demoFor(name: string | null) {
+const industries = [
+  [-3, 2],
+  [-1, -2],
+  [1, 1],
+  [6, 1],
+  [7, 1],
+  [8, 1],
+  [-1, 2],
+] as const;
+const grove = [
+  [-3, -5],
+  [-2, -5],
+  [-4, -4],
+  [-2, -4],
+  [-4, -3],
+] as const;
+export function demoGrowth(level = 9) {
+  const s = demoTowns();
+  s.level = level;
+  s.gems.balance = 100;
+  const at = (x: number, y: number) => getTile(s, x, y)!;
+  const near = at(3, -1);
+  near.rank = Math.max(1, level - 1);
+  near.taps = villageNeed(s, near);
+  for (const [i, [x, y]] of industries.entries()) {
+    const b = CRAFT_KEYS[i];
+    const c = CRAFTS[b];
+    if (c.unlock > level) continue;
+    s.resources.gold = c.price.gold;
+    s.resources.wood = c.price.wood;
+    for (const key of MATERIALS) s.materials[key] = c.price[key] ?? 0;
+    must(build(s, at(x, y), b));
+  }
+  const depth =
+    level >= 206 ? 5 : level >= 92 ? 4 : level >= 51 ? 3 : level >= 11 ? 2 : 1;
+  for (const [i, [x, y]] of grove.entries())
+    if (i > 0 && i < depth) at(x, y).forestLevel = (i + 1) as ForestLevel;
+  const next = upgradeCost(s);
+  const price = upgradeCost({ ...s, level: level - 1 });
+  s.resources.gold = next.gold + price.gold + 1000000;
+  s.resources.wood = next.wood + price.wood + 500;
+  s.resources.food = Math.max(
+    stats(s).supply.abundant,
+    Math.ceil(next.food * 1.5 + price.food),
+  );
+  for (const m of MATERIALS) s.materials[m] = (next[m] ?? 0) + (price[m] ?? 0);
+  return s;
+}
+export function setArtLevel(s: State, level: number) {
+  s.level = level;
+  for (const tile of s.tiles) {
+    if (
+      tile.building === "village" &&
+      tile.revealed &&
+      tile.partOf === undefined
+    ) {
+      tile.rank = level;
+      tile.taps = 0;
+    }
+  }
+}
+
+function artValley(level: number) {
+  const s = newGame();
+  s.level = 9;
+  s.improvements.earthworks = 1;
+  s.resources.gold = 100000;
+  s.resources.wood = 700;
+  for (const t of s.tiles) t.revealed = distance(t) <= 8;
+  countLand(s);
+  const at = (x: number, y: number) => getTile(s, x, y)!;
+  for (const [x, y] of [
+    [-3, 0],
+    [0, 4],
+    [6, 0],
+  ])
+    must(buildRoad(s, at(0, 0), at(x, y), { bend: "x" }).error);
+  must(buildRoad(s, at(-4, 0), at(-4, 3)).error);
+  setArtLevel(s, level);
+  s.resources.food = stats(s).supply.normal;
+  return s;
+}
+
+export function demoFor(name: string | null, atLevel = 0) {
+  if (name === "art") {
+    const level =
+      Number.isInteger(atLevel) && atLevel >= 1 && atLevel <= 11 ? atLevel : 1;
+    const sites = [
+      { title: "Столица", icon: "crown", x: 0, y: 0 },
+      { title: "Деревня", icon: "house", x: 3, y: -1 },
+    ];
+    return {
+      name,
+      title: "Дворы поселений",
+      intro:
+        "Сравните рисунки на одной карте. Уровень меняется сразу у всех поселений.",
+      sites,
+      state: artValley(level),
+      view: {
+        selected: sites[0],
+        center: { x: 1.25, y: -1.25 },
+        zoom: 1.65,
+        fitWidth: 440,
+      },
+    };
+  }
+  if (name === "levels" || name === "forests") {
+    const level =
+      Number.isInteger(atLevel) && atLevel >= 9 && atLevel <= MAX_LEVEL
+        ? atLevel
+        : name === "forests"
+          ? 206
+          : 9;
+    const forest = name === "forests";
+    const state = demoGrowth(level);
+    const sites = [
+      { title: "Столица", icon: "crown", x: 0, y: 0 },
+      { title: "Деревня", icon: "house", x: 3, y: -1 },
+      { title: "Лес", icon: "leaf", x: -3, y: -5 },
+      ...(level >= 12
+        ? [{ title: "Каменоломня", icon: "axe", x: -3, y: 2 }]
+        : []),
+    ];
+    const center = sites[forest ? 2 : 0];
+    return {
+      name,
+      title: forest ? "Густота леса" : "Рост королевства",
+      intro: forest
+        ? "Сравните пять лесов у лесопилки и вырастите один из них."
+        : "Повысьте уровень столицы или соседней деревни. Все расходы в демо остаются в этой долине.",
+      sites,
+      state,
+      view: { selected: center, center, zoom: 1.2 },
+    };
+  }
   if (name === "gems") {
     const state = demoValley();
     state.gems.balance = 1000;

@@ -1,0 +1,471 @@
+/* One row of controls. Only the two currencies stay on the map. */
+#app .topbar {
+  --bar-height: 78px;
+  --control: 52px;
+  --currency-icon: 40px;
+  --units: 20px;
+  --note: 12px;
+  --space: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  gap: var(--space);
+  height: var(--bar-height);
+  padding: 4px clamp(14px, 2.1vw, 38px) 9px;
+  align-items: center;
+  align-content: center;
+  font-family: var(--body);
+  font-variant-numeric: tabular-nums;
+}
+#app .topbar .brand {
+  justify-self: start;
+}
+#app .topbar .resources {
+  display: flex;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  gap: var(--space);
+  order: 0;
+  margin: 0;
+}
+#app .topbar .header-actions {
+  justify-self: end;
+  margin: 0;
+  gap: 8px;
+  align-items: center;
+}
+#app .topbar .header-actions .icon-button {
+  width: 37px;
+  height: 37px;
+  padding: 0;
+}
+#app .topbar :is(#gems-card, .resource.gold, #resources-toggle) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  position: relative;
+  height: var(--control);
+  padding: 0 16px 0 10px;
+  overflow: visible;
+  transform: none;
+  border-radius: 10px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#app .topbar .resource.gold {
+  min-width: 182px;
+}
+#app #gems-card {
+  min-width: 128px;
+  border: 2px solid #351627;
+  background: linear-gradient(#482042, #733765);
+  color: #fff3ff;
+  text-shadow: 0 1px #351435;
+  box-shadow:
+    0 1px #dc9158,
+    0 -1px #9f6137,
+    inset 0 3px 4px #190b23a8;
+}
+#app .topbar :is(#gems-card, .resource.gold) > img {
+  width: var(--currency-icon);
+  height: var(--currency-icon);
+  object-fit: contain;
+  filter: drop-shadow(0 2px #3514159c);
+  margin: 0;
+}
+#app .topbar :is(#gems-card, .resource.gold) > span {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+}
+#app .topbar :is(#gems-card, .resource.gold) strong,
+#app .topbar :is(#gems-card, .resource.gold) small {
+  display: block;
+  line-height: 1.15;
+  letter-spacing: 0;
+  margin: 0;
+  font-size: var(--units);
+  font-weight: 700;
+}
+#app .topbar :is(#gems-card, .resource.gold) small {
+  font-weight: 550;
+  font-size: var(--note);
+  color: #ffe7b5;
+}
+#app .topbar #gems-card small {
+  color: #f4d7ff;
+}
+#app .topbar #gems-card.reward-ready small {
+  color: #ffe687;
+}
+#app .resources-picker {
+  position: relative;
+}
+#app .topbar #resources-toggle {
+  padding: 0 15px 0 9px;
+  justify-content: center;
+  border: 2px solid #341d0f;
+  background: linear-gradient(#a86630, #7c4420 82%, #69341c 83%);
+  color: #fff6d7;
+  font: 650 17px/1.1 var(--body);
+  box-shadow:
+    inset 0 2px #e4a858,
+    inset 0 -3px #63301b,
+    0 1px #d69456;
+  text-shadow: 0 1px #481e11;
+}
+#app .topbar :is(#gems-card, #resources-toggle):hover {
+  filter: brightness(1.1);
+}
+#app #resources-toggle img {
+  width: var(--currency-icon);
+  height: var(--currency-icon);
+  filter: drop-shadow(0 2px #411d14);
+}
+#app #resources-toggle i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border-right: 2px solid #ffdc88;
+  border-bottom: 2px solid #ffdc88;
+  margin: -4px 1px 0 4px;
+}
+#app .topbar #resources-toggle[aria-expanded="true"] {
+  background: linear-gradient(#56783d, #33532d);
+  border-color: #ffce6d;
+  box-shadow:
+    inset 0 1px #dce992,
+    0 2px #311b12;
+}
+#app .topbar #resources-toggle[aria-expanded="true"] i {
+  transform: rotate(225deg);
+  margin-top: 4px;
+}
+#app #food-warning,
+#app #gift-ready {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  color: #fff4b7;
+  font: 800 12px/1 var(--body);
+  background: #bb3524;
+  border-radius: 50%;
+  border: 2px solid #ffe59b;
+  box-shadow: 0 1px 2px #411717;
+}
+#app #gift-ready {
+  background: radial-gradient(circle at 30% 25%, #fff5b4, #ffca42 65%, #a8661f);
+  width: 14px;
+  height: 14px;
+}
+
+/* One shared grid for names, balances and icons. */
+#app #resources-list {
+  --icon: 36px;
+  --row-gap: 10px;
+  position: absolute;
+  top: calc(100% + 15px);
+  right: 0;
+  width: min(356px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--bar-height) - 25px);
+  padding: 4px 12px 8px;
+  background: var(--parchment);
+  color: var(--ink);
+  border: 3px solid #e2a853;
+  box-shadow: var(--bevel), var(--rim);
+  border-radius: 11px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #99633b #edcb9b;
+  overscroll-behavior: contain;
+}
+#app #resources-list .supply-heading,
+#app #resources-list button[data-resource] {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content var(--icon);
+  width: 100%;
+  margin: 0;
+  min-height: 48px;
+  align-items: center;
+  gap: var(--row-gap);
+  border: 0;
+  border-bottom: 1px solid #d6ae78;
+  border-radius: 0;
+  padding: 5px 4px;
+  color: #4d2e19;
+  background: none;
+  text-align: left;
+  box-shadow: 0 1px #fff3cc;
+  text-shadow: none;
+  filter: none;
+  transform: none;
+  font: 550 15px/1.2 var(--body);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+#app #resources-list .supply-heading {
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #7e502b;
+  box-shadow: 0 1px #fff4d3;
+  border-bottom-color: #b8844d;
+}
+#app #resources-list .supply-heading:not(:first-child) {
+  border-top: 2px solid #b8844d;
+  margin-top: -1px;
+  min-height: 36px;
+}
+#app #resources-list button:last-child {
+  border-bottom: 0;
+  box-shadow: none;
+}
+#app #resources-list button[data-resource]:focus-visible {
+  outline-offset: -1px;
+  outline: 2px solid #995525;
+}
+#app #resources-list button[data-resource]:hover,
+#app #resources-list button[data-resource]:focus-visible {
+  background: #fff6d2;
+  border-radius: 5px;
+}
+#app #resources-list button[data-resource] img {
+  width: var(--icon);
+  height: var(--icon);
+  object-fit: contain;
+  filter: drop-shadow(0 1px #ad683943);
+  margin: 0;
+  justify-self: center;
+}
+#app #resources-list .goods-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#app #resources-list .goods-value {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+#app #resources-list button strong {
+  display: inline;
+  color: #422416;
+  text-align: right;
+  font-size: 1em;
+  font-weight: 650;
+  line-height: inherit;
+  letter-spacing: 0;
+}
+#app #resources-list .limit {
+  color: #785637;
+  font-weight: 500;
+}
+#app #resources-list .stock-full .limit {
+  color: #325d22;
+}
+#app #resources-list button[data-resource] small {
+  display: block;
+  margin: 0;
+  color: #3c652d;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+#app #resources-list #food-effect {
+  position: static;
+  margin: 0;
+  font: 700 11px/1 var(--body);
+  text-shadow: none;
+  padding: 3px 4px;
+  border: 0;
+}
+#app #resources-list #food-effect.shortage {
+  background: #a93e27;
+  color: #fff7c0;
+}
+#app .topbar .resources [hidden] {
+  display: none !important;
+}
+
+@media (max-width: 1070px) {
+  #app .topbar .brand > span {
+    display: none;
+  }
+  #app .topbar .resource.gold {
+    min-width: 162px;
+  }
+}
+@media (max-width: 760px) {
+  #app .topbar {
+    --bar-height: 65px;
+    --control: 43px;
+    --space: 7px;
+    --currency-icon: 31px;
+    --units: 16px;
+    --note: 10px;
+    padding-inline: 10px;
+    grid-template-columns: auto 1fr auto;
+  }
+  #app .topbar .resources {
+    justify-content: center;
+    min-width: 0;
+  }
+  #app .topbar .header-actions {
+    gap: 4px;
+  }
+  #app .topbar .header-actions .icon-button {
+    width: 34px;
+    height: 36px;
+  }
+  #app .topbar :is(#gems-card, .resource.gold, #resources-toggle) {
+    min-width: 0;
+    gap: 5px;
+    padding: 0 8px 0 5px;
+    justify-content: center;
+  }
+  #app .topbar .resource.gold {
+    min-width: 124px;
+  }
+  #app .topbar #gems-card {
+    min-width: 69px;
+    justify-content: center;
+  }
+  #app .topbar #gems-card small {
+    display: none;
+  }
+  #app .topbar #resources-toggle {
+    font-size: 15px;
+    padding-right: 10px;
+  }
+  #app #resources-toggle i {
+    width: 7px;
+    height: 7px;
+    margin-left: 2px;
+  }
+  #app #food-warning {
+    width: 17px;
+    height: 17px;
+    font-size: 11px;
+  }
+  #app #gift-ready {
+    width: 12px;
+    height: 12px;
+  }
+  #app .resources-picker {
+    position: static;
+  }
+  #app #resources-list {
+    top: calc(100% + 10px);
+    right: 12px;
+    --icon: 32px;
+    --row-gap: 8px;
+    padding: 3px 9px 5px;
+  }
+  #app #resources-list button[data-resource] {
+    min-height: 44px;
+    font-size: 14px;
+    padding-block: 4px;
+  }
+  #app #resources-list button[data-resource] small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 535px) {
+  #app .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 8px;
+    --space: 6px;
+    --currency-icon: 28px;
+  }
+  #app .topbar .brand {
+    display: none;
+  }
+  #app .topbar .resources {
+    justify-content: start;
+  }
+  #app .topbar .resources .resource.gold {
+    flex: auto;
+    min-width: 0;
+    justify-content: center;
+    padding-inline: 5px;
+  }
+  #app .topbar #gems-card {
+    min-width: 64px;
+  }
+  #app .topbar .header-actions .icon-button {
+    width: 33px;
+    height: 37px;
+  }
+}
+@media (max-width: 454px) {
+  #app .topbar {
+    --units: 15px;
+  }
+  #app .topbar #resources-toggle span {
+    display: none;
+  }
+  #app .topbar #resources-toggle img {
+    width: 32px;
+    height: 32px;
+  }
+  #app .topbar #resources-toggle {
+    gap: 3px;
+  }
+  #app .topbar #gems-card {
+    min-width: 68px;
+  }
+}
+@media (max-width: 359px) {
+  #app .topbar {
+    --space: 4px;
+    --currency-icon: 23px;
+    --units: 14px;
+    --note: 9px;
+    --bar-height: 61px;
+    --control: 41px;
+    padding-inline: 5px;
+  }
+  #app .topbar .resource.gold,
+  #app .topbar #gems-card {
+    padding: 0 4px;
+    gap: 3px;
+  }
+  #app .topbar #gems-card {
+    min-width: 54px;
+  }
+  #app .topbar #resources-toggle img {
+    width: 27px;
+    height: 27px;
+  }
+  #app .topbar #resources-toggle {
+    padding-inline: 4px 7px;
+    gap: 2px;
+  }
+  #app .topbar .header-actions .icon-button {
+    width: 29px;
+    height: 34px;
+  }
+  #app .topbar .header-actions {
+    gap: 3px;
+  }
+  #app #resources-list {
+    --row-gap: 6px;
+    --icon: 29px;
+    padding-inline: 7px;
+  }
+  #app #resources-list button[data-resource] {
+    font-size: 13px;
+  }
+}

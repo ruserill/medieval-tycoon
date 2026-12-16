@@ -1,4 +1,5 @@
 import type Phaser from "phaser";
+import { isCraft } from "./levels";
 import {
   type State,
   type Tile,
@@ -25,14 +26,14 @@ const width = 100,
 
 // All details are drawn once, at one world pixel per pixel of artwork.
 // Moving the camera must not change the pattern on any tile.
-function die(seed: number) {
+export function die(seed: number) {
   return (range: number) => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return Math.floor((range * seed) / 4294967296);
   };
 }
 
-function diamond(
+export function diamond(
   c: Ctx,
   radius: number,
   fill: string,
@@ -297,7 +298,7 @@ export function paintLandTextures(texture: Texture) {
     texture(`track-${mask}`, width, height, (c) => path(c, mask), 1);
 }
 
-function layer(
+export function layer(
   scene: Phaser.Scene,
   world: Phaser.GameObjects.Container,
   t: Tile,
@@ -331,7 +332,8 @@ function street(a: Tile, b: Tile) {
   return (
     route.building === "manor" &&
     building.building !== "farm" &&
-    building.building !== "lumber"
+    building.building !== "lumber" &&
+    !isCraft(building.building)
   );
 }
 

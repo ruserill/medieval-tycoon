@@ -16,6 +16,7 @@ import {
   MAP_MIN,
   MAP_MAX,
   newGame,
+  classicValley,
   seedValley,
   OFFLINE_CAP,
   reveal,
@@ -35,8 +36,7 @@ function tapHome(s: State, count: number) {
   for (let i = 0; i < count; i++)
     expect(tapSettlement(s, getTile(s, 0, 0)!)).toBeNull();
 }
-function levelTwo() {
-  const s = newGame(0);
+function levelTwo(s = newGame(0)) {
   tapHome(s, 40);
   expect(upgrade(s)).toBeNull();
   return s;
@@ -122,7 +122,7 @@ describe("50 × 50 valley", () => {
 
 describe("restoration", () => {
   it("charges per tap, saves work, keeps neighbours closed and gives discovery gold only once", () => {
-    let s = newGame(0);
+    let s = classicValley(0);
     for (let i = 1; i <= 3; i++) explore(s, 0, i);
     let village = getTile(s, 0, 4)!;
     const before = s.resources.gold;
@@ -153,7 +153,7 @@ describe("restoration", () => {
     expect(canReveal(s, getTile(s, 0, 6)!)).toBe(true);
   });
   it("charges for terrain and distance, with separate strength and discount upgrades", () => {
-    const s = levelTwo();
+    const s = levelTwo(classicValley(0));
     const river = getTile(s, 5, 0)!;
     expect(river.terrain).toBe("water");
     const land = getTile(s, -1, 4)!;
@@ -195,7 +195,7 @@ describe("restoration", () => {
     expect(buyImprovement(s, "purse")).toBeTruthy();
   });
   it("keeps power independent of manor upgrades and caps a river tap at the remainder", () => {
-    const s = newGame();
+    const s = classicValley();
     for (let x = 1; x <= 4; x++) explore(s, x, 0);
     const river = getTile(s, 5, 0)!;
     expect(reveal(s, river)).toBeNull();
@@ -242,7 +242,9 @@ describe("GDD milestones and roads", () => {
     expect(s.resources).toEqual(before);
     expect(s.level).toBe(2);
     expect(levelGoal(s)!.current).toBe(5);
-    expect(LEVEL_PRICES.map((p) => p.gold)).toEqual([
+    expect(LEVEL_PRICES).toHaveLength(248);
+    expect(LEVEL_PRICES[247].gold).toBe(80430000000000);
+    expect(LEVEL_PRICES.slice(0, 8).map((p) => p.gold)).toEqual([
       0, 900, 1500, 2500, 4000, 9000, 20000, 35000,
     ]);
   });
@@ -256,17 +258,17 @@ describe("GDD milestones and roads", () => {
     expect(s.level).toBe(3);
   });
   it("connects the first settlement via three roads and counts its own taps separately", () => {
-    const s = levelTwo();
+    const s = levelTwo(classicValley(0));
     for (let y = 1; y <= 4; y++) explore(s, 0, y);
     const v = getTile(s, 0, 4)!;
     expect(tapSettlement(s, v)).toBeTruthy();
     for (const y of [1, 3])
       expect(build(s, getTile(s, 0, y)!, "road")).toBeNull();
-    expect(stats(s)).toMatchObject({ income: { gold: 112 }, villages: 0 });
+    expect(stats(s)).toMatchObject({ income: { gold: 140 }, villages: 0 });
     const old = stats(s).population;
     expect(build(s, getTile(s, 0, 2)!, "road")).toBeNull();
     expect(stats(s)).toMatchObject({
-      income: { gold: 221 },
+      income: { gold: 140 + 80 },
       population: old + 35,
       villages: 1,
     });
@@ -288,7 +290,7 @@ describe("GDD milestones and roads", () => {
     const other = getTile(s, -3, 0)!;
     s.improvements.purse = 0;
     s.improvements.strength = 5;
-    s.resources.gold = 1800; // Isolate the three rank fees from campaign timing.
+    s.resources.gold = 500 + 900 + 1500; // Isolate the three rank fees from campaign timing.
     const before = s.resources.gold;
     const taps = s.settlementTaps;
     for (const [rank, total, presses] of [
@@ -307,7 +309,7 @@ describe("GDD milestones and roads", () => {
       expect(v.taps).toBe(0);
     }
     expect(s.settlementTaps - taps).toBe(26);
-    expect(s.resources.gold - before).toBe(26 * 50 - 1800);
+    expect(s.resources.gold - before).toBe(26 * 50 - (500 + 900 + 1500));
     expect(villageProgress(s, other).done).toBe(0);
   });
   it("preserves partial development and applies new strength and guild ranks only to remaining work", () => {
@@ -332,7 +334,7 @@ describe("GDD milestones and roads", () => {
     expect(s.settlementTaps - original.settlementTaps).toBe(4);
   });
   it("does not use houses as through roads and enforces terrain and research gates", () => {
-    const s = levelTwo();
+    const s = levelTwo(classicValley(0));
     for (let y = 1; y <= 3; y++) explore(s, 0, y);
     expect(build(s, getTile(s, 0, 1)!, "house")).toBeNull();
     expect(build(s, getTile(s, 0, 2)!, "road")).toBeNull();
@@ -349,7 +351,7 @@ describe("GDD milestones and roads", () => {
     expect(serialize(s)).toBe(before);
   });
   it("surveys terrain from a connected hill without buying the revealed area", () => {
-    const s = levelTwo();
+    const s = levelTwo(classicValley(0));
     s.level = 3;
     for (const [x, y] of [
       [-1, 0],
@@ -380,13 +382,14 @@ describe("GDD milestones and roads", () => {
     expect(report[3].forests).toBe(25);
     expect(report[4].cells).toBe(80);
     expect(report[4].seconds).toBeLessThan(600);
-    expect(report[4].income).toBe(725);
+    expect(report[4].income).toBe(195 + 4 * 80 + 25 + 165);
     expect(report[5].fields).toBe(7);
     expect(stats(state).fields.size).toBe(13);
     expect(report[7].fields).toBe(13);
     expect(report[7].harvest).toBe(15);
     expect(getTile(state, 5, 0)?.building).toBe("bridge");
-    expect(levelGoal(state)).toBeUndefined();
+    expect(levelGoal(state)).toMatchObject({ suppliesOnly: true, target: 3 });
+    expect(LEVEL_PRICES[8]).toEqual({ gold: 62000, food: 480, wood: 120 });
     expect(upgrade(state)).toBeTruthy();
     expect(parseSave(serialize(state))).toEqual(state);
   });
@@ -397,10 +400,10 @@ describe("income and saving", () => {
     const s = newGame(1000);
     expect(advance(s, 8.999).gold).toBe(0);
     const copy = parseSave(serialize(s))!;
-    expect(advance(copy, 0.001).gold).toBe(112);
-    expect(advance(copy, 18.5).gold).toBe(224);
+    expect(advance(copy, 0.001).gold).toBe(130);
+    expect(advance(copy, 18.5).gold).toBe(260);
     expect(copy.tickMs).toBe(500);
-    expect(advance(copy, 8.5).gold).toBe(112);
+    expect(advance(copy, 8.5).gold).toBe(130);
     expect(copy.tickMs).toBe(0);
   });
   it("limits offline income to one hour at one tenth and pays for each period once", () => {
@@ -408,9 +411,9 @@ describe("income and saving", () => {
     const result = restore(serialize(s), 1000 + 86400000);
     expect(result.seconds).toBe(OFFLINE_CAP);
     expect(OFFLINE_CAP).toBe(3600);
-    expect(result.offline.gold).toBe(4480);
+    expect(result.offline.gold).toBe(5200);
     expect(result.offline.wood).toBe(80);
-    expect(result.state.resources.gold).toBe(9480);
+    expect(result.state.resources.gold).toBe(10200);
     const again = restore(serialize(result.state), 1000 + 86400000);
     expect(again.offline.gold).toBe(0);
     expect(again.state).toEqual(result.state);
@@ -420,12 +423,12 @@ describe("income and saving", () => {
     const s = newGame(0);
     advance(s, 8);
     advance(s, 8, true);
-    expect(advance(s, 1, true).gold).toBeCloseTo(11.2);
-    expect(advance(s, 1).gold).toBe(112);
+    expect(advance(s, 1, true).gold).toBe(13);
+    expect(advance(s, 1).gold).toBe(130);
     expect(advance(s, 8, true).gold).toBe(0);
   });
   it("shares fields between nearby farms and applies spoilage before harvest", () => {
-    const s = levelTwo();
+    const s = levelTwo(classicValley(0));
     s.level = 6;
     for (const [x, y] of [
       [1, 0],
@@ -449,7 +452,7 @@ describe("income and saving", () => {
     expect(s.resources.wood).toBe(capacity(s, "wood"));
   });
   it("rejects malformed or contradictory saves and tolerates invalid elapsed time", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     const before = serialize(s);
     for (const delay of [-1, NaN, Infinity]) advance(s, delay);
     expect(serialize(s)).toEqual(before);
@@ -457,7 +460,7 @@ describe("income and saving", () => {
       "null",
       "{}",
       "bad json",
-      JSON.stringify({ ...s, level: 99 }),
+      JSON.stringify({ ...s, level: 250 }),
       JSON.stringify({ ...s, tiles: [s.tiles[0]] }),
       JSON.stringify({ ...s, resources: { ...s.resources, wood: -1 } }),
       JSON.stringify({

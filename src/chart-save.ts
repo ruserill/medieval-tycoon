@@ -24,7 +24,7 @@ export function saveTerrain(s: State) {
     }
     // Most restored cells carry only terrain. Don't build and stringify
     // hundreds of thousands of identical objects on every settlement tap.
-    const simple = !t.building && !t.fallow && !t.planted;
+    const simple = !t.building && !t.fallow && !t.planted && !t.forestLevel;
     const pattern = simple ? undefined : describe(t);
     const key = pattern ? JSON.stringify(pattern) : t.terrain;
     let id = ids.get(key);
@@ -65,6 +65,9 @@ export function unpackTerrain(
             "bridgeAxis",
             "tier",
             "planted",
+            "forestLevel",
+            "biome",
+            "gemDay",
             "ruined",
             "fallow",
           ].includes(k),

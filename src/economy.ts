@@ -14,11 +14,15 @@ import {
   isLandmark,
 } from "./world.ts";
 import {
-  FARM_RADIUS,
-  MINE_INCOME,
-  TEST_BALANCE as tuning,
-  VILLAGE_POPULATION,
-} from "./balance.ts";
+  CRAFTS,
+  emptyStock,
+  forestKind,
+  isCraft,
+  productivity,
+  residents,
+  townGold,
+} from "./levels.ts";
+import { FARM_RADIUS, TEST_BALANCE as tuning } from "./balance.ts";
 
 export type Producer = "farm" | "lumber";
 export const SPECIALTIES: Record<Specialty, { name: string; detail: string }> =
@@ -92,9 +96,11 @@ type PlotYield = {
 function yields(s: State, t: Tile, b: Producer, roads: Set<string>) {
   const rate = (t.tier ?? 1) - 1;
   const boosted = nearbySpecialist(s, t, b, roads);
-  const base = b === "farm" ? 1 : tuning.woodPerForest;
+  const rates = productivity(s.level);
   return productionTiles(s, t, b).map((plot) => {
-    const rich = b === "farm" && fertile(s, plot) ? 1 : 0;
+    const base =
+      b === "farm" ? rates.field : rates.timber * forestKind(plot).wood;
+    const rich = b === "farm" && fertile(s, plot) ? rates.field : 0;
     const tier = (base + rich) * rate * 0.5;
     const bonus = boosted ? (base + rich) * 0.25 : 0;
     const output: PlotYield = {
@@ -117,11 +123,13 @@ export function economy(s: State) {
     timber = new Set<Tile>();
   const plots = new Map<Tile, PlotYield>();
   const empty = (): Resources => ({ gold: 0, wood: 0, food: 0 });
+  const materialBase = emptyStock(),
+    rates = productivity(s.level);
   const sources = {
-    manor: { gold: tuning.baseGold, wood: tuning.baseWood, food: 0 },
+    manor: { gold: townGold(s.level, true), wood: tuning.baseWood, food: 0 },
     villages: empty(),
     houses: empty(),
-    planted: empty(),
+    woodland: empty(),
     mines: empty(),
     fields: empty(),
     fertile: empty(),
@@ -133,16 +141,25 @@ export function economy(s: State) {
     specialties: empty(),
     ledger: empty(),
   };
-  let population = tuning.population,
+  const manorPopulation = residents(s.level);
+  let population = manorPopulation,
+    villagePopulation = 0,
     villages = 0,
     forests = 0,
     villages4 = 0,
     villages5 = 0;
   for (const t of s.tiles) {
     if (!t.revealed || t.partOf !== undefined) continue;
-    if (t.terrain === "forest" && !t.building) forests++;
-    if (t.planted) sources.planted.gold++;
+    if (t.terrain === "forest" && !t.building) {
+      forests++;
+      sources.woodland.gold += forestKind(t).income;
+    }
     if (!t.building || !isConnected(s, t, roads)) continue;
+    if (isCraft(t.building)) {
+      const material = CRAFTS[t.building].material;
+      materialBase[material] += rates.goods[material];
+      continue;
+    }
     if (isLandmark(t)) {
       const payout = RESTORATION[t.building].income;
       for (const r of ["wood", "gold", "food"] as const)
@@ -155,8 +172,9 @@ export function economy(s: State) {
         villages++;
         if (rank >= 4) villages4++;
         if (rank >= 5) villages5++;
-        population += VILLAGE_POPULATION;
-        const gold = tuning.villageGold + (rank - 1) * tuning.villageRankGold;
+        villagePopulation += residents(rank);
+        population += residents(rank);
+        const gold = townGold(rank);
         sources.villages.gold += gold;
         if (t.specialty === "gold") sources.specialties.gold += gold * 0.25;
         break;
@@ -166,8 +184,8 @@ export function economy(s: State) {
         sources.houses.gold += 9;
         break;
       case "mine":
-        sources.mines.gold += MINE_INCOME;
-        sources.upgrades.gold += MINE_INCOME * ((t.tier ?? 1) - 1) * 0.5;
+        sources.mines.gold += rates.mine;
+        sources.upgrades.gold += rates.mine * ((t.tier ?? 1) - 1) * 0.5;
         break;
       case "lumber":
       case "farm": {
@@ -204,6 +222,9 @@ export function economy(s: State) {
     plots,
     sources,
     baseIncome,
+    materialBase,
+    manorPopulation,
+    villagePopulation,
     population,
     villages,
     forests,

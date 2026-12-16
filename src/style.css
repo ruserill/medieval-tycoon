@@ -166,7 +166,7 @@ a {
   font-weight: 700;
   letter-spacing: -0.5px;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 2px #17281b88;
+  text-shadow: none;
 }
 .resource small {
   display: block;
@@ -202,41 +202,6 @@ a {
   align-items: center;
   gap: 10px;
   margin-left: auto;
-}
-#strength-card {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 12px 5px 4px;
-  margin-right: 6px;
-  border: 1px solid #5b5460;
-  background: linear-gradient(160deg, #716075, #433a51);
-  color: #fff3cc;
-  border-radius: 12px;
-  box-shadow:
-    inset 0 1px #ffffff38,
-    inset 0 -2px #302639aa,
-    0 2px 3px #3443312b;
-}
-#strength-card:hover {
-  filter: brightness(1.12);
-}
-#strength-card img {
-  width: 42px;
-  height: 42px;
-  filter: drop-shadow(0 2px 1px #1d10275c);
-}
-#strength-card strong,
-#strength-card small {
-  display: block;
-}
-#strength-card strong {
-  font-size: 19px;
-  line-height: 1.1;
-}
-#strength-card small {
-  font-size: 10px;
-  margin-top: 2px;
 }
 .icon-button {
   width: 35px;
@@ -2617,37 +2582,6 @@ dialog:has(.clear-buttons) p {
     display: none;
   }
 }
-@media (max-width: 1180px) {
-  #strength-card {
-    padding: 4px 8px 4px 3px;
-    gap: 2px;
-    margin-right: 2px;
-    border-radius: 9px;
-  }
-  #strength-card img {
-    width: 32px;
-    height: 32px;
-  }
-  #strength-card strong {
-    font-size: 16px;
-  }
-  #strength-card small {
-    font-size: 9px;
-  }
-}
-@media (max-width: 950px) {
-  #strength-card img {
-    width: 25px;
-    height: 25px;
-  }
-  #strength-card {
-    gap: 4px;
-    padding: 3px 8px 3px 2px;
-  }
-  #strength-card small {
-    display: none;
-  }
-}
 @media (max-width: 760px) {
   #upgrade-needs {
     padding: 5px 7px;
@@ -2720,20 +2654,6 @@ dialog:has(.clear-buttons) p {
   .tap-reward .resource-symbol {
     width: 13px;
     height: 13px;
-  }
-  #strength-card {
-    margin-right: 6px;
-  }
-  #strength-card span {
-    display: flex;
-    flex-direction: row-reverse;
-    gap: 4px;
-    align-items: center;
-  }
-  #strength-card small {
-    display: block;
-    font-size: 10px;
-    margin-top: 0;
   }
   .remaining {
     font-size: 10px;
@@ -2822,9 +2742,6 @@ dialog:has(.clear-buttons) p {
   }
   .supply-scale {
     font-size: 10px;
-  }
-  #strength-card small {
-    display: none;
   }
   .power-example,
   .clear-yield {
@@ -3416,9 +3333,9 @@ dialog:has(.clear-buttons) p {
     position: absolute;
     top: calc(100% + 2px);
     right: 0;
-    background: #fcfaf2f0;
+    background: #502a1a;
     border-radius: 4px;
-    color: #516043;
+    color: #ffda8b;
     font-size: 9px;
     padding: 3px;
   }

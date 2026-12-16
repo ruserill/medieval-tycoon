@@ -3,6 +3,7 @@ import {
   type Tile,
   seedValley,
   getTile,
+  growForest,
   build,
   clearTerrain,
   reveal,
@@ -27,7 +28,7 @@ function fixture() {
   const s = seedValley(0);
   s.level = 9;
   s.resources.gold = 30000;
-  s.resources.food = 13; // Normal supply for the initial 25 residents.
+  s.resources.food = 210; // Normal supply for the 420 residents at level 9.
   const tile = (x: number, y: number) => getTile(s, x, y)!;
   const home = tile(0, 0);
   for (const t of area(s, home, 5)) {
@@ -175,16 +176,17 @@ describe("village streets", () => {
       expect(isConnected(s, house)).toBe(true);
       expect(stats(s)).toMatchObject({
         villages: 1,
-        population: 68,
-        baseIncome: { gold: 230 },
-        income: { gold: 186.3 },
+        population: 420 + 35 + 8,
+        baseIncome: { gold: 235 + 80 + 9 },
+        supply: { normal: 232, percent: -3 },
+        income: { gold: 314.28 },
       });
       const saved = decodeSave(serialize(s))!;
       expect(isConnected(saved, getTile(saved, 3, 5)!)).toBe(true);
       expect(stats(saved).roads).toEqual(stats(s).roads);
       delete tile(0, 2).building;
       expect(isConnected(s, end)).toBe(false);
-      expect(stats(s).population).toBe(25);
+      expect(stats(s).population).toBe(420);
     },
   );
 
@@ -226,9 +228,10 @@ describe("village streets", () => {
     expect(buildRoad(s, home, tile(3, 0)).error).toBeNull();
     expect(stats(s)).toMatchObject({
       villages: 2,
-      population: 95,
-      baseIncome: { gold: 330 },
-      income: { gold: 257.4 },
+      population: 420 + 2 * 35,
+      baseIncome: { gold: 235 + 2 * 80 },
+      supply: { normal: 245, percent: -5 },
+      income: { gold: 375.25 },
     });
     const persisted = decodeSave(serialize(s))!;
     expect(stats(persisted).villages).toBe(2);
@@ -248,7 +251,63 @@ describe("village streets", () => {
     expect(build(s, mill, "lumber")).toBeNull();
     expect(stats(s).fields.has(village)).toBe(false);
     expect(stats(s).baseIncome).toMatchObject({ food: 6, wood: 4 });
-    expect(stats(s).income).toMatchObject({ food: 6, wood: 3.32 });
+    expect(stats(s).income).toMatchObject({ food: 6, wood: 3.88 });
+  });
+});
+
+describe("farm, sawmill and forest prices", () => {
+  it.each([
+    ["farm", 6, 3000],
+    ["lumber", 8, 8000],
+  ] as const)(
+    "charges the exact price for %s at level %i",
+    (kind, level, price) => {
+      const { s, tile } = fixture();
+      const plot = tile(0, 2);
+      tile(1, 3).terrain = "forest";
+      s.level = level - 1;
+      expect(build(s, tile(0, 1), "road")).toBeNull();
+      s.resources = { gold: price, wood: 0, food: 0 };
+      expect(build(s, plot, kind)).toMatch(/уровне/);
+      expect(s.resources.gold).toBe(price);
+      s.level = level;
+      s.resources.gold--;
+      expect(build(s, plot, kind)).toMatch(/ресурсов/);
+      expect(s.resources.gold).toBe(price - 1);
+      expect(plot.building).toBeUndefined();
+      s.resources.gold++;
+      expect(build(s, plot, kind)).toBeNull();
+      expect(s.resources.gold).toBe(0);
+      expect(plot.building).toBe(kind);
+    },
+  );
+
+  it("charges each forest rank once and replaces the previous gold yield", () => {
+    const { s, tile } = fixture();
+    const plot = tile(1, 3);
+    const plant = () => build(s, plot, "forest");
+    const improve = () => growForest(s, plot);
+    for (const [level, price, oldYield, nextYield, action] of [
+      [2, 700, 0, 1, plant],
+      [11, 8500, 1, 2, improve],
+      [51, 350000, 2, 4, improve],
+    ] as const) {
+      s.level = level - 1;
+      s.resources.gold = price;
+      expect(action()).toMatch(/уровне/);
+      expect(s.resources.gold).toBe(price);
+      s.level = level;
+      s.resources.gold--;
+      expect(action()).toMatch(/Не хватает/);
+      expect(s.resources.gold).toBe(price - 1);
+      expect(stats(s).sources.woodland.gold).toBe(oldYield);
+      s.resources.gold++;
+      expect(action()).toBeNull();
+      expect(s.resources.gold).toBe(0);
+      expect(stats(s).sources.woodland.gold).toBe(nextYield);
+      expect(stats(s).forests).toBe(1);
+    }
+    expect(decodeSave(serialize(s))).toEqual(s);
   });
 });
 
@@ -271,6 +330,7 @@ describe("the eight neighbours of a farm and a sawmill", () => {
       });
       expect(build(s, center, "farm")).toBeNull();
       expect(stats(s).fields).toEqual(new Set(ring));
+      s.resources.food = 0; // Isolate the seven new units from spoilage.
       expect(advance(s, 9).food).toBe(7);
       expect(road.building).toBe("road");
       expect(stats(s).fields.has(center)).toBe(false);
@@ -511,7 +571,7 @@ describe("free demolition with protected settlements", () => {
       expect(plan).toMatchObject({
         bridges: 2,
         disconnected: 1,
-        population: -35,
+        population: -55, // Rank 3 village.
       });
       expect(serialize(s)).toBe(before);
       const gold = s.resources.gold;
@@ -582,7 +642,7 @@ describe("free demolition with protected settlements", () => {
     });
     expect(demolish(s, house)).toBeNull();
     const after = stats(s);
-    expect(after.population).toBe(25);
+    expect(after.population).toBe(420);
     for (const r of ["wood", "gold", "food"] as const)
       expect(after.income[r] - before.income[r]).toBeCloseTo(plan.income[r]);
     expect(after.fields.has(house)).toBe(true);

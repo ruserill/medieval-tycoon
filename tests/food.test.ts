@@ -7,6 +7,7 @@ import {
   clearTerrain,
   foodSupply,
   harvestsToStock,
+  improveWorkshop,
   upgradeError,
   getTile,
   newGame,
@@ -44,13 +45,13 @@ describe("food reserves and the nine-second payment", () => {
     expect(foodSupply(7, 165, 125).percent).toBe(10);
     const s = valley();
     expect(stats(s)).toMatchObject({
-      population: 208,
-      supply: { normal: 104, abundant: 156, stock: 52, percent: -15 },
+      population: 420 + 5 * 35 + 8,
+      supply: { normal: 302, abundant: 453, stock: 151, percent: -15 },
     });
     delete getTile(s, 8, 0)!.building;
     expect(stats(s)).toMatchObject({
-      population: 173,
-      supply: { normal: 87, abundant: 131, percent: -13 },
+      population: 420 + 4 * 35 + 8,
+      supply: { normal: 284, abundant: 426, percent: -15 },
     });
   });
   it("scales progressively without jumps at either cap, including for large kingdoms", () => {
@@ -69,12 +70,12 @@ describe("food reserves and the nine-second payment", () => {
     }
   });
   it.each([
-    [0, -30, 583.8, 9.8],
-    [52, -15, 708.9, 11.9],
-    [104, 0, 834, 14],
-    [130, 5, 875.7, 14.7],
-    [156, 10, 917.4, 15.4],
-    [1000, 10, 917.4, 15.4],
+    [0, -30, 604.1, 9.8],
+    [151, -15, 733.55, 11.9],
+    [302, 0, 863, 14],
+    [378, 5, 906.15, 14.7],
+    [453, 10, 949.3, 15.4],
+    [1000, 10, 949.3, 15.4],
   ])(
     "pays the displayed rates with %i food and preserves the harvest, taps and villagers",
     (food, percent, gold, wood) => {
@@ -82,14 +83,18 @@ describe("food reserves and the nine-second payment", () => {
       s.resources.food = food;
       const before = stats(s);
       expect(before.supply.percent).toBe(percent);
-      expect(before.baseIncome).toEqual({ gold: 834, wood: 14, food: 7 });
+      expect(before.baseIncome).toEqual({
+        gold: 235 + 5 * 80 + 9 + 54 + 165,
+        wood: 14,
+        food: 7,
+      });
       expect(before.income).toEqual({ gold, wood, food: 7 });
       expect(advance(s, 9)).toEqual({
         gold,
         wood,
         food: 7 - Math.floor(food * 0.05),
       });
-      expect(stats(s).population).toBe(208);
+      expect(stats(s).population).toBe(603);
       expect(strength(s)).toBe(9);
       expect(tapGold(s)).toBe(65);
       const start = s.resources.gold;
@@ -101,13 +106,26 @@ describe("food reserves and the nine-second payment", () => {
     const s = valley();
     s.resources.food = 0;
     expect(advance(s, 8.999)).toEqual({ gold: 0, wood: 0, food: 0 });
-    expect(advance(s, 0.001)).toEqual({ gold: 583.8, wood: 9.8, food: 7 });
-    expect(stats(s).supply.percent).toBe(-28);
-    expect(advance(s, 9).gold).toBe(600.48);
+    expect(advance(s, 0.001)).toEqual({ gold: 604.1, wood: 9.8, food: 7 });
+    // With 302 food needed, the first seven units still round to a 30% penalty.
+    expect(stats(s).supply.percent).toBe(-30);
+    expect(advance(s, 9).gold).toBe(604.1);
+    expect(stats(s).supply.percent).toBe(-29);
+    expect(advance(s, 9).gold).toBe(612.73);
     advance(s, 3600);
     expect(s.resources.food).toBe(140);
-    expect(stats(s).supply.percent).toBe(6);
-    expect(stats(s).population).toBe(208);
+    expect(stats(s).supply.percent).toBe(-17);
+    // One farm plateaus at 140. Two tier upgrades and a second farm
+    // increase the harvest to 19, above spoilage at the normal reserve.
+    const first = getTile(s, 0, -4)!;
+    expect(improveWorkshop(s, first)).toBeNull();
+    expect(improveWorkshop(s, first)).toBeNull();
+    expect(build(s, getTile(s, 7, 1)!, "farm")).toBeNull();
+    expect(stats(s).income.food).toBe(19);
+    advance(s, 3600);
+    expect(s.resources.food).toBe(380);
+    expect(stats(s).supply.percent).toBe(5);
+    expect(stats(s).population).toBe(603);
     expect(parseSave(serialize(s))).toEqual(s);
   });
   it.each([false, true])(
@@ -138,7 +156,7 @@ describe("food reserves and the nine-second payment", () => {
   it("accumulates small fractional rewards and respects storage limits", () => {
     const s = newGame();
     s.level = 7;
-    s.resources.food = 25;
+    s.resources.food = 260; // Remain above 195 throughout five spoilage ticks.
     expect(stats(s).income.wood).toBe(2.2);
     expect(advance(s, 45).wood).toBe(11);
     s.resources.wood = capacity(s, "wood") - 0.2;
@@ -159,7 +177,9 @@ describe("food reserves and the nine-second payment", () => {
     const base = stats(s).income.wood;
     const p = productionPreview(s, mill, "lumber");
     expect(p.wood).toBe(8.5);
+    s.resources.gold = 8000;
     expect(build(s, mill, "lumber")).toBeNull();
+    expect(s.resources.gold).toBe(0);
     expect(stats(s).income.wood - base).toBeCloseTo(p.wood);
   });
   it("forecasts harvests including spoilage and distinguishes insufficient fields from waiting", () => {
@@ -199,12 +219,16 @@ describe("food reserves and the nine-second payment", () => {
     expect(s.level).toBe(9);
     expect(s.resources).toEqual({ gold: 0, wood: 0, food: 0 });
   });
-  it("recalculates immediately after the final upgrade spends the reserve", () => {
+  it("recalculates immediately after reaching level nine spends the reserve", () => {
     const s = valley();
     s.level = 8;
     s.settlementTaps = 300;
     s.resources = { gold: 35000, wood: 50, food: 250 };
-    expect(stats(s).supply.percent).toBe(10);
+    expect(stats(s).supply).toMatchObject({
+      normal: 262,
+      stock: 250,
+      percent: -2,
+    });
     expect(upgrade(s)).toBeNull();
     expect(s.resources.food).toBe(0);
     expect(stats(s).supply.percent).toBe(-30);

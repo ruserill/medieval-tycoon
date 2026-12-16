@@ -4,7 +4,7 @@ import {
   advance,
   seedValley,
   lostSite,
-  newGame,
+  classicValley,
   isConnected,
   isTownCentre,
   reveal,
@@ -24,7 +24,7 @@ import { parseSave, serialize } from "../src/save.ts";
 import { demoFor } from "../src/demo.ts";
 import { playChapter } from "../tests/route.ts";
 
-const s = newGame(0);
+const s = classicValley(0);
 const original = seedValley(0);
 const veins = (world) => world.tiles.filter((t) => t.terrain === "vein");
 assert.deepEqual(veins(s), veins(original));
@@ -178,7 +178,7 @@ console.table(
 
 // Check that shared town costs match a real expansion along every frontier.
 // Give the test kingdom enough gold to isolate geography from idle earnings.
-const full = newGame(0);
+const full = classicValley(0);
 full.level = LEVEL_NAMES.length;
 full.improvements.strength = 8;
 const funds = 1_000_000_000;

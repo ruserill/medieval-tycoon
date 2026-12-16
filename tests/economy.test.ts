@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   type State,
+  advance,
   getTile,
-  newGame,
+  classicValley,
   area,
   stats,
   build,
@@ -32,15 +33,32 @@ import { buildRoad } from "../src/roads.ts";
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("production and village occupations", () => {
   it("allows a fractional harvest to reach the abundance threshold", () => {
-    const s = demoTowns();
-    // Disconnect the mill. Its old approach becomes a field.
-    expect(demolish(s, at(s, 1, -4))).toBeNull();
-    expect(at(s, 2, -4).building).toBe("windmill");
-    expect(demolish(s, at(s, 0, -4))).toBeNull();
+    // Level 6 manor + rank 2 village = 225 residents. The reserve
+    // rises from 113 to 170 if harvest exceeds eight units of spoilage.
+    const s = classicValley(0);
+    s.level = 6;
+    s.resources.food = 113;
+    for (const t of area(s, at(s, 0, 0), 5)) {
+      t.revealed = true;
+      t.terrain = "grass";
+    }
+    s.explored = s.tiles.filter((t) => t.revealed).length;
+    const village = at(s, 0, 4);
+    village.rank = 2;
+    expect(buildRoad(s, at(s, 0, 0), village).error).toBeNull();
+    expect(buildRoad(s, at(s, 0, 2), at(s, -2, 2)).error).toBeNull();
+    expect(build(s, at(s, -2, 3), "road")).toBeNull();
+    expect(build(s, at(s, -2, 4), "farm")).toBeNull();
+    expect(stats(s)).toMatchObject({
+      income: { food: 7 },
+      supply: { normal: 113, abundant: 170 },
+    });
     expect(resourcePanel(s, "food")).toContain("не хватает 2 еды за цикл");
-    expect(specialize(s, at(s, 3, -1), "food")).toBeNull();
-    expect(stats(s).income.food).toBe(7.5);
+    expect(specialize(s, village, "food")).toBeNull();
+    expect(stats(s).income.food).toBe(8.75);
     expect(resourcePanel(s, "food")).toContain("Урожая хватает.");
+    advance(s, 3600);
+    expect(stats(s).supply.percent).toBe(10);
   });
   it("a free first choice from any quarter, one paid change and an exact forecast", () => {
     const s = demoTowns(),
@@ -62,10 +80,10 @@ describe("production and village occupations", () => {
     const change = specialtyOffer(s, hub, "gold")!;
     expect(change).toMatchObject({
       cost: { gold: 500 },
-      change: { food: -1.25, gold: 42.25 },
+      change: { food: -1.25, gold: 36.25 },
     });
     expect(specialize(s, edge, "gold")).toBeNull();
-    expect(stats(s).income.gold).toBe(start.gold + 42.25);
+    expect(stats(s).income.gold).toBe(start.gold + 36.25);
     expect(s.resources.gold).toBe(gold - 500);
     expect(parseSave(serialize(s))).toEqual(s);
     s.resources.gold = 499;
@@ -97,7 +115,7 @@ describe("production and village occupations", () => {
     expect(stats(s).income.food).toBe(before);
   });
   it("counts the best farm once per field, including improved yields and fallback if it closes", () => {
-    const s = newGame(0),
+    const s = classicValley(0),
       tile = (x: number, y: number) => at(s, x, y);
     s.level = 9;
     s.resources.gold = 30000;
@@ -178,7 +196,8 @@ describe("production and village occupations", () => {
       windmill: { food: 2, gold: 16 },
       chapel: { gold: 24 },
       upgrades: { gold: 82.5 },
-      specialties: { gold: 42.25 },
+      specialties: { gold: 145 * 0.25 },
+      ledger: { gold: 59 },
     });
     const banks = [...info.fields].filter((t) => fertile(s, t));
     expect(banks).toHaveLength(2);
@@ -256,7 +275,7 @@ describe("landmarks, exploration and decoration", () => {
   it.each(DECORATIONS)(
     "allows %s away from roads, charges once and permits removal",
     (kind) => {
-      const s = newGame(0);
+      const s = classicValley(0);
       s.level = 9;
       s.banner = "berry";
       s.bellsMuted = true;

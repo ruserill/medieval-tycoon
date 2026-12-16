@@ -1,18 +1,20 @@
+import "@fontsource-variable/golos-text";
+import "@fontsource-variable/podkova";
 import "./restart.css";
 import { startOver } from "./save";
-import { BANNERS } from "./world";
-import { capitalArt } from "./town-art";
-import { poly } from "./drawing";
+import { BANNERS, MAP_SIZE, WORLD_SIZE } from "./world";
+import { paintIsoTown } from "./iso-town";
+import { paintCourtyard } from "./courtyard";
 
 // This screen loads before the game. It never advances, migrates or
 // autosaves the previous kingdom, including when a link is previewed.
 document.title = "Начать с нуля · Тихая долина";
 document.querySelector("#app")!.innerHTML = `
   <main class="restart">
-    <div class="brand"><img src="/favicon.svg" alt="" width="24" height="24"/>Тихая долина</div>
+    <div class="brand"><img src="/art/crest.svg" alt="" width="36" height="36"/>Тихая долина</div>
     <canvas width="612" height="432" aria-hidden="true"></canvas>
     <h1>Начать с нуля?</h1>
-    <p>В новой долине поместье и все деревни займут по четыре клетки. Вы начнёте с первого уровня.</p>
+    <p>Вас ждёт новая долина с другими лесами, холмами и деревнями. Начните с поместья первого уровня на участке ${MAP_SIZE}×${MAP_SIZE}. Земли откроются постепенно, до ${WORLD_SIZE}×${WORLD_SIZE} клеток.</p>
     <p class="warning">Текущая игра и её резервная копия будут удалены из этого браузера. Отменить это действие нельзя.</p>
     <button id="confirm-reset">Удалить сохранения и начать с нуля</button>
     <a href="/">Вернуться в игру</a>
@@ -22,29 +24,8 @@ document.querySelector("#app")!.innerHTML = `
 const c = document.querySelector("canvas")!.getContext("2d")!;
 c.scale(3, 3);
 c.translate(102, 90);
-poly(
-  c,
-  [
-    [-96, 0],
-    [96, 0],
-    [96, 4],
-    [0, 52],
-    [-96, 4],
-  ],
-  "#79914e",
-);
-poly(
-  c,
-  [
-    [0, -48],
-    [96, 0],
-    [0, 48],
-    [-96, 0],
-  ],
-  "#bad079",
-  "#789453",
-);
-capitalArt(c, 1, BANNERS.amber[1]);
+paintCourtyard(c, true, 1);
+paintIsoTown(c, true, 1, BANNERS.amber[1], true);
 
 const button = document.querySelector<HTMLButtonElement>("#confirm-reset")!;
 button.onclick = () => {

@@ -12,7 +12,7 @@ import {
   MAP_MAX,
   visibleRuins,
   ruinKind,
-  newGame,
+  classicValley,
   getTile,
   canReveal,
   reveal,
@@ -28,7 +28,7 @@ import { ruinTexture } from "../src/ruins.ts";
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("ruins between restored land and deep fog", () => {
   it("starts with only the eight directly researchable neighbours", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     const before = serialize(s);
     const ruins = visibleRuins(s);
     expect(RUIN_RADIUS).toBe(1);
@@ -43,7 +43,7 @@ describe("ruins between restored land and deep fog", () => {
     expect(serialize(s)).toBe(before);
   });
   it("research increases the view but not the reach, and always falls short of towers", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     s.level = 2;
     s.resources.gold = 17000;
     expect(buyImprovement(s, "cartography")).toBe("С уровня 3");
@@ -81,7 +81,7 @@ describe("ruins between restored land and deep fog", () => {
     }
   });
   it("shows the true ruined terrain across the entire map", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     const kinds = new Set<string>();
     for (const t of s.tiles) {
       if (t.revealed) continue;
@@ -95,7 +95,7 @@ describe("ruins between restored land and deep fog", () => {
     );
   });
   it("migrates old saves to one ring without losing open land or partial work", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     for (const y of [1, 2, 3, 3, 4]) expect(reveal(s, at(s, 0, y))).toBeNull();
     const old = JSON.parse(serialize(s));
     delete old.improvements.cartography;
@@ -110,7 +110,7 @@ describe("ruins between restored land and deep fog", () => {
     }
   });
   it("previewing a distant village cannot claim its reward, connect it, build or tap there", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     s.level = 9;
     s.improvements.cartography = 2;
     const before = serialize(s);
@@ -120,11 +120,11 @@ describe("ruins between restored land and deep fog", () => {
     expect(build(s, at(s, 0, 3), "house")).toBeTruthy();
     expect(tapSettlement(s, target)).toBeTruthy();
     expect(buildRoad(s, at(s, 0, 0), target).error).toBeTruthy();
-    expect(stats(s)).toMatchObject({ villages: 0, population: 25 });
+    expect(stats(s)).toMatchObject({ villages: 0, population: 420 });
     expect(serialize(s)).toBe(before);
   });
   it("does not extend vision for partial work, even after reloading", () => {
-    let s = newGame(0);
+    let s = classicValley(0);
     for (const i of [1, 2, 3, 3]) expect(reveal(s, at(s, 0, i))).toBeNull();
     const before = s.resources.gold;
     const ruin = at(s, 0, 4);
@@ -148,7 +148,7 @@ describe("ruins between restored land and deep fog", () => {
     expect(s.resources.gold).toBe(before - 2 * price + DISCOVERY_GOLD);
   });
   it("uses the nearest restored plot even at the edges, with no wrapping or extra halos", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     s.improvements.cartography = 2;
     const origins = [
       [0, 0],
@@ -174,7 +174,7 @@ describe("ruins between restored land and deep fog", () => {
     expect(visibleRuins(s).size).toBe(0);
   });
   it("previews only additional sight, excluding overlap, walking range and the map edge", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     s.level = 5;
     s.improvements.cartography = 2;
     const chosen = at(s, MAP_MAX, MAP_MAX);
@@ -202,7 +202,7 @@ describe("ruins between restored land and deep fog", () => {
     expect(preview.extra.every((t) => !canReveal(s, t))).toBe(true);
   });
   it("adds the connected tower's clear square without spreading from its corners", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     s.level = 5;
     s.improvements.cartography = 2;
     expect(towerRadius(s)).toBe(4);

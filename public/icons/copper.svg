@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="warm" x2=".73" y2="1">
+      <stop stop-color="#f16f43"/><stop offset=".44" stop-color="#ffce93"/><stop offset=".7" stop-color="#fa8754"/><stop offset="1" stop-color="#bc4032"/>
+    </linearGradient>
+    <g id="ingot">
+      <path d="M2 31 8 18 39 3l14 7 4 15-33 17Z" fill="#a6372b" stroke="#4e2231" stroke-width="3"/>
+      <path d="M4 31 9 19l11 6 3 15Z" fill="#e45d3a"/>
+      <path d="M8 18 39 4l13 6-32 16Z" fill="url(#warm)"/>
+      <path d="M8 18 20 25 52 10M20 25l4 15" fill="none" stroke="#742437" stroke-width="2"/>
+      <path d="M12 18 38 6M28 22l20-10" stroke="#fff1bc" stroke-width="2"/>
+      <path d="m28 30 23-11" stroke="#e26134" stroke-width="3"/>
+    </g>
+  </defs>
+  <use href="#ingot" x="5" y="16"/>
+  <use href="#ingot" x="18" y="30"/>
+  <use href="#ingot" x="10" y="1"/>
+  <path d="m23 12 3 9 9 3-9 2-3 10-3-10-10-2 10-3Z" fill="#fff9cd"/>
+</svg>

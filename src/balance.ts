@@ -23,18 +23,12 @@ export const FOOD_DECAY = 0.05;
 // Test parameters for gaps in the reverse GDD. These are not measurements of the reference game.
 export const TEST_BALANCE = {
   start: { gold: 5000, wood: 95, food: 0 },
-  population: 25,
-  baseGold: 112,
   baseWood: 2,
-  villageRankGold: 12,
-  villageGold: 109,
   tapGold: 25,
   tapGoldPerLevel: 5,
   villageWork: 40,
   villageWorkPerLevel: 10,
-  villageUpgrade: 300,
   storagePerLevel: 5000,
-  woodPerForest: 2,
   // The granary is a reserve, not another cost deducted from the harvest.
   residentsPerFood: 2,
   abundantRatio: 1.5,
@@ -124,6 +118,9 @@ const landFactors = {
   river: 15,
   water: 20,
   mountain: 25,
+  marsh: 16,
+  moor: 25,
+  settlement: 20,
   chest: 30,
   sand: 6,
 } as const;

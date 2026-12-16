@@ -8,7 +8,7 @@ import {
   getTile,
   improvementOffer,
   levelGoal,
-  newGame,
+  classicValley,
   reveal,
   stats,
   tapSettlement,
@@ -31,7 +31,7 @@ export function playChapter(
   stopAt = 9,
   research?: { level: 5 | 6; ranks: number },
 ) {
-  const state = newGame(0);
+  const state = classicValley(0);
   let ms = 0,
     paidTaps = 0,
     goldSpent = 0;

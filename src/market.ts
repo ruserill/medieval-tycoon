@@ -1,5 +1,6 @@
 import {
   capacity,
+  roundStock,
   stats,
   type State,
   type Resources,
@@ -88,8 +89,7 @@ export function offerFor(
   }
   const lot = TRADE_LOTS[id];
   const { price, resource, level, multiple } = lot;
-  const quantity =
-    Math.round((rates ?? stats(s).income)[resource] * multiple * 10000) / 10000;
+  const quantity = roundStock((rates ?? stats(s).income)[resource] * multiple);
   const count = id === "food" ? w.foodReady : w[id];
   const error =
     s.level < level
@@ -133,8 +133,7 @@ export function purchase(s: State, shown: Offer, now: number): string | null {
     s.gems.balance += quantity;
     s.gems.exchanged = true;
   } else {
-    s.resources[gain] =
-      Math.round((s.resources[gain] + quantity) * 10000) / 10000;
+    s.resources[gain] = roundStock(s.resources[gain] + quantity);
     if (id === "food") s.gems.foodReady = now + FOOD_WAIT_MS;
     else if (id === "gold" || id === "chest" || id === "wood") s.gems[id]++;
   }
@@ -143,7 +142,7 @@ export function purchase(s: State, shown: Offer, now: number): string | null {
 
 // The second activity milestone also pays forty cycles of current gold income.
 export const activeGold = (s: State) =>
-  Math.round(stats(s).income.gold * ACTIVE_GOLD_TICKS * 10000) / 10000;
+  roundStock(stats(s).income.gold * ACTIVE_GOLD_TICKS);
 export function claimGems(s: State, kind: Reward, now: number) {
   startGemDay(s, now);
   const w = s.gems;
@@ -154,8 +153,7 @@ export function claimGems(s: State, kind: Reward, now: number) {
   if (s.resources.gold + gold > capacity(s, "gold"))
     return "В казне нет места.";
   w.balance = total;
-  if (gold)
-    s.resources.gold = Math.round((s.resources.gold + gold) * 10000) / 10000;
+  if (gold) s.resources.gold = roundStock(s.resources.gold + gold);
   if (kind === "daily") w.dailyTaken = true;
   else w.activeTaken = true;
   return null;

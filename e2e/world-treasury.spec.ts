@@ -77,6 +77,7 @@ test("gem exchange, cancellation and five ranks persist with no duplicate reward
   s.gems.balance = 625;
   s.resources.gold = 10_000;
   await start(page, serialize(s));
+
   await page.locator("#gems-card").click();
   await expect(page.locator("[data-reward=daily]")).toBeDisabled();
   const swap = page.locator("[data-order=exchange]");
@@ -102,10 +103,12 @@ test("gem exchange, cancellation and five ranks persist with no duplicate reward
   await page.reload();
   await expect(page.locator("#strength")).toHaveText("26");
   await page.clock.setFixedTime(new Date(now + 601_000));
+
   await page.locator("#gems-card").click();
   await page.locator("[data-reward=daily]").click();
   await expect(page.locator("#gems")).toHaveText("10");
   await page.reload();
+
   await page.locator("#gems-card").click();
   await expect(page.locator("[data-reward=daily]")).toBeDisabled();
   expect((await read(page)).gems).toMatchObject({
@@ -114,6 +117,7 @@ test("gem exchange, cancellation and five ranks persist with no duplicate reward
     exchanged: true,
   });
   await page.locator("#modal-close").click();
+  await page.locator("#resources-toggle").click();
   await page.locator("#strength-card").click();
   await expect(page.locator("#modal-body")).toContainText("1 + 25 → 26");
 });
@@ -128,7 +132,11 @@ test.describe("phone controls", () => {
     page,
   }) => {
     await start(page);
-    await expect(page.locator("#gems-card")).toBeHidden();
+    await expect(page.locator("#gems-card")).toBeVisible();
+    await page.locator("#resources-toggle").tap();
+    await expect(page.locator("#resources-list #gems-card")).toHaveCount(0);
+    await expect(page.locator("#gems")).toHaveText("10");
+    await page.locator("#resources-toggle").tap();
     const box = (await page.locator("#game").boundingBox())!;
     const zoom = parseFloat(await page.locator("#zoom").innerText()) / 100;
     for (const [x, y] of [
@@ -180,6 +188,7 @@ test.describe("phone controls", () => {
     await expect(page.locator("[data-reward=active]")).toBeDisabled();
     await page.locator("#modal-close").tap();
     await page.locator("#do-action").tap();
+
     await page.locator("#gems-card").tap();
     await page.locator("[data-reward=active]").tap();
     await expect(page.locator("#gem-balance")).toHaveText("1 020");

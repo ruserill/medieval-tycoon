@@ -1,5 +1,7 @@
 import {
   type State,
+  MATERIALS,
+  emptyStock,
   type Tile,
   canDemolish,
   directions,
@@ -59,7 +61,11 @@ export function demolitionPlan(s: State, t: Tile) {
   }
   const before = stats(s);
   const after = stats({ ...s, tiles });
+  const materials = emptyStock();
+  for (const key of MATERIALS)
+    materials[key] = after.materialIncome[key] - before.materialIncome[key];
   return {
+    materials,
     bridges: sites.filter((site) => site.building === "bridge").length,
     field: after.fields.has(tiles[tileSlot(s, t.x, t.y)]),
     disconnected: before.villages - after.villages,
@@ -74,6 +80,8 @@ export function demolitionPlan(s: State, t: Tile) {
 }
 
 export function demolish(s: State, t: Tile): string | null {
+  if (t.revealed && t.building === "quarry")
+    return "Каменоломня защищена от сноса.";
   if (t.revealed && isGoldSite(t))
     return "Золотые жилы и шахты защищены от сноса.";
   if (t.revealed && isLandmark(t))

@@ -80,8 +80,12 @@ test("a fresh start removes the campaign and backup and cannot be undone by stal
     settlementTaps: 0,
     explored: 4,
   });
+  expect(loaded.worldSeed).toEqual(expect.any(Number));
+  expect(loaded.tiles).toHaveLength(50 * 50);
+  expect(loaded.classicCharts).toBeUndefined();
+  expect(loaded.tiles.every((t) => !!t.biome)).toBe(true);
   const towns = loaded.tiles.filter(isTownCentre);
-  expect(towns).toHaveLength(51);
+  expect(towns).toHaveLength(3);
   expect(towns.every((t) => townCells(loaded, t).length === 4)).toBe(true);
   await page.locator("#do-action").click();
   // Simulate an already-open version which still autosaves to the old slot.

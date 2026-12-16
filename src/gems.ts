@@ -60,9 +60,11 @@ export function readWallet(data: unknown, level: number): Wallet | null {
     !valid(w.day, 100_000_000) ||
     !valid(w.taps, ACTIVE_TAPS) ||
     !valid(w.ticks, ACTIVE_TICKS) ||
-    !valid(w.gold, tradeLimit(level, "gold")) ||
-    !valid(w.chest, tradeLimit(level, "chest")) ||
-    !valid(w.wood, tradeLimit(level, "wood")) ||
+    // Daily caps drop at 100 and 140. Exchanges made before the level-up
+    // are still valid, and continue to count against today's allowance.
+    !valid(w.gold, tradeLimit(1, "gold")) ||
+    !valid(w.chest, tradeLimit(1, "chest")) ||
+    !valid(w.wood, tradeLimit(1, "wood")) ||
     !valid(w.foodReady, 8_640_000_000_000_000) ||
     typeof w.dailyTaken !== "boolean" ||
     typeof w.activeTaken !== "boolean" ||

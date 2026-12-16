@@ -1,6 +1,9 @@
+import { initialSeed } from "./realms.ts";
 import { newWallet, readWallet, startGemDay } from "./gems.ts";
 import {
   type State,
+  isGemSite,
+  chunkId,
   type Tile,
   type Improvement,
   advance,
@@ -20,6 +23,10 @@ import {
   routeLink,
   plotWork,
   LEVEL_NAMES,
+  MATERIALS,
+  CRAFTS,
+  FORESTS,
+  isCraft,
   MAP_SIZE,
   WORLD_SIZE,
   WORLD_CELLS,
@@ -98,7 +105,13 @@ export function serialize(s: State) {
     landRules: "hp",
     // Outer lots regenerate exactly. The starting chart may contain
     // rotated yards migrated from an older kingdom.
-    towns: townLots(s, true),
+    towns:
+      s.worldSeed === undefined
+        ? townLots(s, true)
+        : townLots(s).filter(([id]) => {
+            const c = tileById(s, id)!;
+            return !!c.biome || chunkId(c.x, c.y) === HOME_CHUNK;
+          }),
     ...saveTerrain(s),
   });
 }
@@ -169,7 +182,33 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     return false;
   if (t.building && !t.revealed && t.building !== "village") return false;
   if (t.building === "tower" && t.terrain !== "hill") return false;
-  if (t.building === "mine" && t.terrain !== "vein") return false;
+  if (t.building === "mine" && (t.terrain !== "vein" || isGemSite(original)))
+    return false;
+  if (
+    t.building === "gemMine" &&
+    (!isGemSite(original) || t.terrain !== "vein")
+  )
+    return false;
+  if (
+    t.gemDay !== undefined &&
+    (!integer(t.gemDay, 0, 100000000) || t.building !== "gemMine")
+  )
+    return false;
+  if (original.biome && original.terrain === "vein" && t.terrain !== "vein")
+    return false;
+  if (
+    isCraft(t.building) &&
+    t.terrain !== (t.building === "quarry" ? "hill" : "grass")
+  )
+    return false;
+  if (
+    t.forestLevel !== undefined &&
+    (!integer(t.forestLevel, 1, 5) ||
+      t.terrain !== "forest" ||
+      !t.revealed ||
+      !!t.building)
+  )
+    return false;
   if (
     t.fallow !== undefined &&
     (t.fallow !== true || t.terrain !== "grass" || !t.revealed || t.building)
@@ -226,9 +265,34 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     )
       return null;
 
-    const s = seedValley(data.lastSaved);
-    if (data.towns !== undefined && (!sparse || !applyTownLots(s, data.towns)))
+    const seeded = data.worldSeed !== undefined;
+    if (
+      seeded &&
+      (!sparse ||
+        !integer(data.worldSeed, 0, 0xffffffff) ||
+        !Array.isArray(data.towns))
+    )
       return null;
+    const classic = data.classicCharts;
+    if (
+      classic !== undefined &&
+      (!seeded ||
+        !Array.isArray(classic) ||
+        !classic.includes(HOME_CHUNK) ||
+        classic.length > CHUNKS.length ||
+        new Set(classic).size !== classic.length ||
+        !classic.every(
+          (id: number) =>
+            id === HOME_CHUNK ||
+            (integer(id, 0, CHUNKS.length - 1) && data.chunks?.includes(id)),
+        ))
+    )
+      return null;
+    const s = seedValley(data.lastSaved, classic ? undefined : data.worldSeed);
+    if (classic) {
+      s.worldSeed = data.worldSeed;
+      s.classicCharts = classic;
+    }
     if (world) {
       if (
         data.landRules !== "hp" ||
@@ -242,12 +306,29 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         )
       )
         return null;
-      for (const id of data.chunks) if (!addChunk(s, id)) return null;
+      for (const id of data.chunks) if (!addChunk(s, id, true)) return null;
     }
+    if (data.towns !== undefined && (!sparse || !applyTownLots(s, data.towns)))
+      return null;
+    if (
+      seeded &&
+      s.tiles.some(
+        (t) => t.biome && isTownCentre(t) && townCells(s, t).length !== 4,
+      )
+    )
+      return null;
     if (!world && (data.grid !== undefined || data.palette !== undefined))
       return null;
     if (!unpackTerrain(s, data)) return null;
     s.level = data.level;
+    if (data.materials !== undefined) {
+      for (const m of MATERIALS) {
+        const n = data.materials?.[m];
+        if (!Number.isFinite(n) || n < 0 || n > Number.MAX_SAFE_INTEGER)
+          return null;
+        s.materials[m] = n;
+      }
+    }
     if (data.gems !== undefined) {
       const gems = readWallet(data.gems, s.level);
       if (!gems) return null;
@@ -317,6 +398,17 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     for (const t of data.tiles as Tile[]) {
       const original = getTile(s, t.x, t.y);
       if (!original || !validTile(t, original, legacy)) return null;
+      if (t.biome !== undefined && t.biome !== original.biome) return null;
+      if (original.biome) t.biome = original.biome;
+      if (t.building === "gemMine" && s.level < 30) return null;
+      if (isCraft(t.building) && s.level < CRAFTS[t.building].unlock)
+        return null;
+      if (
+        t.forestLevel &&
+        t.forestLevel > 1 &&
+        s.level < FORESTS[t.forestLevel].unlock
+      )
+        return null;
       if (t.work !== undefined) {
         const total = plotWork(t);
         const oldTotal =
@@ -400,11 +492,19 @@ export function parseSave(raw: string) {
   return loadKingdom(raw)?.state ?? null;
 }
 
-export function restore(raw: string | null, now = Date.now()) {
+export function restore(raw: string | null, now = Date.now(), seed?: number) {
   const saved = raw ? loadKingdom(raw, now) : null;
-  const state = saved?.state ?? newGame(now);
+  const state = saved?.state ?? newGame(now, seed);
   // A kingdom can already have reached the rim before charts existed.
-  if (saved) extendWorld(state, state.tiles);
+  if (saved) {
+    // Use the new survey rules on every future chart of an existing save.
+    // Previously charted land, including old scout observations, stays put.
+    if (state.worldSeed === undefined) {
+      state.worldSeed = seed ?? initialSeed();
+      state.classicCharts = Object.keys(state.chunks).map(Number);
+    }
+    extendWorld(state, state.tiles);
+  }
   startGemDay(state, now);
   const seconds = saved
     ? Math.min(OFFLINE_CAP, Math.max(0, (now - state.lastSaved) / 1000))

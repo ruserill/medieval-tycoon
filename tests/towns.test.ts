@@ -4,7 +4,7 @@ import {
   applyTownLots,
   area,
   getTile,
-  newGame,
+  classicValley,
   seedValley,
   distance,
   canReveal,
@@ -34,7 +34,7 @@ import { villagePaths } from "../src/traffic.ts";
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("towns occupy four plots but act as one settlement", () => {
   it("fits all 51 sites, including those near a ford or a border", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     const seed = seedValley(0);
     expect(s.tiles.filter((cell) => cell.terrain === "vein")).toEqual(
       seed.tiles.filter((cell) => cell.terrain === "vein"),
@@ -61,7 +61,7 @@ describe("towns occupy four plots but act as one settlement", () => {
     expect(parseSave(serialize(s))).toEqual(s);
   });
   it("pools taps, income, unlocking and population and sends one route to a village", () => {
-    const s = newGame(0),
+    const s = classicValley(0),
       home = at(s, 0, 0);
     const quarters = townCells(s, home);
     for (let i = 0; i < FIRST_TASK_TAPS; i++)
@@ -90,14 +90,14 @@ describe("towns occupy four plots but act as one settlement", () => {
     expect(villageProgress(s, cells[1]).done).toBe(0);
     expect(stats(s)).toMatchObject({
       villages: 1,
-      population: 60,
-      baseIncome: { gold: 233 },
+      population: 45 + 45,
+      baseIncome: { gold: 140 + 90 },
     });
     expect(villagePaths(s)).toHaveLength(1);
     expect(parseSave(serialize(s))).toEqual(s);
   });
   it("saves work started from the far corner and extends the street from another side", () => {
-    let s = newGame(0);
+    let s = classicValley(0);
     s.level = 1;
     const edge = at(s, 1, 5);
     at(s, 2, 5).revealed = true;
@@ -117,7 +117,9 @@ describe("towns occupy four plots but act as one settlement", () => {
     const s = seedValley(0);
     s.level = 9;
     const home = at(s, 0, 0);
-    const others = townLots(newGame(0)).filter(([i]) => i !== tileIndex(0, 0));
+    const others = townLots(classicValley(0)).filter(
+      ([i]) => i !== tileIndex(0, 0),
+    );
     expect(applyTownLots(s, others)).toBe(true);
     for (const t of area(s, home, 2)) {
       if (t.building) continue;
@@ -154,7 +156,7 @@ describe("towns occupy four plots but act as one settlement", () => {
       s.level = 9;
       const centre = at(s, 12, -23);
       const index = tileIndex(centre.x, centre.y);
-      const lots = townLots(newGame(0)).filter(([i]) => i !== index);
+      const lots = townLots(classicValley(0)).filter(([i]) => i !== index);
       // The former northeast lot covered a vein at (12, -24).
       expect(applyTownLots(s, [...lots, [index, 1, -1]])).toBe(true);
       if (stage === "restoring") {
@@ -238,7 +240,7 @@ describe("towns occupy four plots but act as one settlement", () => {
         data.explored--;
       },
     ]) {
-      const data = JSON.parse(serialize(newGame(0)));
+      const data = JSON.parse(serialize(classicValley(0)));
       mutate(data);
       expect(parseSave(JSON.stringify(data))).toBeNull();
     }

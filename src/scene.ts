@@ -1,7 +1,12 @@
+import { drawBiome, makeBiomeTextures } from "./biome-art";
+import { isGemSite } from "./world";
+import { makeCraftTextures } from "./craft-art";
+import { isCraft } from "./levels";
 import Phaser from "phaser";
 import { paintAtlas, atlasFrame } from "./atlas";
 import {
   makeTextures,
+  forestTexture,
   drawRoad,
   drawTerrainDetails,
   placeObject,
@@ -51,7 +56,14 @@ import {
 } from "./game";
 
 import { celebrate } from "./festival";
-import { TOWN_WIDTH, TOWN_HEIGHT, TOWN_GROUND, townTexture } from "./town-art";
+import { courtyardTexture } from "./courtyard";
+import {
+  TOWN_WIDTH,
+  TOWN_HEIGHT,
+  TOWN_GROUND,
+  townTexture,
+  courtyardStyle,
+} from "./town-art";
 import { roadChoices, repairPlan, type RoadPlan } from "./roads";
 import { journeys, travelAt, type Journey } from "./traffic";
 import { deliveries, deliveryAt, type Delivery } from "./delivery";
@@ -131,6 +143,28 @@ export class ValleyScene extends Phaser.Scene {
   private carts: { sprite: Phaser.GameObjects.Image; trip: Delivery }[] = [];
   private objects?: Phaser.GameObjects.Container;
   private walkTime = 0;
+  private hearth?: Phaser.GameObjects.Graphics;
+  private sparkFrame = -1;
+  private drawEmbers() {
+    const fire = this.hearth;
+    const frame = Math.floor(this.walkTime / 105);
+    if (!fire || frame === this.sparkFrame) return;
+    this.sparkFrame = frame;
+    fire.clear();
+    const sway = [0, 1, 1, 0, 0, -1, -1, 0][frame % 8];
+    const tip = [4, 5, 4, 3, 6, 5, 3, 4][frame % 8];
+    fire.fillStyle(0xff9f12, 0.12).fillCircle(0, -6, 9 + (frame % 3));
+    fire.fillStyle(0xff9d0b).fillRect(sway - 1, -tip - 8, 2, tip);
+    fire
+      .fillStyle(0xffeb68)
+      .fillRect(-2, -9, 4, 3)
+      .fillRect(sway - 1, -tip - 6, 2, tip);
+    const age = frame % 14;
+    if (age < 11)
+      fire
+        .fillStyle(0xffbe20, 1 - age / 12)
+        .fillRect(sway + Math.round(age / 4), -16 - age, 1.4, 1.6);
+  }
   private sails: Phaser.GameObjects.Image[] = [];
   private reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private selected?: Tile;
@@ -166,6 +200,7 @@ export class ValleyScene extends Phaser.Scene {
       selected: Pick<Tile, "x" | "y">;
       center: Pick<Tile, "x" | "y">;
       zoom?: number;
+      fitWidth?: number;
     },
   ) {
     super("valley");
@@ -177,7 +212,16 @@ export class ValleyScene extends Phaser.Scene {
   }
 
   private startingZoom() {
-    if (this.initialView?.zoom) return this.initialView.zoom;
+    if (this.initialView?.zoom) {
+      // Both 2×2 yards fit side by side in the comparison scene.
+      if (this.initialView.fitWidth)
+        return Math.min(
+          this.initialView.zoom,
+          (this.scale.width * (this.scale.width <= 760 ? 1 : 0.52) - 12) /
+            this.initialView.fitWidth,
+        );
+      return this.initialView.zoom;
+    }
     const narrow = this.scale.width < 600;
     if (!this.initialView && this.state().explored === 4) {
       // Keep all eight neighbouring plots reachable on the smallest screens.
@@ -190,6 +234,8 @@ export class ValleyScene extends Phaser.Scene {
 
   create() {
     makeTextures(this);
+    makeCraftTextures(this);
+    makeBiomeTextures(this);
     this.world = this.add.container();
     this.cameras.main.setBackgroundColor("#e8eddf");
     this.normalZoom = this.startingZoom();
@@ -544,6 +590,7 @@ export class ValleyScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     if (!this.reducedMotion.matches) {
       this.walkTime += delta;
+      this.drawEmbers();
       for (const wheel of this.sails) wheel.rotation = this.walkTime * 0.00045;
     }
     const cam = this.cameras.main;
@@ -613,6 +660,8 @@ export class ValleyScene extends Phaser.Scene {
     this.people = [];
     this.carts = [];
     this.sails = [];
+    this.hearth = undefined;
+    this.sparkFrame = -1;
     const s = this.state();
     // A pan or zoom changes the viewport only. Reuse the road graph,
     // scouts' sightings and complete journeys until an action alters the map.
@@ -748,10 +797,11 @@ export class ValleyScene extends Phaser.Scene {
         .setDisplaySize(100, 58)
         .setOrigin(0.5, 26 / 58);
       this.world.add(img);
-      if (t.terrain !== "water") {
+      drawBiome(this, this.world, t, img);
+      if (t.terrain !== "water" && t.biome !== "sand") {
         const region = regionAt(t);
         const rich = fertile(s, t) && !t.building;
-        if (rich || region !== "valley")
+        if (rich || (!t.biome && region !== "valley"))
           this.world.add(
             this.add
               .image(p.x, p.y, rich ? "rich" : "region-" + region)
@@ -776,6 +826,22 @@ export class ValleyScene extends Phaser.Scene {
             .setDisplaySize(100, 58)
             .setOrigin(0.5, 26 / 58),
         );
+    }
+    // A single, continuous 2×2 ground plane. Keep it below actual street
+    // connections and walkers, entirely outside the sprite hit tests.
+    for (const t of sorted) {
+      if (!t.revealed || !isTownCentre(t) || townCells(s, t).length !== 4)
+        continue;
+      const { capital, level, alternate, withYard } = courtyardStyle(s, t);
+      if (!withYard) continue;
+      const at = position(townMidpoint(s, t));
+      const key = courtyardTexture(this, capital, level, alternate);
+      this.world.add(
+        this.add
+          .image(at.x, at.y, key)
+          .setDisplaySize(TOWN_WIDTH, TOWN_HEIGHT)
+          .setOrigin(0.5, TOWN_GROUND / TOWN_HEIGHT),
+      );
     }
     drawTerrainDetails(this, this.world, s, sorted);
     // Draw the grid after all terrain so the next row cannot cover its edges.
@@ -892,8 +958,10 @@ export class ValleyScene extends Phaser.Scene {
               ? manorArt(s)
               : t.building;
       if (!texture) continue;
-      if (t.terrain === "forest" && !t.building && regionAt(t) === "pines")
-        texture = "pines";
+      if (t.terrain === "forest" && !t.building) texture = forestTexture(t);
+      if (!t.building && t.terrain === "hill" && t.biome === "mountain")
+        texture = "mountain";
+      if (!t.building && isGemSite(t)) texture = "gemVein";
       if (t.ruined) texture = "ruined-" + t.building;
       if (
         texture === "tower" &&
@@ -933,6 +1001,20 @@ export class ValleyScene extends Phaser.Scene {
       )
         img.setTint(0xdbdac3);
       objects.add(img.setDepth(at.y + (wide ? H : 0)));
+      if (
+        wide &&
+        t.building === "manor" &&
+        s.level <= 11 &&
+        !this.overview &&
+        !this.reducedMotion.matches
+      ) {
+        this.hearth = this.add
+          .graphics()
+          .setPosition(at.x + 11, at.y)
+          .setDepth(at.y + H + 0.01);
+        objects.add(this.hearth);
+        this.drawEmbers();
+      }
       if (mill) {
         const sails = this.add
           .image(p.x - 6.93, p.y - 32.52, "mill-sails")
@@ -993,8 +1075,9 @@ export class ValleyScene extends Phaser.Scene {
       )
       .map((t) => {
         const { x, y } = position(townMidpoint(s, t));
-        const height =
-          t.building === "tower" || t.building === "manor"
+        const height = isCraft(t.building)
+          ? 65
+          : t.building === "tower" || t.building === "manor"
             ? 88
             : t.building === "mine"
               ? 35
@@ -1010,8 +1093,20 @@ export class ValleyScene extends Phaser.Scene {
       const courtyard =
         cells.length === 4 && cells.every((n) => this.ruins.has(n));
       const badge = position(courtyard ? townMidpoint(s, t) : t);
-      const x = badge.x,
-        y = badge.y + (courtyard ? 18 : 0);
+      // Keep northern border prices off the roofs and the manor banner.
+      const nearRoof =
+        s.level <= 11 && badge.y === -72 && Math.abs(badge.x) === 48;
+      const x = badge.x + (nearRoof ? Math.sign(badge.x) * 17 : 0),
+        y = badge.y + (courtyard ? 18 : nearRoof ? -27 : 0);
+      if (nearRoof)
+        badges
+          .lineStyle(1.75, 0xfde397, 0.95)
+          .lineBetween(
+            x,
+            y + 5,
+            badge.x + 14 * Math.sign(badge.x),
+            badge.y - 7,
+          );
       const { cost, left, remaining } = exploration(s, t);
       const digits = priceText(s.showLandTotal ? remaining : cost.gold);
       const width = 24 + Math.min(4, digits.length) * 8;
@@ -1068,18 +1163,34 @@ export class ValleyScene extends Phaser.Scene {
         y -
         (wide
           ? main
-            ? rank >= 8
-              ? 110
-              : 102
-            : rank === 1
-              ? 83
-              : 91
+            ? rank >= 160
+              ? 152
+              : rank >= 60
+                ? 140
+                : rank >= 30
+                  ? 126
+                  : rank >= 16
+                    ? 119
+                    : 110
+            : rank >= 180
+              ? 121
+              : rank >= 30
+                ? 108
+                : rank === 1
+                  ? 83
+                  : 91
           : main
             ? rank <= 2
               ? 84
-              : Math.max(92, rank * 5 + 62)
+              : Math.max(92, Math.min(9, rank) * 5 + 62)
             : 66);
-      const half = main ? 46 : connected ? 27 : 44;
+      const half = main
+        ? rank >= 10
+          ? Math.max(46, LEVEL_NAMES[rank - 1].length * 3.4 + 25)
+          : 46
+        : connected
+          ? 31
+          : 44;
       const room = [ideal, ideal - 9, ideal + 3].find(
         (top) =>
           !occupied.some(
@@ -1091,8 +1202,8 @@ export class ValleyScene extends Phaser.Scene {
           ),
       );
       const compact = room === undefined;
-      const left = compact ? x + (wide ? 59 : 25) : x;
-      const top = room ?? y - (wide ? 24 : 19);
+      const left = compact ? x + (wide ? 72 : 25) : x;
+      const top = room ?? y - (wide ? 7 : 19);
       const caption = !connected
         ? compact
           ? "!"

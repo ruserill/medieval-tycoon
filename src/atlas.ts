@@ -1,3 +1,5 @@
+import { isGemSite } from "./world.ts";
+import type { Biome } from "./realms.ts";
 import {
   type State,
   type Tile,
@@ -29,6 +31,18 @@ export function atlasFrame(s: State, global: boolean) {
   };
 }
 
+const regions: Partial<Record<Biome, string>> = {
+  sand: "#e8be72",
+  marsh: "#6e9a76",
+  moor: "#b88291",
+  mountain: "#777583",
+  island: "#8cc469",
+  fjord: "#7fb985",
+  river: "#42bbd5",
+  coast: "#f0d98a",
+  sea: "#3179a6",
+  lake: "#57d3d4",
+};
 const palette = {
   grass: "#afc474",
   hill: "#937f60",
@@ -105,7 +119,9 @@ export function paintAtlas(
           ? "#eabb54"
           : t.building
             ? "#ac6043"
-            : palette[t.terrain];
+            : isGemSite(t)
+              ? "#bb66fc"
+              : (t.biome && regions[t.biome]) || palette[t.terrain];
     ctx.fillRect(t.x - 0.54, t.y - 0.54, 1.08, 1.08);
   }
   ctx.restore();

@@ -1,0 +1,331 @@
+.town-base,
+.forest-yield,
+.level-bonus,
+.ledger-footer,
+.forest-rates {
+  padding: 10px 12px;
+  border: 1px solid #d2b077;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fff1bc, #efd093);
+  color: #624017;
+  box-shadow: inset 0 2px #fff3cc;
+  margin: 9px 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.town-base,
+.town-base span,
+.forest-yield > div,
+.level-bonus,
+.forest-rates span,
+.chapter-head,
+.stock-name,
+.stock-production,
+.stock-price,
+.forest-stages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.town-base,
+.forest-rates span,
+.chapter-head,
+.stock-production {
+  justify-content: space-between;
+}
+.town-base,
+.level-bonus,
+.stock-price,
+.stock-production {
+  flex-wrap: wrap;
+}
+.forest-yield > div span,
+.forest-rates b,
+.stock-name > span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.forest-yield small,
+.site-note,
+.ledger-line small,
+.stock-row small {
+  display: block;
+  margin: 4px 0;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.forest-yield > div .resource-symbol,
+.forest-rates .resource-symbol,
+.stock-name .resource-symbol,
+.ledger-line > .resource-symbol {
+  width: 26px;
+  height: 26px;
+}
+.forest-stages {
+  justify-content: center;
+  font-size: 26px;
+  color: #945827;
+}
+.forest-stages img {
+  width: 105px;
+  height: 108px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.forest-rates span + span {
+  margin-top: 9px;
+}
+.level-bonus {
+  justify-content: center;
+}
+.level-bonus .resource-symbol:nth-of-type(2) {
+  margin-left: 7px;
+}
+.chapter-head > span {
+  font-size: 13px;
+  font-weight: 700;
+  color: #765323;
+}
+.chapter-head small {
+  display: block;
+  font-weight: 500;
+}
+.later-level .chapter-head h2 {
+  margin: 8px 0;
+  color: #56361d;
+}
+.level-lines {
+  display: grid;
+  gap: 7px;
+  margin: 6px 0 9px;
+}
+.supply-good {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: #8b3c23;
+  font-variant-numeric: tabular-nums;
+}
+.supply-good strong {
+  color: #52351e;
+  line-height: 1.1;
+  font-weight: 550;
+}
+.supply-good.met {
+  color: #356b32;
+}
+.supply-good span {
+  font-weight: bold;
+  text-align: right;
+}
+.supply-good i {
+  grid-column: 2/4;
+  height: 4px;
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    #cf9137 var(--have),
+    #c6ad7c80 var(--have)
+  );
+}
+.supply-good.met i {
+  background: #729637;
+}
+.stock-link.secondary,
+.supply-details.secondary {
+  margin: 6px 0;
+  font-size: 13px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+.ledger-line {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px dashed #b18f5d;
+  padding: 8px 0;
+  color: #664924;
+  font-size: 13px;
+}
+.ledger-line span,
+.ledger-line small {
+  display: block;
+  margin-top: 3px;
+}
+.ledger-line strong {
+  color: #9e3f2a;
+  text-align: right;
+  max-width: 128px;
+}
+.ledger-line.enough strong,
+.stock-locate,
+.stock-production > span {
+  color: #3e6c2b;
+}
+.ledger-footer {
+  line-height: 1.7;
+}
+#modal:has(.stock-list) {
+  width: min(680px, 95vw);
+}
+.stock-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.stock-row {
+  border: 1px solid #c8a667;
+  background: #ffedc5;
+  border-radius: 8px;
+  padding: 10px;
+  color: #553b21;
+}
+.stock-row.locked {
+  background: #efddbd;
+  color: #765c3a;
+}
+.stock-name > span,
+.stock-production > span {
+  font-size: 13px;
+  font-weight: 700;
+}
+.stock-name {
+  flex-wrap: wrap;
+}
+.stock-building {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: #fff2d6;
+  width: 100%;
+  margin: 4px auto;
+  padding: 6px;
+  color: inherit;
+  border: 1px solid #c79955;
+  border-radius: 6px;
+}
+.stock-building:hover {
+  background: #ffffec;
+  box-shadow: 0 0 0 2px #7f9b42;
+}
+.stock-building img[data-art] {
+  width: 62px;
+  height: 65px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.stock-building small,
+.stock-production small {
+  font-size: 11px;
+}
+.stock-price .cost {
+  font-size: 12px;
+}
+.stock-locate {
+  background: none;
+  border: none;
+  padding: 6px 8px;
+  display: block;
+  margin: 4px auto 0;
+  font-weight: 700;
+  font-size: 12px;
+  text-decoration: underline;
+}
+.growth .journal > .eyebrow,
+.growth .journal > h1,
+.growth .journal > .intro,
+.growth .quiet-note {
+  display: none;
+}
+.growth .journal .quest-card {
+  margin-top: 0;
+}
+.growth .demo-nav {
+  margin-top: 9px;
+}
+.growth .section-label {
+  gap: 4px;
+}
+@media (max-width: 1100px) {
+  .level-bonus,
+  .supply-good,
+  .town-base,
+  .forest-yield {
+    font-size: 11px;
+  }
+  .level-bonus,
+  .town-base,
+  .forest-yield {
+    padding: 6px;
+  }
+  .supply-good {
+    grid-template-columns: 19px auto 1fr;
+  }
+  .supply-good strong {
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px) {
+  .growth .later-level .level-lines,
+  .growth .later-level .level-bonus,
+  .growth .later-level .supply-forecast,
+  .growth .later-level .field-warning,
+  .growth .later-level .reward-row {
+    display: none;
+  }
+  .growth .journal,
+  .growth.demo .journal {
+    width: 165px;
+    right: auto;
+  }
+  .growth.demo .journal .quest-card {
+    padding: 6px 8px;
+  }
+  .growth.demo .journal .demo-nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .growth.demo .journal .demo-nav .secondary {
+    font-size: 10px;
+    padding: 5px;
+  }
+  .growth .later-level .secondary,
+  .growth .later-level .primary {
+    padding: 6px;
+    font-size: 11px;
+    margin: 3px 0;
+  }
+  .growth .later-level .chapter-head h2 {
+    margin: 2px 0;
+  }
+  .growth .later-level .chapter-head span {
+    font-size: 11px;
+  }
+  .growth .later-level .chapter-head small {
+    display: none;
+  }
+  .ledger-line {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 4px;
+  }
+  .ledger-line strong {
+    grid-column: 2;
+    max-width: none;
+    text-align: left;
+  }
+}
+@media (max-width: 570px) {
+  .stock-list {
+    grid-template-columns: 1fr;
+  }
+}

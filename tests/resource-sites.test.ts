@@ -10,7 +10,7 @@ import {
   clearTerrain,
   getTile,
   LANDMARKS,
-  newGame,
+  classicValley,
   prepareGround,
   restoreLandmark,
   stats,
@@ -28,7 +28,7 @@ import {
 import { parseSave, serialize } from "../src/save.ts";
 
 function valley() {
-  const s = newGame(0);
+  const s = classicValley(0);
   const at = (x: number, y: number) => getTile(s, x, y)!;
   s.level = 9;
   s.resources.gold = 100000;
@@ -167,7 +167,7 @@ describe("permanent deposits and production sites", () => {
   );
 
   it("does not buy a crew or pave anything if a deposit is the only approach", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     s.level = 9;
     s.resources.gold = 50000;
     const gold = getTile(s, 1, 0)!,

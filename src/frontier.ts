@@ -3,7 +3,7 @@ import { CHUNKS, chunkId, inValley, WORLD_RADIUS } from "./regions.ts";
 
 // Stable samples in world space. A river, forest or town must not change
 // because a player reached it from the other bank or reloaded a save.
-function sample(x: number, y: number, salt: number) {
+export function sample(x: number, y: number, salt: number) {
   let n = Math.imul(x, 0x45d9f3b) ^ Math.imul(y, 0x119de1f3) ^ salt;
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
   n = Math.imul(n ^ (n >>> 15), 0x846ca68b);

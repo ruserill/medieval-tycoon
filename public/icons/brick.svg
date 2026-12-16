@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <g id="brick">
+      <path d="M1 15 31 1l17 8v14L18 37 1 29Z" fill="#ad332d" stroke="#57232e" stroke-width="3"/>
+      <path d="M2 16 31 2l16 7-29 14Z" fill="#ff9856"/>
+      <path d="M2 17 18 24v12L2 28Z" fill="#ea512d"/>
+      <path d="M2 16 18 23 47 9M18 23v12" fill="none" stroke="#883028" stroke-width="2"/>
+      <path d="M3 15 30 3M5 19l9 4m7 1 24-12" fill="none" stroke="#ffce78" stroke-width="2"/>
+      <path d="M19 11 26 8m2 6 6-3" stroke="#b53a29" stroke-width="3"/>
+      <path d="m31 24 11-5" stroke="#cd4330" stroke-width="3"/>
+    </g>
+  </defs>
+  <use href="#brick" x="5" y="25"/>
+  <use href="#brick" x="24" y="34"/>
+  <use href="#brick" transform="translate(69 17) scale(-1 1)"/>
+  <use href="#brick" x="13" y="6"/>
+</svg>

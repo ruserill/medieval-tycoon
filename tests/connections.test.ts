@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   getTile,
-  newGame,
+  classicValley,
   stats,
   area,
   routeLink,
@@ -21,7 +21,7 @@ import { travelAt } from "../src/traffic.ts";
 import { deliveryAt } from "../src/delivery.ts";
 
 function clearing() {
-  const s = newGame(0),
+  const s = classicValley(0),
     tile = (x: number, y: number) => getTile(s, x, y)!;
   s.level = 9;
   s.resources.gold = 30000;

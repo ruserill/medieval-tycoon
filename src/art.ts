@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { LEVEL_NAMES } from "./game";
+import { type Tile, regionAt } from "./world";
 import {
   type Point,
   type Ctx,
@@ -37,15 +37,26 @@ const footings: Record<string, Point> = {
   meadow: [80, 148],
   pines: [80, 140],
 };
+export function forestTexture(t: Tile) {
+  const name = regionAt(t) === "pines" ? "pines" : "forest";
+  const level = t.forestLevel ?? 1;
+  return level > 1 ? name + level : name;
+}
+
 export function placeObject(image: Phaser.GameObjects.Image, texture: string) {
-  if (texture === "forest" || texture === "pines") {
+  const forest = texture.startsWith("forest")
+    ? "forest"
+    : texture.startsWith("pines")
+      ? "pines"
+      : undefined;
+  if (forest || texture === "mountain") {
     const variant =
       ((Math.imul(image.x, 73856093) ^ Math.imul(image.y, 19349663)) >>> 0) % 3;
     const frame = texture + "-" + variant;
     if (variant && image.scene.textures.exists(frame)) image.setTexture(frame);
   }
   const manor = texture.startsWith("manor");
-  const [x, y] = footings[manor ? "manor" : texture] ?? [80, 140];
+  const [x, y] = footings[manor ? "manor" : (forest ?? texture)] ?? [80, 140];
   return image
     .setOrigin(x / (manor ? 200 : 160), y / (manor ? 220 : 170))
     .setDisplaySize(manor ? 130 : 112, manor ? 143 : 119);
@@ -364,9 +375,12 @@ function fence(c: Ctx, x: number, y: number, length: number) {
   );
 }
 
+// The single-cell manor sprites are legacy thumbnails. Full-size 2×2 towns
+// use the player's actual level and are created lazily by townTexture().
+const manorMiniatures = 9;
 export function makeTextures(scene: Phaser.Scene) {
   const draw = pixelKit(scene);
-  if (draw) paintFigures(scene, draw, footings, LEVEL_NAMES.length);
+  if (draw) paintFigures(scene, draw, footings, manorMiniatures);
   function texture(
     name: string,
     width: number,
@@ -467,6 +481,21 @@ export function makeTextures(scene: Phaser.Scene) {
     tree(c, 101, 151, 0.9, 0);
     tree(c, 62, 159, 0.78, 0);
   });
+  if (!draw) {
+    for (let level = 2; level <= 5; level++) {
+      for (const type of ["forest", "pines"]) {
+        texture(type + level, 160, 170, (c) => {
+          const height = footings[type][1];
+          const trunk = type === "pines" ? pine : tree;
+          trunk(c, 80, height - 12, 0.95 + 0.2 * level);
+          pine(c, 106, height, 1 + 0.07 * level);
+          trunk(c, 54, height, 1 + 0.08 * level);
+          trunk(c, 80, height + 15, 0.75 + level * 0.11);
+          if (level >= 4) pine(c, 105, height + 10, 0.68);
+        });
+      }
+    }
+  }
   texture("meadow", 160, 170, (c) => {
     tree(c, 99, 145, 0.55, 1);
     ellipse(c, 59, 151, 4, 2.5, "#8e9b77");
@@ -487,7 +516,7 @@ export function makeTextures(scene: Phaser.Scene) {
     tree(c, 113, 149, 0.55, 1);
     fence(c, 31, 141, 25);
   });
-  for (let level = 1; level <= LEVEL_NAMES.length; level++) {
+  for (let level = 1; level <= manorMiniatures; level++) {
     texture(`manor${level}`, 200, 220, (c) => {
       yard(c, "manor", 58, "#c5bb91");
       if (level >= 5)

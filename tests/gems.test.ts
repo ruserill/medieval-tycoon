@@ -143,6 +143,51 @@ describe("the kingdom's gem treasury", () => {
     expect(s.resources.gold).toBe(gold - bill);
   });
 
+  it("delivers the exact last coin at the safe integer limit without charging for overflow", () => {
+    const s = newGame(start, 7);
+    s.level = 6;
+    s.gems.balance = 300;
+    const quote = offerFor(s, "gold", start);
+    s.resources.gold = Number.MAX_SAFE_INTEGER - quote.quantity;
+    expect(purchase(s, quote, start)).toBeNull();
+    expect(s.resources.gold).toBe(Number.MAX_SAFE_INTEGER);
+    expect(order(s, "gold")).toMatch(/места/);
+    expect(s.gems.balance).toBe(150);
+    expect(parseSave(serialize(s))?.resources.gold).toBe(
+      Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it.each([
+    [99, 5],
+    [100, 2],
+    [139, 2],
+    [140, 1],
+    [249, 1],
+  ])("validates the trading ceiling at level %i", (level, multiplier) => {
+    const s = newGame(start, 7);
+    s.level = level;
+    for (const [id, n] of [
+      ["gold", 15],
+      ["wood", 20],
+      ["chest", 10],
+    ] as const) {
+      const ceiling = n * multiplier;
+      expect(tradeLimit(level, id)).toBe(ceiling);
+      s.gems[id] = ceiling;
+      expect(offerFor(s, id, start).error).toMatch(/Лимит/);
+      expect(parseSave(serialize(s))).not.toBeNull();
+      // Earlier exchanges keep counting when the threshold falls mid-day.
+      s.gems[id] = n * 5;
+      const restored = parseSave(serialize(s))!;
+      expect(restored.gems[id]).toBe(n * 5);
+      expect(offerFor(restored, id, start).error).toMatch(/Лимит/);
+      s.gems[id]++;
+      expect(parseSave(serialize(s))).toBeNull();
+      s.gems[id] = 0;
+    }
+  });
+
   it("quotes the current stock-adjusted production and requires room for a full delivery", () => {
     const s = demoValley(start);
     s.gems.balance = 3000;

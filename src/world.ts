@@ -1,3 +1,11 @@
+import {
+  type Biome,
+  acceptsTown,
+  fixedIn,
+  generateTile,
+  gemYield,
+  initialSeed,
+} from "./realms.ts";
 import type { Improvement } from "./balance.ts";
 import { newWallet, type Wallet } from "./gems.ts";
 import {
@@ -28,6 +36,13 @@ import {
 } from "./frontier.ts";
 export * from "./regions.ts";
 
+import {
+  emptyStock,
+  isCraft,
+  type ForestLevel,
+  type Craft,
+  type Stock,
+} from "./levels.ts";
 export type Resource = "gold" | "wood" | "food";
 export type Resources = Record<Resource, number>;
 export type Terrain = "grass" | "forest" | "water" | "hill" | "vein";
@@ -36,6 +51,7 @@ export type Landmark = (typeof LANDMARKS)[number];
 export const DECORATIONS = ["well", "garden", "lantern"] as const;
 export type Decoration = (typeof DECORATIONS)[number];
 export type Building =
+  | Craft
   | Landmark
   | Decoration
   | "manor"
@@ -46,7 +62,8 @@ export type Building =
   | "lumber"
   | "house"
   | "tower"
-  | "mine";
+  | "mine"
+  | "gemMine";
 export type Buildable =
   | Exclude<Building, "manor" | "village" | "bridge" | Landmark>
   | "forest";
@@ -63,6 +80,8 @@ export interface Tile {
   x: number;
   y: number;
   terrain: Terrain;
+  biome?: Biome;
+  gemDay?: number;
   revealed: boolean;
   building?: Building;
   bridgeAxis?: "x" | "y";
@@ -73,6 +92,7 @@ export interface Tile {
   street?: true;
   work?: number;
   planted?: boolean;
+  forestLevel?: ForestLevel;
   // Only an explicit choice to leave an otherwise farmable plot empty.
   fallow?: true;
   rank?: number;
@@ -98,7 +118,10 @@ export interface PowerTrial {
 export interface State extends Chart {
   gems: Wallet;
   version: 2;
+  worldSeed?: number;
+  classicCharts?: number[];
   resources: Resources;
+  materials: Stock;
   // Collected once per hill. Unlike basic resources, clay has no periodic rate.
   clay: number;
   level: number;
@@ -148,7 +171,14 @@ export const REGIONS = {
     hint: "На востоке больше холмов и золотых жил.",
   },
 } as const;
-export function regionAt({ x, y }: Pick<Tile, "x" | "y">): Region {
+export function regionAt({
+  x,
+  y,
+  biome,
+}: Pick<Tile, "x" | "y" | "biome">): Region {
+  if (biome === "grove") return "pines";
+  if (biome === "mountain" || biome === "downs") return "highlands";
+  if (biome) return "valley";
   if (!inValley(x, y)) return country(x, y);
   if (x >= 10 + Math.round(1.7 * Math.sin(y / 3)) || (y > 12 && x > 0))
     return "highlands";
@@ -168,6 +198,8 @@ function nearWater(x: number, y: number) {
 export function fertile(s: State, t: Tile) {
   return (
     t.terrain === "grass" &&
+    t.biome !== "sand" &&
+    t.biome !== "marsh" &&
     directions.some(
       ([dx, dy]) => getTile(s, t.x + dx, t.y + dy)?.terrain === "water",
     )
@@ -186,6 +218,14 @@ export function lostSite(t: Tile): Landmark | undefined {
   if (t.ruined && isLandmark(t)) return t.building;
   if (t.revealed || t.terrain !== "grass" || t.building) return;
   const { x, y } = t;
+  if (
+    t.biome &&
+    (t.biome === "marsh" ||
+      t.biome === "sand" ||
+      t.biome === "moor" ||
+      t.biome === "coast")
+  )
+    return;
   if (x === -4 && y === -2) return "chapel";
   if (x === 3 && y === 2) return "orchard";
   if (x === 2 && y === -4) return "windmill";
@@ -220,10 +260,14 @@ function terrainAt(x: number, y: number): Terrain {
   return n < 6 ? "forest" : "grass";
 }
 // The original one-cell layout is also the starting point for reading old maps.
-export function seedValley(now = Date.now()): State {
+export function seedValley(now = Date.now(), worldSeed?: number): State {
   const tiles: Tile[] = [];
   for (let y = MAP_MIN; y <= MAP_MAX; y++) {
     for (let x = MAP_MIN; x <= MAP_MAX; x++) {
+      if (worldSeed !== undefined) {
+        tiles.push(generateTile(worldSeed, x, y));
+        continue;
+      }
       tiles.push({
         x,
         y,
@@ -236,6 +280,7 @@ export function seedValley(now = Date.now()): State {
     version: 2,
     gems: newWallet(now),
     resources: { ...TEST_BALANCE.start },
+    materials: emptyStock(),
     clay: 0,
     level: 1,
     tiles,
@@ -257,6 +302,14 @@ export function seedValley(now = Date.now()): State {
     idleMs: 0,
     lastSaved: now,
   };
+  if (worldSeed !== undefined) {
+    s.worldSeed = worldSeed;
+    const c = getTile(s, 0, 0)!;
+    c.building = "manor";
+    c.revealed = true;
+    installSettlements(s, HOME_CHUNK);
+    return s;
+  }
   const place = (x: number, y: number, building: "manor" | "village") =>
     Object.assign(getTile(s, x, y)!, { terrain: "grass", building });
   // Keep the four villages of the old map and distribute others across the new land.
@@ -349,9 +402,24 @@ export function applyTownLots(s: State, lots: unknown) {
     )
       return false;
     const c = tileById(s, index);
-    if (!c || !isTownCentre(c)) return false;
+    if (!c) return false;
     const others = wing(s, c, dx, dy);
-    if (!others.length || others.some((t) => t.building || !townLand(t)))
+    if (c.biome && !c.building) {
+      if (
+        !settleable(c) ||
+        others.length !== 3 ||
+        others.some((t) => !freeCorner(t))
+      )
+        return false;
+      c.building = "village";
+    }
+    if (!isTownCentre(c)) return false;
+    if (
+      !others.length ||
+      others.some(
+        (t) => t.building || !townLand(t) || (t.biome && isGoldSite(t)),
+      )
+    )
       return false;
     seen.add(index);
     occupy(c, others);
@@ -396,6 +464,7 @@ export function availableLot(
           (target !== undefined && tileById(s, target) === n) ||
           protectedTiles.has(n) ||
           n.planted ||
+          n.forestLevel ||
           n.fallow ||
           n.work ||
           (n.building && n.building !== "road") ||
@@ -487,6 +556,7 @@ export function uncoverHiddenSites(s: State) {
   const target = s.expedition?.target;
   for (const centre of s.tiles) {
     if (
+      centre.biome ||
       !inValley(centre.x, centre.y) ||
       !isTownCentre(centre) ||
       centre.revealed ||
@@ -516,15 +586,117 @@ export function uncoverHiddenSites(s: State) {
   return changed;
 }
 
+// Hand-placed centres are always established before the first survey.
+// This reserves both starter towns and every distant market's courtyard.
+function installSettlements(s: State, id: number) {
+  for (const [x, y] of fixedIn(id)) {
+    const c = getTile(s, x, y)!;
+    c.building = "village";
+  }
+}
+function freeCorner(t: Tile) {
+  return (
+    !!t.biome &&
+    !t.building &&
+    !t.revealed &&
+    !t.work &&
+    !t.fallow &&
+    !t.planted &&
+    !t.forestLevel &&
+    (t.terrain === "grass" || t.terrain === "forest") &&
+    t.biome !== "marsh" &&
+    t.biome !== "moor" &&
+    !lostSite(t)
+  );
+}
+function settleable(t: Tile) {
+  return (
+    t.terrain === "grass" &&
+    t.biome !== "coast" &&
+    t.biome !== "sand" &&
+    freeCorner(t)
+  );
+}
+
+// Check each newly scouted neighbour once it reaches the frontier. This
+// makes its ruined silhouette, price and 2×2 outline stable before spending
+// on it. A failed roll is stable across saves and across other approaches.
+export function surveySettlements(s: State, opened: readonly Tile[]) {
+  if (s.worldSeed === undefined) return;
+  const candidates = new Set<Tile>();
+  for (const t of opened) {
+    for (const [dx, dy] of directions) {
+      const n = getTile(s, t.x + dx, t.y + dy);
+      if (n && settleable(n)) candidates.add(n);
+    }
+  }
+  if (!candidates.size) return;
+  const others = s.tiles.filter(isTownCentre);
+  for (const c of candidates) {
+    if (c.building || !acceptsTown(s.worldSeed, c, others)) continue;
+    const options: Tile[][] = [];
+    for (const dx of [c.x < 0 ? -1 : 1, c.x < 0 ? 1 : -1])
+      for (const dy of [c.y < 0 ? -1 : 1, c.y < 0 ? 1 : -1]) {
+        const sites = wing(s, c, dx, dy);
+        if (
+          sites.length !== 3 ||
+          sites.some(
+            (n) =>
+              !freeCorner(n) || tileIndex(n.x, n.y) === s.expedition?.target,
+          )
+        )
+          continue;
+        if (
+          ![c, ...sites].some((a) =>
+            directions.some(([i, j]) => {
+              const b = getTile(s, a.x + i, a.y + j);
+              return (
+                b &&
+                b !== c &&
+                !sites.includes(b) &&
+                !isGoldSite(b) &&
+                !lostSite(b) &&
+                b.terrain !== "water" &&
+                (!b.building || carriesRoad(b))
+              );
+            }),
+          )
+        )
+          continue;
+        options.push(sites);
+      }
+    const count = (arr: Tile[]) =>
+      arr.filter((n) => n.terrain === "forest").length;
+    const best = options.sort((a, b) => count(a) - count(b))[0];
+    if (!best) continue;
+    c.building = "village";
+    occupy(c, best);
+    others.push(c);
+  }
+}
+
+export function isModernChart(s: State, id: number) {
+  return s.worldSeed !== undefined && !s.classicCharts?.includes(id);
+}
 let villagePlan: ReturnType<typeof planVillages> | undefined;
 
 // Materialise a chart once, without changing exploration, income or visibility.
 // Existing tile objects remain valid for the inspector and a road in progress.
-export function addChunk(s: State, id: number) {
+export function addChunk(s: State, id: number, restoring = false) {
   const c = CHUNKS[id];
   if (!Number.isInteger(id) || !c || s.chunks[id] !== undefined) return false;
-  villagePlan ??= planVillages(seedValley(0).tiles.filter(isTownCentre));
   s.chunks[id] = s.tiles.length;
+  if (isModernChart(s, id)) {
+    for (let y = c.top; y <= c.bottom; y++)
+      for (let x = c.left; x <= c.right; x++)
+        s.tiles.push(generateTile(s.worldSeed!, x, y));
+    installSettlements(s, id);
+    if (!restoring)
+      for (const [x, y] of fixedIn(id))
+        occupy(getTile(s, x, y)!, wing(s, getTile(s, x, y)!, 1, 1));
+    return true;
+  }
+  villagePlan ??= planVillages(seedValley(0).tiles.filter(isTownCentre));
   for (let y = c.top; y <= c.bottom; y++) {
     for (let x = c.left; x <= c.right; x++) {
       s.tiles.push({ x, y, terrain: outerTerrain(x, y), revealed: false });
@@ -569,7 +741,21 @@ export function extendWorld(s: State, restored: Iterable<Tile>) {
   return added;
 }
 
-export function newGame(now = Date.now()) {
+export function newGame(now = Date.now(), seed = initialSeed()) {
+  const s = seedValley(now, seed);
+  const c = getTile(s, 0, 0)!;
+  occupy(c, wing(s, c, -1, -1));
+  s.explored = 4;
+  for (const [x, y] of fixedIn(HOME_CHUNK)) {
+    const v = getTile(s, x, y)!;
+    occupy(v, wing(s, v, 1, 1));
+  }
+  surveySettlements(s, townCells(s, c));
+  return s;
+}
+
+// Stable fixture for the original teaching scenarios and save migrations.
+export function classicValley(now = Date.now()) {
   const s = seedValley(now);
   if (expandSettlements(s).length)
     throw new Error(
@@ -579,13 +765,17 @@ export function newGame(now = Date.now()) {
 }
 
 // A gold deposit is a permanent map feature, including after a mine is built.
+export const isGemSite = (t: Tile) =>
+  t.building === "gemMine" ||
+  (!!t.biome && t.terrain === "vein" && gemYield(t) > 0);
 export const isGoldSite = (t: Tile) =>
-  t.terrain === "vein" || t.building === "mine";
+  t.terrain === "vein" || t.building === "mine" || t.building === "gemMine";
 export const canDemolish = (t: Tile) =>
   t.revealed &&
   !!t.building &&
   !isSettlement(t) &&
   !isGoldSite(t) &&
+  t.building !== "quarry" &&
   !isLandmark(t);
 // The street through a settlement can join several roads at no extra cost.
 export const carriesRoad = (t: Tile) => isRoute(t) || isSettlement(t);
@@ -639,7 +829,7 @@ export function hasRoad(s: State, t: Tile, roads = network(s)) {
 export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
   if (!t.revealed || t.ruined) return false;
   if (isDecoration(t)) return true;
-  if (t.building === "farm" || t.building === "lumber")
+  if (t.building === "farm" || t.building === "lumber" || isCraft(t.building))
     return hasRoad(s, t, roads);
   if (carriesRoad(t)) return roads.has(key(t.x, t.y));
   return besideNetwork(s, t, roads);

@@ -1,111 +1,134 @@
 body {
   margin: 0;
-  background: radial-gradient(
-    ellipse at 50% 30%,
-    #fff8df,
-    #dce5ca 65%,
-    #b6cba8
-  );
-  color: #284736;
+  background:
+    radial-gradient(ellipse at 50% 24%, #d89c4a60, #300e108c),
+    #513123 url("/art/wood.svg");
+  color: #4d2b1d;
   font:
-    15px/1.5 system-ui,
+    500 15px/1.48 "Golos Text Variable",
     sans-serif;
 }
 #app {
   display: grid;
   min-height: 100dvh;
   place-items: center;
-  padding: clamp(12px, 4vw, 36px);
+  padding: clamp(14px, 4vw, 36px);
   box-sizing: border-box;
 }
 .restart {
   box-sizing: border-box;
-  width: min(460px, 100%);
-  border: 1px solid #9fa98775;
-  border-radius: 22px;
-  padding: clamp(20px, 6vw, 40px);
+  width: min(456px, 100%);
   text-align: center;
-  background: #fffdf4;
-  box-shadow: 0 12px 45px #28473621;
+  padding: clamp(20px, 5vw, 36px);
+  background:
+    linear-gradient(
+      90deg,
+      #bd783c25,
+      transparent 11%,
+      transparent 89%,
+      #b072322b
+    ),
+    radial-gradient(ellipse at 40% 15%, #fff5dc, #ffe7b9);
+  border: 3px solid #e1a34b;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 2px #fff3bd,
+    inset 0 -3px #be703c,
+    0 0 0 2px #4c2413,
+    0 0 0 5px #a56331,
+    0 0 0 7px #391c16,
+    0 10px 24px #29171299;
 }
 .brand {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   font:
-    21px Georgia,
+    800 22px/1 "Podkova Variable",
+    Georgia,
     serif;
 }
 canvas {
   display: block;
-  width: min(224px, 46vh, 75%);
-  margin: 6px auto 15px;
-  filter: drop-shadow(0 7px 5px #45552624);
+  width: min(240px, 44vh, 78%);
+  margin: 14px auto 16px;
+  filter: drop-shadow(0 5px 3px #59351325);
+  image-rendering: pixelated;
 }
 h1 {
   margin: 0;
   font:
-    normal clamp(30px, 7vw, 40px) / 1.12 Georgia,
+    800 clamp(28px, 6.6vw, 36px) / 1.08 "Podkova Variable",
+    Georgia,
     serif;
-  letter-spacing: -0.7px;
+  letter-spacing: -0.02em;
 }
 p {
   margin: 14px 0;
-  color: #51644c;
 }
 .warning {
   font-size: 14px;
   padding: 12px;
-  border-radius: 10px;
-  background: #faefdf;
-  color: #805031;
-  margin-bottom: 22px;
+  border-radius: 9px;
+  background: #ae482416;
+  border: 1px solid #c78652;
+  color: #83371d;
+  margin-bottom: 20px;
 }
 button,
 a {
   display: block;
   font: inherit;
-  font-weight: 600;
+  font-weight: 650;
 }
 button {
-  text-wrap: balance;
-  background: #365941;
-  border: 1px solid #284634;
+  background: linear-gradient(#578936, #315726);
+  box-shadow:
+    inset 0 2px #ace071,
+    inset 0 -3px #264219,
+    0 2px #773c1b;
+  border: 2px solid #392016;
   border-radius: 10px;
-  color: #fffbee;
+  color: #fff4cc;
   width: 100%;
-  padding: 14px;
+  padding: 13px 10px;
   cursor: pointer;
+  text-wrap: balance;
 }
 button:hover {
-  background: #294732;
+  filter: brightness(1.1);
 }
 a {
   color: inherit;
   text-decoration: none;
-  padding: 14px 0 0;
+  padding-top: 14px;
 }
 a:hover {
   text-decoration: underline;
 }
 :focus-visible {
-  outline: solid 3px #bb904c;
+  outline: solid 3px #aa5a19;
   outline-offset: 3px;
 }
 [role="alert"] {
   color: #983919;
 }
-@media (max-height: 640px) {
+@media (max-height: 680px) {
   canvas {
-    width: 125px;
-    margin: 0 auto 7px;
+    width: 128px;
+    margin: 6px auto;
   }
   .restart {
-    padding: 18px;
+    padding: 16px;
   }
   p,
   .warning {
     margin: 10px 0;
+    font-size: 13px;
+  }
+  button {
+    padding-block: 10px;
+    font-size: 14px;
   }
 }

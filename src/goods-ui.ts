@@ -1,0 +1,214 @@
+import {
+  CRAFT_KEYS,
+  CRAFTS,
+  UNLOCK,
+  MATERIAL_NAME,
+  MATERIALS,
+  RESOURCE_KEYS,
+  forestKind,
+  forestOffer,
+  productivity,
+  canAfford,
+  isConnected,
+  craftYield,
+  residents,
+  townGold,
+  tapGold,
+  upgradeCost,
+  stats,
+  foodSupply,
+  fieldsForStock,
+  harvestsToStock,
+  type State,
+  type Tile,
+  type Resource,
+  type Material,
+  type Price,
+  type Goal,
+  type Craft,
+} from "./game.ts";
+export const number = (n: number) => Math.floor(n).toLocaleString("ru-RU");
+export const rateNumber = (n: number) =>
+  n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+export const percentLabel = (n: number) =>
+  (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n) + "%";
+export const resourceNames = {
+  gold: "Золото",
+  wood: "Древесина",
+  food: "Еда",
+  population: "Жители",
+};
+const names = { ...resourceNames, ...MATERIAL_NAME };
+export const resourceImage = (key: string) =>
+  `<img class="resource-symbol" alt="" src="/icons/${key === "population" ? "people" : key}.svg" />`;
+export function abbreviated(n: number) {
+  const suffixes = ["", "к", "М", "млрд", "трлн", "квдр"];
+  if (n < 10000) return number(n);
+  const scale = Math.min(suffixes.length - 1, Math.floor(Math.log10(n) / 3));
+  return (
+    (Math.floor((n * 10) / 1000 ** scale) / 10).toLocaleString("ru-RU") +
+    suffixes[scale]
+  );
+}
+type Good = Resource | Material;
+const priceLines = (cost: Price) =>
+  ([...RESOURCE_KEYS, ...MATERIALS] as Good[]).filter(
+    (r) => (cost[r] ?? 0) > 0,
+  );
+const onHand = (s: State, r: Good) =>
+  r === "gold" || r === "wood" || r === "food"
+    ? s.resources[r]
+    : s.materials[r];
+export function amount(cost: Price, state?: State) {
+  return priceLines(cost)
+    .map((r) => {
+      const n = cost[r]!;
+      const label = names[r] + " " + number(n);
+      return `<span class="cost ${state && onHand(state, r) < n ? "short" : ""}" aria-label="${label}" title="${label}">${resourceImage(r)}${n < 1e6 ? number(n) : abbreviated(n)}</span>`;
+    })
+    .join("");
+}
+export const stockLink = (s: State) =>
+  s.level < UNLOCK.quarry
+    ? ""
+    : `<button class="secondary stock-link" data-stock>${resourceImage("stone")}Склад и мастерские</button>`;
+export function rateLine(rank: number, capital: boolean) {
+  return `<div class="town-base" title="Базовый доход поселения за 9 секунд"><span>${resourceImage("gold")}+${number(townGold(rank, capital))} / 9 с</span><span>${resourceImage("population")}${number(residents(rank))}</span></div>`;
+}
+function progressLines(s: State, price: Price) {
+  return priceLines(price)
+    .map((r) => {
+      const value = onHand(s, r),
+        target = price[r]!,
+        enough = value >= target;
+      const full = `${names[r]} · ${number(value)} из ${number(target)}`;
+      return `<div class="supply-good ${enough ? "met" : ""}" title="${full}" aria-label="${full}">
+   ${resourceImage(r)}<strong>${names[r]}</strong>
+   <span>${enough ? "✓" : abbreviated(value) + " / "}${abbreviated(target)}</span>
+   <i style="--have:${Math.min(100, (100 * value) / target)}%"></i>
+  </div>`;
+    })
+    .join("");
+}
+export function supplyList(s: State, price: Price, village = false) {
+  return `<div class="level-lines">${progressLines(s, price)}</div>
+ <button class="secondary supply-details" data-ledger="${village ? "village" : "manor"}">Показать расчёт</button>`;
+}
+type Info = ReturnType<typeof stats>;
+export function laterJournal(s: State, info: Info, goal: Goal) {
+  const next = s.level + 1,
+    cost = upgradeCost(s),
+    ready = canAfford(s, cost);
+  const after = foodSupply(
+    next,
+    info.population - info.manorPopulation + residents(next),
+    s.resources.food - cost.food,
+  );
+  return `<div class="later-level">
+ <div class="chapter-head"><h2>${s.level} → ${next}</h2><span>${goal.current} / ${goal.target} <small>запасов</small></span></div>
+ ${supplyList(s, cost)}
+ ${!ready && info.income.food < fieldsForStock(cost.food) && s.resources.food < cost.food ? `<p class="field-warning">Нужен урожай от ${abbreviated(fieldsForStock(cost.food))} за 9 с.</p>` : ""}
+ <div class="level-bonus">${resourceImage("gold")}+${number(townGold(next, true) - townGold(s.level, true))} / 9 с ${resourceImage("population")}+${number(residents(next) - residents(s.level))}</div>
+ ${goal.unlock ? `<div class="reward-row"><span>ОТКРОЕТСЯ</span><strong>${goal.unlock}</strong></div>` : ""}
+ ${ready && after.percent !== info.supply.percent ? `<div class="supply-forecast">Доход после оплаты <b>${percentLabel(info.supply.percent)} → ${percentLabel(after.percent)}</b></div>` : ""}
+ <button class="primary" id="upgrade" ${ready ? "" : "disabled"}>Повысить до ур. ${next}</button>
+ ${stockLink(s)}</div>`;
+}
+export function ledgerPanel(
+  s: State,
+  price: Price,
+  rank: number,
+  capital: boolean,
+) {
+  const info = stats(s);
+  const n = rank + 1;
+  const rates = { ...info.income, ...info.materialIncome };
+  const newPopulation = info.population + residents(n) - residents(rank);
+  const after = foodSupply(
+    capital ? n : s.level,
+    newPopulation,
+    s.resources.food - price.food,
+  );
+  return `<div class="eyebrow">${capital ? "СТОЛИЦА" : "ДЕРЕВНЯ"} · УРОВЕНЬ ${rank} → ${n}</div><h2>Запасы для роста</h2>
+  <div class="ledger-lines">${priceLines(price)
+    .map((r) => {
+      const v = onHand(s, r),
+        need = price[r]!,
+        missing = Math.max(0, Math.ceil(need - v));
+      const b = CRAFT_KEYS.find((key) => CRAFTS[key].material === r);
+      const origin = b
+        ? CRAFTS[b].name
+        : (
+            {
+              food: "Ферма",
+              wood: "Лесопилка",
+              gold: "Поселения и шахты",
+            } as Partial<Record<Good, string>>
+          )[r];
+      const eta = r === "food" ? harvestsToStock(v, rates.food, need) : null;
+      const hint =
+        r === "food" && missing && eta === null
+          ? `Нужен урожай от ${number(fieldsForStock(need))} за 9 с`
+          : `${origin} · +${rateNumber(rates[r])} / 9 с`;
+      return `<div class="ledger-line ${missing ? "" : "enough"}">${resourceImage(r)}<div><b>${names[r]}</b><span>${number(v)} / ${number(need)}</span><small>${hint}</small></div><strong>${missing ? "Ещё " + number(missing) : "Готово"}</strong></div>`;
+    })
+    .join("")}</div>
+  <div class="ledger-footer">Базовый доход ${townGold(rank, capital)} → ${townGold(n, capital)} за 9 с<br>Жители ${number(residents(rank))} → ${number(residents(n))}${capital ? `<br>За нажатие ${tapGold(s)} → ${tapGold(s, n)}` : ""}
+  ${canAfford(s, price) ? `<br>После оплаты останется ${number(after.stock)} еды · ${percentLabel(after.percent)} к доходу` : ""}</div>${stockLink(s)}`;
+}
+export function craftDescription(level: number, b: Craft) {
+  const c = CRAFTS[b];
+  return `${b === "quarry" ? "Каменистый холм" : "Свободный луг"} у дороги. ${MATERIAL_NAME[c.material]} · +${rateNumber(craftYield(level, b))} за 9 секунд до поправки на еду.`;
+}
+export function stockPanel(s: State, focus?: Material) {
+  const info = stats(s);
+  const goal = upgradeCost(s);
+  const rows = CRAFT_KEYS.filter(
+    (b) => !focus || CRAFTS[b].material === focus,
+  ).map((b) => {
+    const c = CRAFTS[b],
+      m = c.material,
+      need = goal[m] ?? 0;
+    const locked = c.unlock > s.level;
+    const producers = s.tiles.filter((t) => t.revealed && t.building === b);
+    const active = producers.filter((t) => isConnected(s, t, info.roads));
+    const link = producers.find((t) => !active.includes(t)) ?? active[0];
+    return `<article class="stock-row ${locked ? "locked" : ""}">
+    <div class="stock-name">${resourceImage(m)}<b>${MATERIAL_NAME[m]}</b>
+     ${locked ? `<span>Ур. ${c.unlock}</span>` : `<span title="На складе ${number(s.materials[m])}">${number(s.materials[m])}</span>`}</div>
+    ${
+      locked
+        ? `<small>${c.name}</small>`
+        : `<div class="stock-production"><span>+${rateNumber(info.materialIncome[m])} / 9 с</span><small>${need ? "На рост " + number(need) : "Работают " + active.length + " из " + producers.length}</small></div>
+    <button class="stock-building" data-build="${b}"><img data-art="${b}" alt=""/><span><b>${c.name}</b><small>${b === "quarry" ? "Холм" : "Луг"} у дороги · +${abbreviated(craftYield(s.level, b))} / 9 с</small><span class="stock-price">${amount(c.price, s)}</span></span></button>
+    ${link ? `<button class="stock-locate" data-workplace="${b}">${active.length < producers.length ? "Без дороги · показать" : "Показать на карте"} ↗</button>` : ""}`
+    }
+   </article>`;
+  });
+  if (focus) {
+    const required = goal[focus] ?? 0;
+    const missing = Math.max(0, Math.ceil(required - s.materials[focus]));
+    const workshop = CRAFT_KEYS.find((key) => CRAFTS[key].material === focus)!;
+    const use = required
+      ? `Для уровня ${s.level + 1} нужно ${number(required)}. ${missing ? "Осталось собрать " + number(missing) + "." : "Запаса хватает."}`
+      : focus === "stone" && s.level < 14
+        ? "Первые 3 000 камня понадобятся для перехода с 13-го на 14-й уровень."
+        : "Для ближайшего повышения столицы этот материал не требуется.";
+    return `<div class="eyebrow">КОРОЛЕВСКИЙ СКЛАД</div><h2>${MATERIAL_NAME[focus]}</h2>
+  <div class="material-card">${rows.join("")}</div><p>${use}</p>
+  <p>${craftDescription(s.level, workshop)} Влияние запаса еды на выработку ${percentLabel(info.supply.percent)}.</p>${stockLink(s)}`;
+  }
+  return `<div class="eyebrow">РЕМЁСЛА · УРОВЕНЬ ${s.level}</div><h2>Королевский склад</h2><p class="stock-intro">Выберите мастерскую, затем клетку у дороги. Запасы еды меняют выработку на ${percentLabel(info.supply.percent)}.</p><div class="stock-list">${rows.join("")}</div>`;
+}
+
+export function forestPanel(s: State, t: Tile) {
+  const next = forestOffer(s, t);
+  if (!next) return "";
+  const kind = forestKind(t);
+  return `<div class="eyebrow">ЛЕСНИЧЕСТВО · ${t.x} / ${t.y}</div><h2>${next.name}</h2>
+ <div class="forest-stages"><img data-art="forest${(t.forestLevel ?? 1) === 1 ? "" : t.forestLevel}" alt="${kind.name}"/> → <img data-art="forest${next.level}" alt="${next.name}"/></div>
+ <div class="forest-rates"><span>${resourceImage("gold")}Золото с клетки <b>+${kind.income} → +${next.income}</b></span><span>${resourceImage("wood")}У лесопилки <b>+${number(kind.wood * productivity(s.level).timber)} → +${number(next.wood * productivity(s.level).timber)}</b></span></div>
+ <p>Базовый доход за 9 секунд. Золото поступает и без дороги. Для древесины нужна соседняя работающая лесопилка.</p>
+ <div class="clear-buttons"><button id="forest-cancel" class="secondary">Отмена</button>
+ <button id="forest-confirm" class="primary" ${next.error ? "disabled" : ""}>Вырастить ${resourceImage(next.gems ? "gems" : "gold")}${number(next.gems || next.gold)}</button></div>${next.error ? `<p class="hint">${next.error}</p>` : ""}`;
+}

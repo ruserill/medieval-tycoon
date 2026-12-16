@@ -14,7 +14,7 @@ import {
   isTownCentre,
   landWork,
   MAP_SIZE,
-  newGame,
+  classicValley,
   plotWork,
   reveal,
   stats,
@@ -45,7 +45,7 @@ function surveyed(s: State, t: Tile) {
   }
 }
 function fullWorld() {
-  const s = newGame(0);
+  const s = classicValley(0);
   for (const { id } of CHUNKS) addChunk(s, id);
   return s;
 }
@@ -92,14 +92,15 @@ describe("world charts", () => {
   });
 
   it("migrates a valley at the old rim without charging, re-exploring or losing a road", () => {
-    const s = newGame(0);
+    const s = classicValley(0);
     const edge = tile(s, 24, -3);
     surveyed(s, edge);
     Object.assign(edge, { terrain: "grass", building: "road" });
     const old = JSON.parse(serialize(s));
     expect(old.mapSize).toBe(MAP_SIZE);
     delete old.gems;
-    const loaded = restore(JSON.stringify(old), 0);
+    // Pin the uncharted land to a meadow so the new road has a legal endpoint.
+    const loaded = restore(JSON.stringify(old), 0, 0);
     expect(loaded.invalid).toBe(false);
     const n = loaded.state;
     expect(n.explored).toBe(s.explored);
@@ -139,7 +140,7 @@ describe("world charts", () => {
       [20, 20],
       [-21, 20],
     ]) {
-      const s = newGame(0);
+      const s = classicValley(0);
       const t = tile(s, x, y);
       const x2 = x + Math.sign(x) * 5,
         y2 = y + Math.sign(y) * 5;
@@ -154,7 +155,7 @@ describe("world charts", () => {
       });
       expect(extendWorld(s, [t])).toBe(0);
     }
-    const s = newGame(0);
+    const s = classicValley(0);
     s.level = 2;
     addChunk(s, chunkId(25, 0));
     addChunk(s, chunkId(0, 25));
@@ -167,8 +168,8 @@ describe("world charts", () => {
   });
 
   it("keeps every quarter and stable ID independent of chart order", () => {
-    const a = newGame(0),
-      b = newGame(0);
+    const a = classicValley(0),
+      b = classicValley(0);
     const ids = [
       [25, 0],
       [0, -26],

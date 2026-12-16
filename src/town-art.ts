@@ -6,6 +6,8 @@ import {
   stall,
   villageWell,
 } from "./town-parts";
+import { paintIsoTown } from "./iso-town";
+import { CRAFTS, CRAFT_KEYS, MAX_LEVEL } from "./levels";
 import { hamlet } from "./hamlet";
 import type Phaser from "phaser";
 import { pixelKit, paintCapital, paintVillage, nearest } from "./pixel-sprites";
@@ -21,9 +23,11 @@ export function capitalArt(c: Ctx, level: number, colour: string) {
     flag(c, -9, -41, colour, 1.08);
     return;
   }
+  // The atlas-free sketch uses five fixed tower sizes.
+  const rank = Math.min(9, 5 + Math.floor((level - 10) / 20));
   // The paths painted on the terrain already run between all four cells.
   // Leave their eight street ends open as real entrances to this yard.
-  const walls = level >= 7;
+  const walls = rank >= 7;
   poly(
     c,
     [
@@ -75,34 +79,17 @@ export function capitalArt(c: Ctx, level: number, colour: string) {
     }
   }
 
-  if (level < 5) {
-    cottage(c, 0, -8, 0.91 + level * 0.054, "clay", level >= 3);
-    flag(
-      c,
-      -9,
-      -8 - (0.91 + level * 0.054) * (level >= 3 ? 62 : 50),
-      colour,
-      0.95,
-    );
-  } else {
-    turret(c, 0, -11, 0.86 + (level - 5) * 0.064, "blue", colour);
-    cottage(c, -19, -1, 0.78, "clay", true);
-    cottage(c, 18, -2, 0.75, "green", true);
-  }
-  if (level >= 6)
-    turret(c, -46, 3, 0.69, "blue", level === 9 ? colour : undefined);
-  else if (level >= 2) cottage(c, -45, 6, 0.64, "straw");
-  else fruitTree(c, -49, -4, 1.24);
-  if (walls) turret(c, 46, 3, 0.72, "blue", level === 9 ? colour : undefined);
-  else if (level >= 3) cottage(c, 44, 7, 0.6, "clay");
-  else {
-    fruitTree(c, 44, -7, 1.3);
-    fruitTree(c, 54, 1, 0.84);
-  }
-  if (level >= 4) stall(c, -26, 14, 0.86, colour);
-  else fruitTree(c, -37, 11, 0.72);
-  if (level >= 8) {
-    turret(c, 0, 30, 0.56, level === 9 ? "clay" : "blue");
+  turret(c, 0, -11, 0.86 + (rank - 5) * 0.064, "blue", colour);
+  cottage(c, -19, -1, 0.78, "clay", true);
+  cottage(c, 18, -2, 0.75, "green", true);
+  if (rank >= 6)
+    turret(c, -46, 3, 0.69, "blue", rank === 9 ? colour : undefined);
+  else cottage(c, -45, 6, 0.64, "straw");
+  if (walls) turret(c, 46, 3, 0.72, "blue", rank === 9 ? colour : undefined);
+  else cottage(c, 44, 7, 0.6, "clay");
+  stall(c, -26, 14, 0.86, colour);
+  if (rank >= 8) {
+    turret(c, 0, 30, 0.56, rank === 9 ? "clay" : "blue");
     stall(c, 28, 14, 0.7, "#408673");
   } else villageWell(c, 10, 19, 0.78);
   for (const side of [-1, 1]) {
@@ -116,15 +103,54 @@ export function capitalArt(c: Ctx, level: number, colour: string) {
     }
   }
 }
-// Cache only the ranks, occupations and flags that are actually in use.
-export function townTexture(scene: Phaser.Scene, s: State, t: Tile) {
+const craftMilestones = CRAFT_KEYS.map((craft) => CRAFTS[craft].unlock).sort(
+  (a, b) => b - a,
+);
+
+// Chapter one and the early farmstead have a new drawing every level.
+// Later, each new architectural style and craft shares its texture until
+// the next visible milestone. The actual level still drives the interface.
+export function townStage(level: number) {
+  if (level <= 20 || level === MAX_LEVEL) return level;
+  const step = level < 100 ? 10 : 20;
+  const decade = Math.floor(level / step) * step;
+  for (const milestone of craftMilestones) {
+    if (level >= milestone) return Math.max(decade, milestone);
+  }
+  return decade;
+}
+
+// The comparison mode changes only the renderer. It never writes to the save.
+type TownLook = "yard" | "iso" | "current";
+let look: TownLook = "yard";
+export function setTownLook(preview: string | null) {
+  look = preview === "iso" || preview === "current" ? preview : "yard";
+  return look;
+}
+export function courtyardStyle(s: State, t: Tile) {
   const centre = townCentre(s, t);
   const capital = centre.building === "manor";
-  const level = capital ? s.level : centre.revealed ? (centre.rank ?? 1) : 0;
-  const name = `town-${centre.building}-${level}-${capital ? s.banner : (centre.specialty ?? "yard")}`;
+  const level = townStage(
+    capital ? s.level : centre.revealed ? (centre.rank ?? 1) : 0,
+  );
+  const alternate = look !== "current" && level > 0 && level <= 11;
+  return {
+    centre,
+    capital,
+    level,
+    alternate,
+    withYard: look === "yard" && level > 0,
+  };
+}
+
+// Cache only the ranks, occupations and flags that are actually in use.
+export function townTexture(scene: Phaser.Scene, s: State, t: Tile) {
+  const { centre, capital, level, alternate, withYard } = courtyardStyle(s, t);
+  const prefix = level === 0 || withYard ? "" : look + "-";
+  const name = `town-${prefix}${centre.building}-${level}-${capital ? s.banner : (centre.specialty ?? "yard")}`;
   if (!scene.textures.exists(name)) {
     const draw = pixelKit(scene);
-    const resolution = draw ? 1 : 2;
+    const resolution = alternate || draw ? 1 : 2;
     const tex = scene.textures.createCanvas(
       name,
       TOWN_WIDTH * resolution,
@@ -134,13 +160,14 @@ export function townTexture(scene: Phaser.Scene, s: State, t: Tile) {
     c.scale(resolution, resolution);
     c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
     const colour = BANNERS[s.banner][1];
-    if (draw) {
+    if (alternate) paintIsoTown(c, capital, level, colour, withYard);
+    else if (draw) {
       if (capital) paintCapital(c, draw, level, colour);
       else paintVillage(c, draw, level, centre.specialty);
     } else if (capital) capitalArt(c, level, colour);
-    else hamlet(c, level, centre.specialty);
+    else hamlet(c, Math.min(20, level), centre.specialty);
     tex.refresh();
-    if (draw) tex.setFilter(nearest);
+    if (alternate || draw) tex.setFilter(nearest);
   }
   return name;
 }

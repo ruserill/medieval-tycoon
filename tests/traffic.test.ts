@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { getTile, newGame, reveal, routeLink, stats } from "../src/game.ts";
+import {
+  getTile,
+  classicValley,
+  reveal,
+  routeLink,
+  stats,
+} from "../src/game.ts";
 import { buildRoad } from "../src/roads.ts";
 import { demoFor } from "../src/demo.ts";
 import { journeys, travelAt, villagePaths } from "../src/traffic.ts";
@@ -15,7 +21,7 @@ function crossing() {
 describe("traffic between settlements", () => {
   it("shows all five routes in the road demo, including through streets and a bridge", () => {
     const s = demoFor("roads")!.state;
-    expect(stats(s).population).toBe(208);
+    expect(stats(s).population).toBe(420 + 5 * 35 + 8);
     const paths = villagePaths(s);
     expect(paths).toHaveLength(5);
     expect(journeys(s)).toHaveLength(7);
@@ -89,7 +95,7 @@ describe("traffic between settlements", () => {
   });
 
   it("serves all 50 villages, including those outside the camera, with no eight-road limit", () => {
-    const s = newGame();
+    const s = classicValley();
     for (const t of s.tiles) {
       t.revealed = true;
       t.terrain = "grass";

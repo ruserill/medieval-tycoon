@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="blue" x2=".82" y2="1">
+      <stop stop-color="#c5ffff"/><stop offset=".36" stop-color="#42deed"/><stop offset=".64" stop-color="#169ddf"/><stop offset="1" stop-color="#2860bb"/>
+    </linearGradient>
+    <g id="vial">
+      <path d="M18 9h15v19c23 8 21 41-8 41S-5 36 18 28Z" fill="url(#blue)" stroke="#213451" stroke-width="3.5"/>
+      <path d="M11 45q13 6 29-3 6 21-15 22-15 0-14-19Z" fill="#175eb9"/>
+      <path d="M13 44q13 4 26-2" stroke="#9cffff" stroke-width="3"/>
+      <rect x="14" y="3" width="23" height="10" rx="3" fill="#52d2fc" stroke="#203556" stroke-width="3"/>
+      <path d="M22 18v12q-10 6-10 16M19 7h8m-7 51 7 1" stroke="white" fill="none" stroke-width="4"/>
+    </g>
+  </defs>
+  <use href="#vial" x="23" y="1"/>
+  <use href="#vial" transform="translate(0 26) scale(.7)"/>
+  <path d="m66 13 2 8 9 2-9 3-2 7-3-7-7-3 7-2Z" fill="white" stroke="#81d9ff"/>
+</svg>
