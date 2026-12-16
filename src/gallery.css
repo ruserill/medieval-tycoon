@@ -1,13 +1,13 @@
+@import "./valley-materials.css";
 :root {
-  color: #284736;
-  background: #f7f6ec;
+  color: var(--ink);
+  background: var(--grain), #fff5db;
   font:
-    15px/1.5 system-ui,
+    500 15px/1.5 "Golos Text Variable",
     sans-serif;
-  --ink: #345840;
-  --line: #d7deca;
-  --paper: #fffdf6;
-  --accent: #a87731;
+  --line: #dfb579;
+  --paper: #fff5d5;
+  --accent: #90511e;
 }
 * {
   box-sizing: border-box;
@@ -62,8 +62,12 @@ footer,
   flex-wrap: wrap;
 }
 header {
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
+  background: var(--walnut);
+  border-bottom: 3px solid #8e451d;
+  box-shadow:
+    0 2px #ffc765,
+    0 4px #391c17;
+  color: var(--cream);
   padding: 16px max(5%, (100vw - 1300px)/2);
   font-size: 13px;
   font-weight: 600;
@@ -73,7 +77,8 @@ header {
   align-items: center;
   gap: 10px;
   font:
-    24px Georgia,
+    800 24px "Podkova Variable",
+    Georgia,
     serif;
 }
 .wordmark img {
@@ -94,7 +99,8 @@ h1,
 h2,
 h3 {
   font:
-    normal clamp(38px, 4vw, 63px) / 1.07 Georgia,
+    800 clamp(30px, 4vw, 57px) / 1.07 "Podkova Variable",
+    Georgia,
     serif;
   letter-spacing: -0.03em;
 }
@@ -251,7 +257,9 @@ button[data-plan][aria-pressed="true"] {
 }
 h3 span {
   color: var(--accent);
-  font: 500 14px system-ui;
+  font:
+    500 14px "Golos Text Variable",
+    sans-serif;
   margin-right: 8px;
 }
 h3 {

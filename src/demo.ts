@@ -80,8 +80,10 @@ export function demoValley(now = Date.now(), withCrew = true) {
   if (withCrew) s.improvements.earthworks = 1;
   s.level = 9;
   s.improvements.strength = 8;
-  s.resources.gold = 25000;
-  s.resources.wood = 95;
+  // Leave enough for the other demo routes to build a second farm or
+  // level the western hill after buying the house.
+  s.resources.gold = 30000;
+  s.resources.wood = 75;
   for (const t of s.tiles) {
     t.revealed =
       distance(t) <= 9 || (t.x >= 4 && t.x <= 8 && Math.abs(t.y) <= 4);

@@ -1,0 +1,38 @@
+/* Shared screen materials. Text metrics and breakpoints stay in the layout. */
+:root {
+  --ink: #41261c;
+  --muted: #70452d;
+  --line: #c49a63;
+  --green: #24523b;
+  --paper: #ffedc5;
+  --gold: #a45b19;
+  --charcoal: #30191a;
+  --cream: #fff3cc;
+  --timber: url("/art/hud/timber.svg");
+  --grain: url("/art/hud/paper.svg");
+  --walnut: var(--timber), linear-gradient(#78412b, #5c3023 54%, #482319);
+  --parchment:
+    var(--grain),
+    linear-gradient(90deg, #c97b342b, transparent 6% 94%, #ac582a1f),
+    linear-gradient(#fff4d8, #fff1ce 42%, #f8dfaf);
+  --panel-shadow:
+    0 5px 0 2px #321815, 0 11px 15px #27122359,
+    inset 0 0 0 1px #ffefb5;
+  --panel-rim: url("/art/hud/frame.svg") 14 / 14px / 3px stretch;
+  --plaque-shadow:
+    inset 0 2px #d48745, inset 0 -3px #442016, inset 2px 0 #9c542b,
+    inset -2px 0 #66331f, 0 2px #281414;
+  --forest:
+    linear-gradient(#75a93d 0 10%, #48893d 10%, #28623c 87%, #224735 88%);
+  --leaf-edge:
+    inset 0 2px #bedd65, inset 0 -3px #1a462a, inset 2px 0 #648f38,
+    inset -2px 0 #225335, 0 2px #352118;
+  --priority:
+    linear-gradient(#ffe27a 0 11%, #ffd258 11%, #f2a91a 87%, #ce711c 88%);
+  --priority-edge:
+    inset 0 2px #fff3ad, inset 0 -3px #c36918, inset 2px 0 #ffe77e,
+    inset -2px 0 #de821b, 0 2px #743718;
+  --amethyst: linear-gradient(#b27aff, #7b3fd6 18%, #603099 90%, #4f236e 90%);
+  --amethyst-edge: inset 0 2px #d4a3ff, inset 0 -3px #4e206d, 0 2px #382133;
+  --touch-drop: 0 1px #291712;
+}

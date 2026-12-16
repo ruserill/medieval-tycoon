@@ -24,6 +24,7 @@ import {
 } from "./levels.ts";
 import {
   FARM_RADIUS,
+  HOUSE,
   FOOD_LEVEL,
   WOOD_LEVEL,
   GROVE_RADIUS,
@@ -163,6 +164,9 @@ export function economy(s: State) {
   const fields = new Set<Tile>(),
     timber = new Set<Tile>();
   const plots = new Map<Tile, PlotYield>();
+  const workplaces = new Set<Tile>();
+  const occupied = new Set<Tile>();
+  let built = 0;
   const empty = (): Resources => ({ gold: 0, wood: 0, food: 0 });
   const materialBase = emptyStock(),
     rates = productivity(s.level);
@@ -190,6 +194,9 @@ export function economy(s: State) {
     villages5 = 0;
   for (const t of s.tiles) {
     if (!t.revealed || t.partOf !== undefined) continue;
+    // A disconnected or legacy home keeps its place. Only *new*
+    // construction is limited by the number of connected town centres.
+    if (t.building === "house") built++;
     if (isForestPlot(t)) {
       forests++;
       sources.woodland.gold += forestKind(t).income;
@@ -221,10 +228,11 @@ export function economy(s: State) {
         break;
       }
       case "house":
-        population += 8;
-        sources.houses.gold += 9;
+        occupied.add(t);
+        population += HOUSE.residents;
         break;
       case "mine":
+        workplaces.add(t);
         sources.mines.gold += goldMineYield(s);
         sources.upgrades.gold += goldMineYield(s) * ((t.tier ?? 1) - 1) * 0.5;
         break;
@@ -241,6 +249,7 @@ export function economy(s: State) {
     }
   }
   for (const [plot, output] of plots) {
+    workplaces.add(output.producer);
     const wheat = output.producer.building === "farm";
     const r: Resource = wheat ? "food" : "wood";
     (wheat ? fields : timber).add(plot);
@@ -249,6 +258,23 @@ export function economy(s: State) {
     sources.upgrades[r] += output.tier;
     sources.specialties[r] += output.bonus;
   }
+  // Resolve jobs after shared plots. An idle workshop cannot employ a
+  // family and a second workplace never pays the same household twice.
+  const employed = new Set<Tile>();
+  for (const house of occupied)
+    if (area(s, house, HOUSE.radius).some((n) => workplaces.has(n)))
+      employed.add(house);
+  sources.houses.gold =
+    occupied.size * HOUSE.gold + employed.size * HOUSE.jobBonus;
+  const limit = 1 + villages;
+  const housing = {
+    built,
+    limit,
+    free: Math.max(0, limit - built),
+    occupied,
+    employed,
+    workplaces,
+  };
   const taxes =
     sources.manor.gold + sources.villages.gold + sources.specialties.gold;
   sources.ledger.gold = Math.round(taxes * 0.03 * s.improvements.ledger);
@@ -264,6 +290,7 @@ export function economy(s: State) {
     timber,
     plots,
     sources,
+    housing,
     baseIncome,
     materialBase,
     manorPopulation,

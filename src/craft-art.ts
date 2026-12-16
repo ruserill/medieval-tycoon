@@ -1,3 +1,4 @@
+import { paintHillQuarry } from "./quarry-art";
 import type Phaser from "phaser";
 import { MOUNTAIN_QUARRY_FRAMES, paintCrags } from "./biome-art";
 import { pixelBrush } from "./iso-town";
@@ -156,84 +157,7 @@ class Workshop {
   }
 
   quarry() {
-    const c = this.c;
-    if (this.draw) this.draw(c, "hill", -7, 7, 47);
-    else {
-      this.block(-7, -8, 17);
-      this.block(-12, -19, 11);
-      this.block(-19, -1, 11);
-    }
-    // A timber crane with a suspended limestone block.
-    this.beam(9, 8, 17, -20);
-    this.beam(26, 3, 17, -20);
-    this.beam(17, 4, 17, -42);
-    this.beam(17, -22, -9, -41);
-    this.beam(-15, -45, 25, -36);
-    this.beam(-6, -47, 17, -42);
-    for (const [x, y] of [
-      [-13, -42],
-      [16, -39],
-      [17, -14],
-    ]) {
-      ellipse(c, x, y, 4, 4, wood);
-      ellipse(c, x - 1, y - 1, 2.4, 2.4, "#ffa63e");
-      this.pixel(x - 1, y - 1, 2, 2, dark);
-    }
-    line(
-      c,
-      [
-        [-14, -42],
-        [-14, -31],
-      ],
-      wood,
-      2,
-    );
-    line(
-      c,
-      [
-        [-14, -42],
-        [-14, -31],
-      ],
-      "#fff2a1",
-      1,
-    );
-    line(
-      c,
-      [
-        [-21, -22],
-        [-14, -31],
-        [-7, -22],
-      ],
-      wood,
-      2,
-    );
-    this.block(-14, -18, 9, ["#77604b", "#c9ac89", "#ffe2bd"]);
-    line(
-      c,
-      [
-        [-18, -23],
-        [-18, -16],
-      ],
-      wood,
-      2,
-    );
-    line(
-      c,
-      [
-        [-10, -23],
-        [-10, -16],
-      ],
-      wood,
-      2,
-    );
-    this.pixel(13, -6, 9, 2, wood);
-    ellipse(c, 17, -9, 4, 4, "#563425");
-    ellipse(c, 16, -10, 2, 2, "#f29029");
-    this.pixel(15, -11, 2, 2, "#ffd04f");
-    this.block(-12, 5, 8);
-    this.block(0, 10, 9);
-    this.block(0, 5, 8);
-    this.bush(24, 7);
+    paintHillQuarry(this.c);
   }
 
   mountainQuarry(variant: number) {
@@ -1142,7 +1066,7 @@ export function makeCraftTextures(scene: Phaser.Scene) {
     add(name, (shop) => shop.mountainQuarry(i));
   for (const name of [...CRAFT_KEYS, "gemVein", "gemMine"] as const) {
     add(name, (shop) => {
-      if (name !== "gemVein") shop.foundation();
+      if (name !== "gemVein" && name !== "quarry") shop.foundation();
       shop[name]();
     });
   }

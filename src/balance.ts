@@ -7,6 +7,13 @@ export const VILLAGE_POPULATION = 35;
 export const GOLD_PER_POINT = 100;
 export const FIRST_TASK_TAPS = 40;
 export const MINE_INCOME = 100;
+export const HOUSE = {
+  price: 1500,
+  residents: 4,
+  gold: 18,
+  jobBonus: 4,
+  radius: 2,
+} as const;
 export const CLAY_PER_HILL = 1;
 export const FLATTEN_GOLD = 5000;
 export const MOUNTAIN_LEVEL = 35;

@@ -1,0 +1,765 @@
+@import "./valley-materials.css";
+
+/* Continuous timbers frame the map. The income strip is kept clear of the grain. */
+#app .topbar,
+#app .bottom-bar {
+  color: var(--cream);
+  background: var(--walnut);
+  border-color: var(--charcoal);
+}
+#app .topbar {
+  box-shadow:
+    inset 0 2px #bb6b37,
+    inset 0 4px #884228,
+    inset 0 -8px #2b1615,
+    0 2px #b66e2d,
+    0 3px #ffcf77,
+    0 5px #361d1a,
+    0 8px 12px #29122340;
+}
+#app .bottom-bar {
+  box-shadow:
+    inset 0 2px #ffc765,
+    inset 0 4px #a95a27,
+    inset 0 -4px #391c17,
+    inset 0 -6px #8f4a2a,
+    0 -5px 9px #24111a32;
+}
+#app .brand,
+#app .build-label strong,
+#app .tool strong {
+  color: var(--cream);
+  text-shadow: 0 2px #2d1511;
+}
+#app .brand small,
+#app .tool small,
+#app .save-status,
+#app .save-status :is(svg, small) {
+  color: #f6d198;
+}
+#app .crest,
+#app .build-label img,
+#app .tool-pic img,
+#app .resource-symbol,
+#app .gem-amount img {
+  filter: drop-shadow(0 2px #24101c45);
+}
+#app .income-meter {
+  background: #251415;
+  border-color: #49261a;
+  box-shadow: inset 0 1px #190e0d;
+}
+#app .income-meter i {
+  background: linear-gradient(#fff79b 28%, #ffbe31 28% 78%, #c86519 78%);
+  box-shadow:
+    2px 0 #fffccc,
+    4px 0 #753013;
+}
+
+#app .topbar :is(.resource.gold, #gems-card, #resources-toggle),
+#app .header-actions .icon-button,
+#app .tool,
+#app .map-controls .icon-button,
+#app #collapse-inspector,
+#app #modal-close {
+  color: var(--cream);
+  border-color: var(--charcoal);
+  border-radius: 5px;
+  background:
+    linear-gradient(#894a2670, #65361f72), var(--timber),
+    linear-gradient(#ab652f, #834427);
+  box-shadow: var(--plaque-shadow);
+  text-shadow: var(--touch-drop);
+}
+#app .topbar :is(.resource.gold, #gems-card) {
+  background: linear-gradient(#331911, #4a2718);
+  color: #ffdf72;
+  box-shadow:
+    inset 0 3px #23100d80,
+    inset 0 -1px #7f4220,
+    0 2px #b66b36;
+}
+#app .topbar #gems-card {
+  color: #fff1ff;
+  background: linear-gradient(#2c1436, #552756);
+  box-shadow:
+    inset 0 3px #180b22,
+    inset 0 -2px #894690,
+    0 2px #af6238;
+}
+#app .topbar :is(.resource.gold, #gems-card, #resources-toggle) img {
+  filter: drop-shadow(0 2px #271217);
+}
+#app .topbar #resources-toggle[aria-expanded="true"],
+#app .tool.active,
+#app .art-switch .secondary[aria-pressed="true"] {
+  border-color: #262319;
+  background: var(--forest);
+  box-shadow: var(--leaf-edge);
+  color: var(--cream);
+}
+#app .tool:disabled {
+  background: var(--timber), #563525;
+  box-shadow:
+    inset 0 2px #865336,
+    inset 0 -2px #362019;
+  filter: none;
+}
+#app .tool:disabled :is(strong, small) {
+  color: #e4c8a9;
+}
+#app .tool:disabled .tool-pic {
+  position: relative;
+  filter: none;
+}
+#app .tool:disabled .tool-pic img {
+  filter: saturate(0.55);
+}
+#app .tool:disabled .tool-pic::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 14px;
+  height: 14px;
+  background: url("/art/hud/latch.svg") center/contain no-repeat;
+}
+
+/* Stretch the timber rails, preserving the four hand-drawn brass joints. */
+#app dialog,
+#app #resources-list,
+#app .inspector {
+  border-radius: 5px;
+  border-image: var(--panel-rim);
+  background: var(--parchment);
+  background-clip: padding-box;
+  box-shadow: var(--panel-shadow);
+  color: var(--ink);
+  scrollbar-color: #9c572c #f4d4a2;
+}
+@media (min-width: 761px) {
+  #app .journal {
+    border-radius: 5px;
+    background: var(--parchment);
+    background-clip: padding-box;
+    box-shadow: var(--panel-shadow);
+    border-image: var(--panel-rim);
+  }
+  #app .chronicle-art,
+  #app .chronicle-art img {
+    border-radius: 1px;
+  }
+  #app .chronicle-art {
+    border-bottom-color: #753d20;
+  }
+  #app .chronicle-art #level-name {
+    color: #fff6ce;
+    background: linear-gradient(#dc6942 0 12%, #bf432d 12%, #982429 90%);
+    border-color: #572021;
+    border-radius: 3px;
+    box-shadow:
+      inset 0 2px #ffa858,
+      inset 0 -2px #7d2721,
+      0 2px #552016;
+  }
+  #app #level-name::before,
+  #app #level-name::after {
+    content: "";
+    position: absolute;
+    width: 15px;
+    height: 69%;
+    bottom: -4px;
+    background: linear-gradient(#551c22 18%, #9f3126 18% 82%, #dd6436 82%);
+    border: 2px solid #5b241b;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 100%,
+      0 100%,
+      0 85%,
+      18% 85%,
+      18% 70%,
+      35% 70%,
+      35% 30%,
+      18% 30%,
+      18% 15%,
+      0 15%
+    );
+    z-index: -1;
+  }
+  #app #level-name::before {
+    left: -16px;
+  }
+  #app #level-name::after {
+    right: -16px;
+    transform: scaleX(-1);
+  }
+  #app .kingdom-card {
+    border-bottom-color: #d6a467;
+    box-shadow: 0 1px #fff9db;
+  }
+}
+@media (max-width: 760px) {
+  #app .quest-card {
+    background: var(--parchment);
+    border-radius: 5px;
+    border-image: var(--panel-rim);
+    background-clip: padding-box;
+    box-shadow: var(--panel-shadow);
+  }
+  #app .tool:disabled .tool-pic::after {
+    width: 11px;
+    height: 11px;
+  }
+}
+#app .inspector > .section-label {
+  color: var(--cream);
+  background: var(--walnut);
+  border-bottom-color: #d59143;
+}
+#app .quest-card .quest-symbol {
+  background: #ffe5a2;
+  color: #a23520;
+  border-color: #c58738;
+  box-shadow:
+    inset 0 2px #fff6cf,
+    0 1px #f7bd61;
+  border-radius: 5px;
+}
+#app .progress-track,
+#app .level-dots {
+  background: #65341c;
+  box-shadow:
+    inset 0 2px #321a1b99,
+    0 1px #fff6d8;
+  border-color: #542719;
+  border-radius: 3px;
+}
+#app .progress-track i,
+#app .level-dots .filled {
+  border-radius: 0;
+  background: linear-gradient(#ffec81 0 32%, #ffbf3e 32% 80%, #db7922 80%);
+}
+#app .level-dots i:not(.filled) {
+  background: #b7824e;
+}
+#app #tile-tag {
+  color: var(--cream);
+  border-radius: 4px;
+  border-color: #354721;
+  background: #385b36;
+  box-shadow:
+    inset 0 1px #698342,
+    0 1px #6c461e;
+}
+#app
+  :is(
+    .town-base,
+    .forest-yield,
+    .supply-status,
+    .income-lines,
+    .production,
+    .harvest,
+    .clear-yield,
+    .gem-tasks
+  ) {
+  border-color: #d4a35f;
+  border-radius: 4px;
+  background: var(--grain), #f7dab0;
+  box-shadow:
+    inset 0 1px #fff8cc,
+    0 1px #fff8d5;
+}
+#app
+  :is(
+    .progress-label strong,
+    .reward-row strong,
+    .tap-reward strong,
+    .next-price strong,
+    .connected,
+    .goal-met
+  ) {
+  color: #265536;
+}
+
+/* Quiet map controls keep the bright action colour on the next step. */
+#app
+  :is(
+    .map-controls,
+    #overview,
+    #map-info,
+    #exit-demo,
+    #toast,
+    .map-instructions,
+    #route-guide:not([hidden]),
+    .atlas-tools
+  ) {
+  color: #fff2c7;
+  background: var(--walnut);
+  border-color: #321917;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 1px #c78040,
+    inset 0 -2px #552516,
+    0 1px 0 1px #b36a32,
+    0 3px 4px #24122268;
+}
+#app #overview[aria-pressed="true"] {
+  background: var(--forest);
+}
+#app .map-controls .icon-button {
+  background: #814628;
+  box-shadow:
+    inset 0 2px #bc733b,
+    inset 0 -2px #512615;
+}
+#app :is(.primary, .secondary, .gem-order) {
+  border-radius: 5px;
+  border-color: #452616;
+}
+#app .secondary {
+  color: #53301a;
+  background: var(--grain), linear-gradient(#ffedb9, #ebbd72);
+  box-shadow:
+    inset 0 2px #fff6cd,
+    inset 0 -3px #c88445,
+    0 1px #733919;
+}
+#app .primary,
+#app .gem-order.reward:not(:disabled) {
+  color: var(--cream);
+  border-color: #1b3825;
+  background: var(--forest);
+  box-shadow: var(--leaf-edge);
+  text-shadow: 0 1px #1b381c;
+}
+#app:not(:has(dialog[open]))
+  :is(
+    #upgrade,
+    .game-layout:not(:has(#upgrade:enabled))
+      #do-action.primary:not([data-action="clear"])
+  ):enabled,
+#app dialog .gem-order.reward[data-reward="daily"]:enabled,
+#app
+  dialog:not(:has([data-reward="daily"]:enabled))
+  .gem-order.reward[data-reward="active"]:enabled {
+  color: #4b2515;
+  border-color: #692d16;
+  background: var(--priority);
+  text-shadow: 0 1px #ffeb89;
+  box-shadow: var(--priority-edge);
+}
+#app
+  :is(
+    #upgrade:enabled,
+    .game-layout:not(:has(#upgrade:enabled)) #do-action.primary:enabled
+  )
+  :is(span, strong, .cost, .icon) {
+  color: inherit;
+}
+#app dialog .gem-order:not(.reward):enabled,
+#app dialog #study-confirm:enabled {
+  color: white;
+  border-color: #431d5f;
+  background: var(--amethyst);
+  box-shadow: var(--amethyst-edge);
+  text-shadow: 0 1px #2b0d46;
+}
+#app
+  :is(
+    .demolish,
+    [data-action="clear"],
+    #demolish-confirm,
+    #clear-confirm
+  ):enabled,
+#app dialog .danger-button,
+#app #modal-close {
+  color: #fff2cc;
+  border-color: #5f231f;
+  background: linear-gradient(#e57146 0 12%, #b83d29 12%, #992627);
+  box-shadow:
+    inset 0 2px #f89856,
+    inset 0 -3px #79241e,
+    0 1px #492216;
+}
+#app :is(.primary, .secondary, .gem-order):disabled {
+  color: #6f4a30;
+  background: #dec49e;
+  border-color: #ac8053;
+  box-shadow:
+    inset 0 2px #f3deba,
+    inset 0 -2px #c69f71;
+  text-shadow: none;
+}
+/* Embedded resource ledger. Plain rows keep the numbers aligned. */
+#app #resources-list .supply-heading {
+  background: linear-gradient(#365a3e, #284332);
+  color: #fff3cc;
+  border-color: #543522;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 2px #719056,
+    inset 0 -2px #163323,
+    0 1px #ffc877;
+}
+#app #resources-list .supply-heading:not(:first-child) {
+  border-top-color: #a96d35;
+}
+#app #resources-list button[data-resource] {
+  border-color: #c89a5f;
+  border-radius: 3px;
+  color: var(--ink);
+  text-shadow: none;
+}
+#app #resources-list button[data-resource]:is(:focus-visible, :hover) {
+  background: #fff8df;
+  box-shadow:
+    inset 3px 0 #618433,
+    inset 0 1px #fff,
+    inset 0 -1px #cb9355;
+}
+#app #resources-list button[data-resource]:active {
+  background: #edcc96;
+  box-shadow:
+    inset 0 2px #a56339,
+    inset 0 -1px #fff7dd;
+}
+#app #resources-list #food-effect:not(.shortage) {
+  background: #bfdf74;
+  color: #22421b;
+  border-radius: 3px;
+  box-shadow: 0 1px #668134;
+}
+#app #resources-list #food-effect.shortage,
+#app #food-warning {
+  background: #932823;
+  color: #fff1c8;
+  border-radius: 3px;
+  box-shadow: 0 1px #51201c;
+}
+
+/* Research, construction and workshops share one row and a separate gem choice. */
+#app dialog::backdrop {
+  background: #2e13197a;
+  backdrop-filter: blur(2px);
+}
+#app
+  dialog
+  :is(
+    .menu-row,
+    .specialties button,
+    .gem-row,
+    .stock-row,
+    .income-lines,
+    .study-balance,
+    .stock-building,
+    .food-presets button,
+    .power-lab button
+  ) {
+  color: var(--ink);
+  background: linear-gradient(#fff5d4, #ffebc1);
+  border-color: #b6834d;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 2px #fffae7,
+    0 2px #cb975e80;
+}
+#app dialog .menu-row:not(:disabled),
+#app .specialties button:enabled {
+  border-color: #986338;
+  box-shadow:
+    inset 0 2px #fffbed,
+    inset 3px 0 #6b913f,
+    inset 0 -2px #e6ba71,
+    0 2px #996030;
+}
+#app
+  dialog
+  :is(
+    .menu-row,
+    .specialties button,
+    .food-presets button,
+    .power-lab button
+  ):enabled:is(:hover, :focus-visible) {
+  background: #fffadd;
+  border-color: #466339;
+  box-shadow:
+    inset 4px 0 #4e7634,
+    inset 0 -2px #e2bf71,
+    0 2px #745026;
+}
+#app dialog .specialties button[aria-pressed="true"],
+#app dialog :is(.food-presets, .power-lab) button[aria-pressed="true"] {
+  background: #e2edbb;
+  border-color: #567a32;
+  box-shadow:
+    inset 0 2px #9fb668,
+    inset 3px 0 #477539,
+    0 1px #fff7da;
+}
+#app
+  dialog
+  :is(
+    .menu-row,
+    .alternate-gems,
+    .specialties button,
+    .food-presets button,
+    .power-lab button
+  ):disabled {
+  opacity: 1;
+  background: #dfc59e;
+  color: #594333;
+  border-color: #b58d61;
+  box-shadow:
+    inset 0 2px #c09969,
+    0 1px #fff9db;
+  filter: none;
+}
+#app dialog .menu-row:disabled :is(strong, small) {
+  color: #594333;
+}
+#app dialog .menu-row:disabled img {
+  filter: saturate(0.48);
+}
+#app dialog .menu-row[data-build]:disabled > span:last-child::before {
+  content: "";
+  display: block;
+  background: url("/art/hud/latch.svg") center/contain no-repeat;
+  height: 14px;
+}
+#app dialog :is(.eyebrow, .research-heading) {
+  color: #82421d;
+}
+#app dialog .research-heading {
+  border-color: #c99155;
+}
+#app dialog .gem-tabs {
+  background: #d3ad79;
+  box-shadow:
+    inset 0 2px #a97a4e,
+    0 1px #fff7d6;
+  border-radius: 5px;
+}
+#app dialog .gem-tabs button {
+  color: #48291b;
+  background: transparent;
+  border-radius: 4px;
+  box-shadow: none;
+}
+#app dialog .gem-tabs button[aria-pressed="true"] {
+  color: var(--cream);
+  background: var(--forest);
+  text-shadow: var(--touch-drop);
+  box-shadow: var(--leaf-edge);
+}
+#app dialog .gem-tabs button[aria-pressed="false"]:is(:hover, :focus-visible) {
+  background: #f7d494;
+}
+#app
+  dialog
+  :is(.gem-power, .gem-confirm, .alternate-gems:enabled, .study-balance) {
+  color: #492656;
+  background: linear-gradient(#fff4fc, #f1defb);
+  border-color: #a46bb1;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 2px #fffcfc,
+    inset 0 -2px #e4c2ed,
+    0 2px #b6868580;
+}
+#app dialog .alternate-gems:enabled {
+  border-color: #815198;
+  box-shadow:
+    inset 0 2px #fffcfc,
+    inset 0 -2px #d9ade5,
+    0 2px #714670;
+}
+#app dialog .alternate-gems:enabled:is(:hover, :focus-visible) {
+  background: #fff9ff;
+}
+#app dialog :is(.gem-ranks > *, .gem-progress, .study-gems) {
+  border-radius: 3px;
+}
+#app dialog .gem-amount #gem-balance,
+#app dialog .study-gems {
+  color: #6c318e;
+}
+#app dialog #study-confirm:enabled .study-gems {
+  color: #fff3ff;
+}
+#app dialog .study-balance:not(:has(.study-gems)) {
+  background: linear-gradient(#fff5d4, #ffebc1);
+  border-color: #bd8a52;
+  box-shadow:
+    inset 0 2px #fff9e0,
+    0 1px #b88653;
+}
+#app .topbar :is(#food-warning, #gift-ready) {
+  right: 0;
+}
+#app .topbar #gift-ready {
+  border-radius: 4px;
+  background: linear-gradient(#f06f3c 0 28%, #bf2a1e 28%);
+  border-color: #ffefb4;
+  box-shadow: 0 2px #471725;
+}
+#app dialog .dialog-emblem {
+  background: url("/art/crest.svg") center/contain no-repeat;
+  border-radius: 0;
+}
+#app dialog .dialog-emblem .icon {
+  visibility: hidden;
+}
+#app dialog :is(ol, ul, li) {
+  color: #573420;
+}
+#app dialog li strong,
+#app dialog li::marker {
+  color: #465a25;
+}
+#app .atlas-tools #atlas-scale {
+  background: var(--forest);
+  border-radius: 4px;
+  box-shadow: var(--leaf-edge);
+}
+#app dialog .banner-list button {
+  background: #f6dfa7;
+  border-color: #c5894d;
+  border-radius: 4px;
+  color: #473721;
+  box-shadow:
+    inset 0 1px #fff6cf,
+    0 2px #ab7448;
+}
+#app dialog .banner-list button[aria-pressed="true"] {
+  border-color: #437031;
+  background: #dfebbe;
+  box-shadow:
+    inset 0 2px #acd090,
+    0 0 0 1px #48813a;
+}
+#app dialog :is(.hint, .menu-row:enabled small, .specialties button small) {
+  color: #68462f;
+}
+#app .connection {
+  color: #733616;
+  border-radius: 4px;
+  background: #f6d79e;
+}
+#app .connection.connected {
+  color: #26522f;
+}
+#app dialog .turns button,
+#app dialog .power-example,
+#app dialog .clear-preview {
+  background: #f6e1b5;
+  color: #553218;
+  border-color: #aa743e;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 2px #fff5cd,
+    0 1px #bc8e54;
+}
+#app dialog .turns button small {
+  color: inherit;
+}
+#app dialog .turns button[aria-pressed="true"] {
+  color: #26482e;
+  background: #e2edbb;
+  border-color: #4c7636;
+  box-shadow:
+    inset 0 2px #9fb668,
+    inset 3px 0 #477539,
+    0 1px #fff7da;
+}
+#app dialog .turns button:disabled {
+  color: #634531;
+  opacity: 1;
+  background: #dec49e;
+  box-shadow: inset 0 2px #ae8250;
+}
+#app dialog .gem-progress progress {
+  accent-color: #477539;
+}
+#app dialog .clear-buttons {
+  border-color: #d6a467;
+  background: var(--grain), #fae3b9;
+}
+#app :is(.quick, .import-label, .power-lab) input {
+  accent-color: #305938;
+}
+#app dialog .power-lab select {
+  color: var(--ink);
+  background-color: #fff1ce;
+  border-color: #a16936;
+  border-radius: 4px;
+}
+#app :is(.quick, .import-label):has(input:focus-visible) {
+  outline: 2px solid #166050;
+  outline-offset: 2px;
+}
+
+/* Accessible keyboard focus and tactile press in every menu. */
+#app :is(button, a, input):focus-visible,
+#app #resources-list button[data-resource]:focus-visible {
+  outline: 3px solid #106258;
+  outline-offset: 1px;
+}
+#app
+  :is(.topbar, .bottom-bar, .map-controls, .world)
+  :is(button, a):focus-visible {
+  outline-color: #fff39c;
+}
+#app #resources-list button[data-resource]:focus-visible,
+#app
+  dialog
+  :is(
+    .menu-row,
+    .alternate-gems,
+    .specialties button,
+    .gem-tabs button
+  ):focus-visible {
+  outline-color: #145c58;
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  #app
+    :is(
+      .tool,
+      .primary,
+      .secondary,
+      .gem-order,
+      .icon-button,
+      .topbar button:not(#resources-list button)
+    ):enabled:hover {
+    filter: brightness(1.09);
+  }
+}
+#app
+  :is(
+    .icon-button,
+    .tool,
+    .secondary,
+    .primary,
+    .gem-order,
+    #resources-toggle,
+    #gems-card,
+    .gold,
+    .gem-tabs button,
+    .menu-row,
+    .alternate-gems,
+    .specialties button,
+    .food-presets button,
+    .power-lab button,
+    .turns button,
+    .stock-building,
+    .banner-list button,
+    #atlas-scale
+  ):enabled:active,
+#app dialog :is(a.secondary, .import-label, .danger-button):active {
+  transform: translateY(1px);
+  filter: brightness(0.91);
+  box-shadow:
+    inset 0 3px #27141955,
+    0 1px #48241b;
+}

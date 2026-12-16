@@ -1,3 +1,5 @@
+import "@fontsource-variable/golos-text";
+import "@fontsource-variable/podkova";
 import "./gallery.css";
 import { hamlet, PLANS, ROLE_LABELS, stageLabel } from "./hamlet";
 import { DESIGNS, STAGES, villageArt } from "./village-art";
@@ -40,7 +42,7 @@ const label = (i: number, n: number) =>
 const title = drafts ? "Первые эскизы" : "Как растёт посёлок";
 document.title = title + " · Тихая долина";
 $("#app").innerHTML = `
- <header><a class="wordmark" href="/"><img src="/favicon.svg" alt="" />Тихая долина</a><a href="/">Вернуться в игру <span>→</span></a></header>
+ <header><a class="wordmark" href="/"><img src="/art/crest.svg" alt="" />Тихая долина</a><a href="/">Вернуться в игру <span>→</span></a></header>
  <main>
   <div class="topline">Альбом королевства &nbsp; / &nbsp; Поселения 2 × 2</div>
   <div class="album-title"><div><h1>${title}</h1>
@@ -104,10 +106,7 @@ function renderCollection() {
 function refresh() {
   $("#hero").replaceChildren(illustration(chosen, rank, 4));
   $("#stage").textContent =
-    names[chosen] +
-    " · " +
-    caption(rank) +
-    (drafts ? " · Архив" : " · Эскиз");
+    names[chosen] + " · " + caption(rank) + (drafts ? " · Архив" : " · Эскиз");
   $("#detail").textContent = label(chosen, rank);
   $("#subtitle").textContent = drafts
     ? DESIGNS[chosen].detail

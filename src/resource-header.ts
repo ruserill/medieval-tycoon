@@ -7,6 +7,8 @@ import {
 } from "./levels";
 import {
   capacity,
+  foodReserve,
+  CHAPTER_LEVELS,
   CLAY_PER_HILL,
   FLATTEN_GOLD,
   IMPROVEMENTS,
@@ -191,7 +193,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     const hasClay = state.improvements.earthworks > 0 || state.clay > 0;
     el("supply-heading").hidden = state.level < UNLOCK.farm && !hasClay;
     el("supply-heading-label").textContent =
-      state.level >= UNLOCK.farm ? "В наличии / Лимит" : "В наличии";
+      state.level >= UNLOCK.farm ? "В наличии / Предел" : "В наличии";
     el("clay").closest("button")!.hidden = !hasClay;
     el("clay").textContent = abbreviated(state.clay);
     label(el("clay").closest("button")!, "Глина · " + number(state.clay));
@@ -211,7 +213,18 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
       el(id).textContent = id === "gold" ? compact(n) : abbreviated(n);
       el(id + "-rate").textContent = gain;
       let limit = "";
-      if (id !== "gold") {
+      if (id === "food" && state.level <= CHAPTER_LEVELS) {
+        const reserve = foodReserve(state, info.income.food);
+        const estimate = el("food-limit");
+        estimate.textContent = "≈" + abbreviated(reserve);
+        estimate.parentElement!.hidden = !reserve;
+        limit = reserve
+          ? " · При таком урожае около " + number(reserve)
+          : " · Нет урожая";
+        button.title = reserve
+          ? "Примерный запас при текущем урожае и порче"
+          : "Нет урожая";
+      } else if (id !== "gold") {
         const cap = capacity(state, id);
         el(id + "-limit").textContent = abbreviated(cap);
         button.classList.toggle("stock-full", n > 0 && n >= cap);

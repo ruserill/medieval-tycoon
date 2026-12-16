@@ -1,8 +1,9 @@
+@import "./valley-materials.css";
 body {
   margin: 0;
   background:
-    radial-gradient(ellipse at 50% 24%, #d89c4a60, #300e108c),
-    #513123 url("/art/wood.svg");
+    radial-gradient(ellipse at 50% 24%, #d89c4a60, #300e108c), var(--timber),
+    #513123;
   color: #4d2b1d;
   font:
     500 15px/1.48 "Golos Text Variable",
@@ -20,24 +21,10 @@ body {
   width: min(456px, 100%);
   text-align: center;
   padding: clamp(20px, 5vw, 36px);
-  background:
-    linear-gradient(
-      90deg,
-      #bd783c25,
-      transparent 11%,
-      transparent 89%,
-      #b072322b
-    ),
-    radial-gradient(ellipse at 40% 15%, #fff5dc, #ffe7b9);
+  background: var(--parchment);
   border: 3px solid #e1a34b;
-  border-radius: 14px;
-  box-shadow:
-    inset 0 2px #fff3bd,
-    inset 0 -3px #be703c,
-    0 0 0 2px #4c2413,
-    0 0 0 5px #a56331,
-    0 0 0 7px #391c16,
-    0 10px 24px #29171299;
+  border-image: var(--panel-rim);
+  box-shadow: var(--panel-shadow);
 }
 .brand {
   display: flex;
@@ -83,13 +70,13 @@ a {
   font-weight: 650;
 }
 button {
-  background: linear-gradient(#578936, #315726);
+  background: linear-gradient(#cb6343 0 10%, #a73726 10% 88%, #812719 88%);
   box-shadow:
-    inset 0 2px #ace071,
-    inset 0 -3px #264219,
-    0 2px #773c1b;
+    inset 0 2px #f39261,
+    inset 0 -3px #741f18,
+    0 2px #552019;
   border: 2px solid #392016;
-  border-radius: 10px;
+  border-radius: 5px;
   color: #fff4cc;
   width: 100%;
   padding: 13px 10px;

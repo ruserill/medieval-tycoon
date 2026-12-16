@@ -21,7 +21,7 @@ function crossing() {
 describe("traffic between settlements", () => {
   it("shows all five routes in the road demo, including through streets and a bridge", () => {
     const s = demoFor("roads")!.state;
-    expect(stats(s).population).toBe(420 + 5 * 35 + 8);
+    expect(stats(s).population).toBe(420 + 5 * 35 + 4);
     const paths = villagePaths(s);
     expect(paths).toHaveLength(5);
     expect(journeys(s)).toHaveLength(7);
@@ -92,6 +92,31 @@ describe("traffic between settlements", () => {
     expect([...seen]).toEqual(
       [...trip.path].reverse().map((t) => [t.x, t.y].join(",")),
     );
+  });
+
+  it("turns the walker on both axes and animates every phase of its stride", () => {
+    const s = classicValley();
+    for (const [x, y, right, view] of [
+      [1, 0, true, 3],
+      [0, 1, false, 3],
+      [-1, 0, false, 1],
+      [0, -1, true, 1],
+    ] as const) {
+      const trip = {
+        path: [getTile(s, 0, 0)!, getTile(s, x, y)!],
+        stepMs: 1200,
+        outfit: 0,
+        offset: 0,
+      };
+      expect(travelAt(trip, 600)).toMatchObject({ towardRight: right, view });
+      expect(travelAt(trip, 2400)).toMatchObject({
+        towardRight: !right,
+        view: 4 - view,
+      });
+      expect(
+        Array.from({ length: 9 }, (_, i) => travelAt(trip, i * 75).frame),
+      ).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0]);
+    }
   });
 
   it("serves all 50 villages, including those outside the camera, with no eight-road limit", () => {

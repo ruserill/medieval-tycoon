@@ -14,6 +14,8 @@ import "@fontsource-variable/podkova";
 import "@fontsource-variable/golos-text";
 import "./kingdom.css";
 import "./resource-header.css";
+import "./valley-hud.css";
+import "./valley-type.css";
 import {
   resourceHeader,
   bindResourceHeader,
@@ -105,7 +107,7 @@ import {
   forestKind,
   villageCost,
   upgradeCost,
-  MAX_LEVEL,
+  CHAPTER_LEVELS,
   type Improvement,
   type Buildable,
   type State,
@@ -230,7 +232,7 @@ $("#app").innerHTML = `
     ${resourceHeader()}
     <div class="income-meter" role="progressbar" aria-label="До следующего дохода" aria-valuemin="0" aria-valuemax="9"><i></i></div>
     <div class="header-actions">
-      <button id="help" class="icon-button" aria-label="Как играть">${icon("help")}</button><button id="settings" class="icon-button" aria-label="Настройки и сохранение">${icon("settings")}</button>
+      <button id="help" class="icon-button" aria-label="Как играть"><img class="icon" src="/icons/help.svg" alt="" /></button><button id="settings" class="icon-button" aria-label="Настройки и сохранение"><img class="icon" src="/icons/settings.svg" alt="" /></button>
     </div>
   </header>
   <main class="game-layout ${demo ? "demo" : ""} ${artTrial ? "art-trial" : ""}">
@@ -289,7 +291,7 @@ $("#app").innerHTML = `
       )
         .map(
           ([id, i, title, caption]) =>
-            `<button class="tool ${id === "inspect" ? "active" : ""}" data-tool="${id}" aria-pressed="${id === "inspect"}">${id === "forest" || id === "build" ? `<span class="tool-pic illustration"><img data-art="${id === "forest" ? "forest" : "village"}" alt=""/></span>` : `<span class="tool-pic"><img src="/icons/${i}.svg" alt=""/></span>`}<span><strong>${title}</strong><small>${caption}</small></span></button>`,
+            `<button class="tool ${id === "inspect" ? "active" : ""}" data-tool="${id}" aria-pressed="${id === "inspect"}">${id === "forest" || id === "build" ? `<span class="tool-pic illustration"><img data-art="${id === "forest" ? "forest" : "house"}" alt=""/></span>` : `<span class="tool-pic"><img src="/icons/${i}.svg" alt=""/></span>`}<span><strong>${title}</strong><small>${caption}</small></span></button>`,
         )
         .join("")}
     </nav>
@@ -338,7 +340,7 @@ const scene = new ValleyScene(
       t.revealed &&
       !t.building &&
       tool !== "inspect" &&
-      quick &&
+      quickPlacement(t) &&
       !buildError(state, t, tool)
     )
       return place(t, tool);
@@ -528,6 +530,11 @@ function disarmTap() {
   if (tool === "road") roadPreview();
 }
 
+// Even in quick mode, show the lost harvest before replacing wheat with a home.
+function quickPlacement(t: Tile) {
+  return quick && (tool !== "house" || !stats(state).fields.has(t));
+}
+
 function tapAction(t: Tile): TapAction | undefined {
   if (!t.revealed) return;
   if (tool === "road") {
@@ -538,7 +545,9 @@ function tapAction(t: Tile): TapAction | undefined {
   }
   if (isRoute(t)) return "demolish";
   if (tool !== "inspect")
-    return !quick && !buildError(state, t, tool) ? "build" : undefined;
+    return !quickPlacement(t) && !buildError(state, t, tool)
+      ? "build"
+      : undefined;
   if (t.ruined) return "restore";
   // Inspecting a resource or producer repeatedly must never remove it.
   if (canClear(t) || isWorkshop(t) || isCraft(t.building)) return;
@@ -809,8 +818,8 @@ function render() {
     "growth",
     state.level >= 9 && (!demo || demo.name === "levels"),
   );
-  const limited = LEVEL_CAP < MAX_LEVEL;
-  const target = !limited && state.level < 9 ? 8 : LEVEL_CAP;
+  const chapter = state.level <= CHAPTER_LEVELS;
+  const target = chapter ? CHAPTER_LEVELS : LEVEL_CAP;
   $("#quest-count").textContent =
     state.level > LEVEL_CAP
       ? `Ур. ${state.level}`
@@ -820,10 +829,10 @@ function render() {
   $("#level-name").textContent = LEVEL_NAMES[state.level - 1];
   $("#level-caption").textContent =
     `Уровень ${state.level} · Сила ${strength(state)}`;
-  const start = limited ? 0 : Math.floor((state.level - 1) / 10) * 10;
+  const start = chapter ? 0 : Math.floor((state.level - 1) / 10) * 10;
   markup(
     "#level-dots",
-    LEVEL_NAMES.slice(start, limited ? LEVEL_CAP : start + 10)
+    LEVEL_NAMES.slice(start, chapter ? CHAPTER_LEVELS : start + 10)
       .map(
         (_, n) => `<i class="${start + n < state.level ? "filled" : ""}"></i>`,
       )
@@ -884,6 +893,11 @@ function renderInspector(info = stats(state)) {
     remove.title = demolitionLabel(t);
     remove.setAttribute("aria-label", remove.title);
   }
+  if (
+    pendingTap?.action === "build" &&
+    document.querySelector<HTMLButtonElement>("#do-action")?.disabled
+  )
+    disarmTap();
   const hint = $("#tap-hint");
   hint.hidden = !pendingTap || tool === "road";
   if (pendingTap && !hint.hidden)
@@ -987,7 +1001,7 @@ function selectedArt(t: Tile) {
   if (isMountain(t)) return mountainTexture(t);
   if (t.terrain === "forest" && !t.building) return forestTexture(t);
   if (t.terrain !== "grass") return t.terrain;
-  if (tool === "farm" || tool === "lumber") return tool;
+  if (tool === "farm" || tool === "lumber" || tool === "house") return tool;
   return stats(state).fields.has(t) ? "field" : "grass0";
 }
 function renderArt() {
@@ -1143,14 +1157,14 @@ $("#tile-detail").addEventListener("click", (e) => {
       "Хижина и яблоня",
       "Ставни с цветами",
       "Крыльцо и тропинка",
-      "Ограда",
-      "Сундук с золотом",
-      "Пшеница и поросёнок",
-      "Деревянный колодец",
+      "Цветы у дома",
+      "Поросёнок во дворе",
+      "Кормушка с сеном",
+      "Колодец и выбор занятия",
       "Поленница",
-      "Амбар под соломой",
+      "Амбар и изгородь",
       "Новая кровля",
-      "Роща",
+      "Ель у дома",
     ][town.rank! - 1];
     const stage =
       stageName && townCells(state, town).length === 4 ? " · " + stageName : "";
@@ -1219,12 +1233,13 @@ $("#help").addEventListener("click", () =>
   <li><strong>Собирайте гемы.</strong> С 3-го уровня нажмите на самоцвет вверху. Забирайте награды за вход и за активность. С 4-го уровня каждый ранг самоцветной кирки добавляет 5 к силе клика.</li>
   <li><strong>Найдите соседей.</strong> На новой карте у поселения четыре клетки с общим уровнем. За восстановление всей деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню. Для дороги с поворотом выберите один из двух путей. На разорванной дороге выберите «Восстановить связь», чтобы увидеть цену ремонта. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. Мост строится между двумя берегами через одну клетку воды. Второе нажатие по той же свободной клетке строит один участок. Для отмены нажмите × или Esc. Подключённая деревня даёт 35 жителей и доход.</li>
   <li><strong>Развивайте долину.</strong> Столица и деревни могут вырасти до уровня ${LEVEL_CAP}. Каждое нажатие на подключённую деревню добавляет очки развития по силе клика. «Строительные чертежи» утраивают эти очки. Когда шкала заполнится, повысьте уровень деревни в карточке. В летописи каждое нажатие считается один раз. С 7-го уровня деревни можно выбрать специализацию. Хлебопашцы и лесники помогают хозяйствам в 4 клетках от края деревни, с 10-го уровня — в 5. Торговцы приносят на 25% больше золота этой деревне каждые 9 секунд.</li>
+  <li><strong>Пригласите семью.</strong> Столица и каждая подключённая деревня дают по одному месту для дома. У дороги поселятся четыре человека. Семья приносит 18 золота за 9 секунд или 22, если в двух клетках работает хотя бы одна ферма, лесопилка или золотая шахта. Если из-за нехватки еды общий доход золота снизится, игра не даст построить дом. На поле всегда нужно подтверждение.</li>
   <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. «Дальние поля» расширяют площадь фермы до 5×5, «Лесные делянки» так же расширяют площадь лесопилки. С «Дальними хуторами» обе постройки работают и без дороги. На речном лугу с цветами урожай вдвое выше. Ферму, лесопилку и шахту можно улучшить дважды. Общий участок приносит доход один раз по лучшей выработке. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
   <li><strong>Расчистите участок.</strong> В карточке клетки выберите «Вырубить лес» или «Убрать камни» и подтвердите расчистку. Повторные нажатия на лес и холм безопасны. Если через них пройдёт дорога, игра попросит подтвердить маршрут. Вырубка бесплатна. С 5-го уровня землекопов нанимают один раз за ${number(IMPROVEMENTS.earthworks.price)} золота. Расчистка каждого холма стоит ${number(FLATTEN_GOLD)} золота и приносит 1 глину. «Дорожные мастера» убирают эту плату при строительстве дороги. Горы можно сносить с ${MOUNTAIN_LEVEL}-го уровня. Золотые жилы и шахты защищены от расчистки и сноса.</li>
   <li><strong>Подтвердите действие.</strong> Для стройки или сноса дома нажмите на клетку ещё раз или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем.</li>
   <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Фермы и лесопилки сносятся только через карточку. Поместье и деревни защищены.</li>
-  <li><strong>Следите за запасами.</strong> С 6-го уровня выберите «Еда» в меню «Ресурсы», чтобы увидеть норму для ваших жителей. С 8-го уровня там же появится древесина. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на 30%. Урожай и золото за клик сохраняются.</li>
-  <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите сад, часовню или мельницу. Для дохода нужна дорога. Эти постройки защищены от сноса даже до восстановления.</li>
+  <li><strong>Следите за запасами.</strong> С 6-го уровня выберите «Еда» в меню «Ресурсы», чтобы увидеть норму для ваших жителей. Знак ≈ в списке показывает, сколько еды можно накопить с текущим урожаем. С 8-го уровня там же появится древесина. Каждая лесопилка даёт 500 мест для брёвен. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на 30%. Урожай и золото за клик сохраняются.</li>
+  <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите часовню или мельницу. Для дохода нужна дорога. Эти постройки защищены от сноса даже до восстановления.</li>
   <li><strong>Получайте доход.</strong> Нажмите на ресурс, чтобы увидеть его источники. Выплаты приходят раз в 9 секунд. Пока вас нет, поступает ${Math.round(offlineRate(state) * 100)}% дохода за первые ${offlineCap(state) / 60} мин.</li></ol>
   <p class="hint">Два пальца или колесо меняют масштаб. «Вся карта» позволяет переместиться без расходов. Стрелки выбирают клетку, Enter выполняет действие. Правая кнопка мыши или Esc отменяет строительство.</p>`),
 );
@@ -1237,7 +1252,7 @@ $("#settings").addEventListener("click", () => {
     return;
   }
   modal(
-    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p class="map-edition">${getTile(state, 0, 0)?.biome ? "Новая карта · Долина " + state.worldSeed : "Сохранён стартовый участок прежней карты. Чтобы начать в новой долине, выберите «Начать новую историю»."}</p><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?demo=art&level=${Math.min(11, state.level)}">Деревня и столица · уровни 1–11</a><a class="secondary" href="?gallery=towns">Архив эскизов до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
+    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p class="map-edition">${getTile(state, 0, 0)?.biome ? "Новая карта · Долина " + state.worldSeed : "Сохранён стартовый участок прежней карты. Чтобы начать в новой долине, выберите «Начать новую историю»."}</p><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label secondary">Загрузить сохранение ${icon("arrow")}<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?demo=art&level=${Math.min(11, state.level)}">Деревня и столица · уровни 1–11</a><a class="secondary" href="?gallery=towns">Архив эскизов до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
   );
   function download(data: string, filename: string) {
     const url = URL.createObjectURL(
@@ -1306,11 +1321,16 @@ function setTool(next: Tool) {
   });
   const button = $('[data-tool="build"] strong');
   button.textContent =
-    tool !== "inspect" && extraTools.includes(tool)
-      ? BUILDINGS[tool].name.split(" ").at(-1)!
-      : "Постройки";
+    tool === "house"
+      ? "Дом"
+      : tool !== "inspect" && extraTools.includes(tool)
+        ? BUILDINGS[tool].name
+            .split(" ")
+            .at(-1)!
+            .replace(/^./, (c) => c.toUpperCase())
+        : "Постройки";
   $<HTMLImageElement>('[data-tool="build"] img').dataset.art =
-    tool !== "inspect" && extraTools.includes(tool) ? tool : "village";
+    tool !== "inspect" && extraTools.includes(tool) ? tool : "house";
   fillArt();
   foldInspector(false);
   renderInspector();

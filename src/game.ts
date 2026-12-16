@@ -61,6 +61,7 @@ import {
   DISCOVERY_GOLD,
   FIRST_TASK_TAPS,
   MINE_INCOME,
+  HOUSE,
   FOOD_DECAY,
   IMPROVEMENTS,
   type Improvement,
@@ -114,6 +115,12 @@ export const offlineRate = (s: State) =>
 export const foodDecay = (s: State) =>
   s.improvements.cellar ? 0.01 : FOOD_DECAY;
 
+// Spoilage rounds down before the harvest. From empty, a fractional yield
+// oscillates around the first whole loss above it (e.g. 7.5 → about 160).
+// This is a forecast for active play, never a limit for payments or saves.
+export const foodReserve = (s: State, harvest: number) =>
+  Math.round(Math.ceil(harvest) / foodDecay(s));
+
 export const canAfford = (s: State, cost: Price) =>
   RESOURCE_KEYS.every((r) => s.resources[r] >= cost[r]) &&
   MATERIALS.every((m) => s.materials[m] >= (cost[m] ?? 0));
@@ -137,7 +144,7 @@ export const COSTS: Record<Buildable, Price> = {
   gemMine: { ...coins(5000000), brick: 40000 },
   farm: coins(3000),
   lumber: coins(8000),
-  house: { gold: 50, wood: 20, food: 0 },
+  house: coins(HOUSE.price),
 };
 export const UNLOCK: Record<Buildable, number> = {
   ...forCrafts((c) => c.unlock),
@@ -253,8 +260,7 @@ export const BUILDINGS: Record<
   },
   house: {
     name: "Дом поселенца",
-    description:
-      "На лугу у дороги. Даёт 8 жителей. Базовый доход — 9 золота за 9 секунд.",
+    description: `На лугу у дороги. +${HOUSE.residents} жителя и ${HOUSE.gold} золота за 9 с. Ещё +${HOUSE.jobBonus}, если в пределах двух клеток работает ферма, лесопилка или золотая шахта.`,
   },
 };
 export function roadSiteError(t: Tile): string | null {
@@ -331,6 +337,18 @@ export function buildError(
     t.terrain !== "grass"
   )
     return "Выберите свободный луг.";
+  if (b === "house") {
+    const info = stats(s);
+    if (!info.housing.free)
+      return "Все места заняты. Подключите ещё одну деревню.";
+    // Recheck at the moment of purchase. A harvest since the first tap
+    // can change the food penalty even if the tile itself hasn't changed.
+    const { delta, lostJobs } = housePreview(s, t, info);
+    if (delta.gold < 0)
+      return lostJobs
+        ? "Дом лишит соседей работы и снизит доход. Выберите другой луг."
+        : "Доход упадёт из-за нехватки еды. Пополните запас или смените луг.";
+  }
   if (!canAfford(s, buildCost(s, b)))
     return "Не хватает ресурсов для строительства.";
   return null;
@@ -453,15 +471,45 @@ export function productionPreview(
   return { ...p, wood: adjustedRate(p.wood, info.supply.percent) };
 }
 
-function forecast(s: State, t: Tile, changes: Partial<Tile>) {
+function previewChange(s: State, t: Tile, changes: Partial<Tile>) {
   const tiles = s.tiles.slice();
-  tiles[tileSlot(s, t.x, t.y)] = { ...t, ...changes };
-  const before = stats(s).income,
-    after = stats({ ...s, tiles }).income;
+  const copy = { ...t, ...changes };
+  tiles[tileSlot(s, t.x, t.y)] = copy;
+  return { copy, after: stats({ ...s, tiles }) };
+}
+function incomeDelta(before: Resources, after: Resources) {
   return {
     gold: roundStock(after.gold - before.gold),
     wood: roundStock(after.wood - before.wood),
     food: roundStock(after.food - before.food),
+  };
+}
+function forecast(s: State, t: Tile, changes: Partial<Tile>) {
+  return incomeDelta(
+    stats(s).income,
+    previewChange(s, t, changes).after.income,
+  );
+}
+export function housePreview(s: State, t: Tile, info = stats(s)) {
+  // Occupying the last field can close a workplace, including for families
+  // already living nearby. Price the whole change at the current food stock.
+  const { copy, after } =
+    t.building === "house"
+      ? { copy: t, after: info }
+      : previewChange(s, t, { building: "house", fallow: undefined });
+  const connected = after.housing.occupied.has(copy);
+  const employed = after.housing.employed.has(copy);
+  const base = connected ? HOUSE.gold + (employed ? HOUSE.jobBonus : 0) : 0;
+  return {
+    connected,
+    employed,
+    lostJobs:
+      after.housing.employed.size - Number(employed && t.building !== "house") <
+      info.housing.employed.size,
+    workplaces: after.housing.workplaces,
+    gold: adjustedRate(base, after.supply.percent),
+    harvest: after.income.food,
+    delta: incomeDelta(info.income, after.income),
   };
 }
 export function workshopOffer(s: State, t: Tile) {

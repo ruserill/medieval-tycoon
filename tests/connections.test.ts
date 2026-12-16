@@ -51,7 +51,7 @@ describe("two approaches and road repair", () => {
     expect(p.path.at(-1)?.terrain).toBe("grass");
     expect(p.sites).not.toContain(house);
     expect(repairRoad(s, house)?.error).toBeNull();
-    expect(stats(s).sources.houses.gold).toBe(9);
+    expect(stats(s).sources.houses.gold).toBe(18);
     expect(parseSave(serialize(s))).toEqual(s);
   });
   it("quotes both bends without spending, charges the corner once, and orients each bridge on its own segment", () => {

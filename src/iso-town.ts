@@ -1081,7 +1081,7 @@ export function paintIsoTown(
     if (level >= 7) belfry(b, guest);
     hearth(b);
     if (level >= 4) portal(b, colour);
-    if (level === 5) chest(b, -45, 19);
+    if (level === 5) councilBench(b);
     if (level >= 6 && level < 9) sheaves(b, -43, 19);
     if (level >= 8) woodpile(b, 32, 23);
     if (level >= 11) {
@@ -1100,8 +1100,7 @@ export function paintIsoTown(
     if (level >= 6 && level < 9) sheaves(b, 49, 6);
     else if (level >= 4 && level < 6) fence(b, 61, 7);
     else if (level < 4) flowers(b, 45, 2);
-    if (level === 5) chest(b, 14, 27);
-    else if (level === 6) pig(b, 14, 24);
+    if (level === 5 || level === 6) pig(b, 14, 24);
     else if (level === 7) well(b, 17, 28);
     else if (level >= 8) woodpile(b, 16, 25);
   }
@@ -1461,38 +1460,6 @@ function councilBench({ line, poly, dot }: Brush) {
   line(p(0, 1, 4), p(17, 1, 4), honey);
   line(p(0, 2, 4), p(17, 2, 4), wood);
   line(p(0, 0, 3), p(17, 0, 3), bark);
-}
-
-function chest(b: Brush, x: number, y: number) {
-  const { line, oval, dot } = b;
-  const p = corner(x + 4, y);
-  oval([x + 1, y - 2], 13, 6, grassShadow);
-  block(b, p, 15, 8, 7, bark, wood, darkWood);
-  for (const u of [2, 12]) line(p(u, 0, 1), p(u, 0, 7), straw);
-  for (let z = 8; z < 13; z++)
-    line(p(0, 8, z), p(15, 8, z), z === 8 || z === 12 ? ink : wood);
-  line(p(0, 8, 11), p(15, 8, 11), honey);
-  for (const [u, v] of [
-    [11, 6],
-    [8, 5],
-    [6, 5],
-    [4, 5],
-    [11, 3],
-    [8, 2],
-    [5, 3],
-    [3, 2],
-    [7, 4],
-    [1, 1],
-    [-3, 0],
-    [-6, 1],
-    [-7, -1],
-  ]) {
-    const [cx, cy] = p(u, v, u > 0 ? 7 + Math.floor(v / 2) : 2);
-    oval([cx, cy], 2, 2, rust);
-    oval([cx, cy - 1], 2, 1, straw);
-    dot([cx - 1, cy - 2], sun, 2, 1);
-  }
-  dot(p(8, 0, 6), straw, 3, 3);
 }
 
 function pig(b: Brush, x: number, y: number) {

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { makePeopleSheet } from "./people-art";
 import { paintForest, type ForestPaint } from "./forest-art";
 import { FOREST_GROUND, forestFamily, forestFrame } from "./forest-textures";
 import {
@@ -377,6 +378,7 @@ function fence(c: Ctx, x: number, y: number, length: number) {
 // use the player's actual level and are created lazily by townTexture().
 const manorMiniatures = 9;
 export function makeTextures(scene: Phaser.Scene) {
+  makePeopleSheet(scene);
   const draw = pixelKit(scene);
   if (draw) paintFigures(scene, draw, footings, manorMiniatures);
   function texture(
@@ -702,94 +704,4 @@ export function makeTextures(scene: Phaser.Scene) {
         1,
       );
   }
-  // Four walking poses. The projected point on the road is directly between
-  // the soles, independent of stride length and the bob of the upper body.
-  const outfits = [
-    ["#ad5434", "#d87c47", "#516749"],
-    ["#38606d", "#5a9698", "#a95c32"],
-    ["#676635", "#8e9b46", "#693b3b"],
-    ["#784655", "#b46d70", "#34475d"],
-  ];
-  outfits.forEach(([shade, cloth, hat], outfit) => {
-    for (let frame = 0; frame < 4; frame++) {
-      texture(`person-${outfit}-${frame}`, 20, 28, (c) => {
-        const stride = [3, 0, -3, 0][frame];
-        const bob = frame % 2;
-        ellipse(c, 10, 25, 7, 2.1, "#49533960");
-        for (const leg of [-1, 1]) {
-          const foot = 10 + leg * (1 + stride),
-            y =
-              25 -
-              ((leg === 1 && frame === 1) || (leg === -1 && frame === 3)
-                ? 2
-                : 0);
-          line(
-            c,
-            [
-              [10 + leg * 1.6, 17 - bob],
-              [foot, y - 1],
-              [foot + 1.6, y - 1],
-            ],
-            "#563c33",
-            2.7,
-          );
-        }
-        c.translate(0, -bob);
-        poly(
-          c,
-          [
-            [6, 10],
-            [13, 10],
-            [16, 20],
-            [5, 20],
-          ],
-          shade,
-        );
-        poly(
-          c,
-          [
-            [7, 11],
-            [13, 10],
-            [14, 17],
-            [8, 17],
-          ],
-          cloth,
-        );
-        line(
-          c,
-          [
-            [6, 12],
-            [8 - stride, 17],
-          ],
-          "#804931",
-          3.3,
-        );
-        ellipse(c, 8 - stride, 17.4, 1.65, 1.7, "#ffcf95");
-        poly(
-          c,
-          [
-            [3, 11],
-            [7, 10],
-            [8, 16],
-            [3, 17],
-          ],
-          "#966037",
-          "#653c2d",
-        );
-        ellipse(c, 11, 7, 4.7, 4.5, "#5a3b28");
-        ellipse(c, 12.6, 7.8, 3.8, 3.5, "#f3bf83");
-        ellipse(c, 14.4, 7.5, 0.7, 0.9, "#513426");
-        ellipse(c, 10, 4.3, 5.5, 3.9, hat);
-        line(
-          c,
-          [
-            [6, 6],
-            [16, 5.5],
-          ],
-          "#e7b666",
-          1.3,
-        );
-      });
-    }
-  });
 }

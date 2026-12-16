@@ -63,6 +63,8 @@ import {
   harvestsToStock,
   RESOURCE_KEYS,
   foodSupply,
+  foodReserve,
+  CHAPTER_LEVELS,
   foodDecay,
   LEVEL_CAP,
   LEVEL_NAMES,
@@ -80,6 +82,8 @@ import {
   researchLock,
   improvementIds,
   productionPreview,
+  housePreview,
+  HOUSE,
   canDemolish,
   canReplaceWithRoad,
   canClear,
@@ -332,6 +336,39 @@ const terrainHints = {
   vein: "Здесь можно построить шахту. Золотая жила защищена от сноса.",
 };
 
+function housePanel(s: State, t: Tile, info: Info) {
+  const built = t.building === "house";
+  const { free, limit, built: count } = info.housing;
+  const slots = built
+    ? `Домов в долине · ${count} из ${limit}`
+    : `Свободно мест · ${free} из ${limit}`;
+  if (!built && !free) return `<div class="house-yield">${slots}</div>`;
+  const p = housePreview(s, t, info);
+  const gold = built ? p.gold : p.delta.gold;
+  const jobs = p.employed ? ` · Работа рядом +${HOUSE.jobBonus}` : "";
+  const resourceDelta = p.delta.wood
+    ? `${resourceImage("wood")} ${p.delta.wood > 0 ? "+" : ""}${rateNumber(p.delta.wood)}`
+    : "";
+  const result =
+    gold < 0
+      ? `<b class="house-loss">${resourceImage("gold")} −${rateNumber(-gold)} золота / 9 с</b>`
+      : p.connected
+        ? `<b>${resourceImage("population")} +${HOUSE.residents} ${resourceImage("gold")} +${rateNumber(gold)} ${resourceDelta} / 9 с</b>`
+        : "<b>Без дороги дом пустует</b>";
+  let harvest = "";
+  if (p.delta.food < 0) {
+    const target = upgradeCost(s).food;
+    const short =
+      harvestsToStock(s.resources.food, p.harvest, target, foodDecay(s)) ===
+      null;
+    const warning = short
+      ? `Урожай ${rateNumber(p.harvest)} · Для уровня нужно ${fieldsForStock(target, foodDecay(s))} еды за 9 с`
+      : `Дом займёт поле · Урожай ${rateNumber(p.delta.food)} / 9 с`;
+    harvest = `<small>${warning}</small>`;
+  }
+  return `<div class="house-yield">${result}<span>${slots}${jobs}</span>${harvest}</div>`;
+}
+
 function productionPanel(s: State, t: Tile, b: "farm" | "lumber", info: Info) {
   const p = productionPreview(s, t, b, info);
   const cells: string[] = [];
@@ -552,6 +589,9 @@ export function tilePanel(
       kicker = REGIONS[regionAt(t)].name;
       detail =
         '<small class="site-note">Можно поставить вдали от дороги.</small>';
+    } else if (b === "house") {
+      tag = connected ? "Заселён" : "Нужна дорога";
+      yieldPanel = housePanel(s, t, info);
     } else if (b === "farm" || b === "lumber") {
       tag = connected ? "Работает" : "Нужна дорога";
       detail = productionPanel(s, t, b, info);
@@ -786,6 +826,15 @@ export function tilePanel(
         description = craftDescription(s.level, tool);
         detail = "";
         kicker = "ПЛАН ПОСТРОЙКИ";
+      } else if (tool === "house" && t.terrain === "grass") {
+        title = BUILDINGS.house.name;
+        kicker = "ИЗМЕНЕНИЕ ДОХОДА ДОЛИНЫ";
+        description = info.housing.free
+          ? BUILDINGS.house.description
+          : "Столица и каждая подключённая деревня дают место для одного дома.";
+        tag = "План постройки";
+        detail = "";
+        yieldPanel = housePanel(s, t, info);
       } else if (tool === "farm" || tool === "lumber") {
         title = BUILDINGS[tool].name;
         description = buildingDescription(s, tool);
@@ -1007,6 +1056,10 @@ export const extraTools: Buildable[] = [
   ...CRAFT_KEYS,
 ];
 function buildingDescription(s: State, b: Buildable) {
+  if (b === "house") {
+    const { free, limit } = stats(s).housing;
+    return `У дороги · +${HOUSE.residents} жителя. За 9 с семья даёт ${HOUSE.gold} золота, в двух клетках от фермы, лесопилки или шахты — ${HOUSE.gold + HOUSE.jobBonus}. Свободно мест ${free} из ${limit}.`;
+  }
   if (b === "tower") return towerDescription(s);
   if (b === "mine")
     return `На золотой жиле у дороги. Базовый доход — ${number(goldMineYield(s))} золота за 9 секунд.`;
@@ -1275,6 +1328,10 @@ function foodPanel(s: State, info: Info, demo: boolean) {
       : stock < target
         ? `До ${goal} осталось собрать ${number(target - stock)} еды. Урожая хватает.`
         : "Урожая хватает для максимального бонуса.";
+  const reserve = foodReserve(s, income.food);
+  const estimate = reserve
+    ? `При таком урожае из пустого амбара можно накопить около ${number(reserve)} еды.`
+    : "Урожая пока нет. Откройте луга у работающей фермы.";
   const scale = (100 * normal) / abundant;
   const fill = Math.min(100, (100 * stock) / abundant);
   const state =
@@ -1306,7 +1363,7 @@ function foodPanel(s: State, info: Info, demo: boolean) {
         )
         .join("")}
     </div>
-    <div class="harvest"><strong>Урожай +${rateNumber(income.food)} · Порча −${loss}</strong><span>${tip}</span></div>
+    <div class="harvest"><strong>Урожай +${rateNumber(income.food)} · Порча −${loss}</strong>${s.level <= CHAPTER_LEVELS ? `<span id="harvest-estimate">${estimate}</span>` : ""}<span>${tip}</span></div>
     <p>Норма — 1 еда на ${TEST_BALANCE.residentsPerFood} жителей. До сбора портится ${Math.round(decay * 100)}% запаса, потери округляются вниз. Еда нужна и для роста поместья.</p>
     <p>${s.level === UNLOCK.farm ? "На этом уровне доход защищён. " : ""}С ${UNLOCK.farm + 1}-го уровня нехватка еды снижает доход максимум на ${TEST_BALANCE.shortagePenalty}%. Жители, урожай и золото за клик сохраняются.</p>
   </section>`;
@@ -1325,7 +1382,7 @@ export function resourcePanel(
     gold: `Столица даёт ${tapGold(s, s.level, true, villages)} золота за нажатие. ${s.improvements.uniformTax ? "Единая подать позволяет деревням собирать по ставке старшего поселения." : "В деревне ставка зависит от её собственного уровня."} Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота. Первая подключённая деревня добавляет всем +25, вторая ещё +15. Столица получает ещё по 5 за каждую подключённую деревню.${s.improvements.collector ? " Королевская печать удваивает итоговую сумму." : ""}`,
     wood: `${capacity(s, "wood") === 0 ? "Для заготовки и хранения древесины постройте лесопилку. " : ""}Лесопилка даёт ${number(timberYield(s))} ед. древесины за клетку леса в квадрате ${2 * productionRadius(s, "lumber") + 1}×${2 * productionRadius(s, "lumber") + 1} до бонусов. Сейчас таких клеток — ${timber.size}. Каждая лесопилка добавляет ${MILL_CAPACITY} мест на складе.${s.improvements.racks ? ` Поленницы дают ещё ${number(s.improvements.racks * RACK_CAPACITY)} мест.` : ""}`,
     food: `С уровня ${UNLOCK.farm} можно строить фермы. Пшеница растёт на свободных лугах вокруг фермы в квадрате ${s.improvements.farmRadius ? "5×5" : "3×3"}. Большой запас еды даёт до +${TEST_BALANCE.surplusBonus}% к доходу золота и древесины. До уровня ${UNLOCK.farm + 1} нехватка еды на доход не влияет.`,
-    population: `В поместье живут ${number(info.manorPopulation)} человек. Подключено деревень — ${villages}. В них живут ${number(info.villagePopulation)} человек. Каждый подключённый дом добавляет ещё 8. Золото приносят сами постройки. Число жителей определяет норму запаса еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}. Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды.`,
+    population: `В поместье живут ${number(info.manorPopulation)} человек. Подключено деревень — ${villages}. В них живут ${number(info.villagePopulation)} человек. Каждый подключённый дом даёт ещё ${HOUSE.residents} жителей. В домах живут ${info.housing.occupied.size * HOUSE.residents} человек. Золото приносят сами постройки. Число жителей определяет норму запаса еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}. Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды.`,
   };
   return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2 class="resource-total">${number(id === "population" ? population : s.resources[id])}</h2></div></div>
     ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за 9 секунд</strong> ${id !== "gold" ? `Запас до ${number(capacity(s, id))}` : ""}</div>`}

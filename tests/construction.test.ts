@@ -3,6 +3,8 @@ import {
   type Tile,
   seedValley,
   getTile,
+  housePreview,
+  buildCost,
   growForest,
   build,
   clearTerrain,
@@ -24,6 +26,7 @@ import {
   repairRoad,
 } from "../src/roads.ts";
 import { demolish, demolitionPlan, resumeFarming } from "../src/demolition.ts";
+import { demoTowns } from "../src/demo.ts";
 import { journeys } from "../src/traffic.ts";
 import { decodeSave, serialize } from "../src/save.ts";
 
@@ -45,6 +48,136 @@ function fixture() {
   s.explored = s.tiles.filter((t) => t.revealed).length;
   return { s, tile, home };
 }
+
+describe("settler families", () => {
+  it("rejects a loss to the whole treasury, even if the house by itself earns gold", () => {
+    const s = demoTowns();
+    s.improvements.ledger = 10;
+    s.resources.food = 123;
+    const t = getTile(s, 1, 1)!;
+    const raw = serialize(s);
+    expect(housePreview(s, t)).toMatchObject({
+      connected: true,
+      employed: false,
+      gold: 13.32,
+      delta: { gold: -1.08 },
+    });
+    expect(buildError(s, t, "house")).toMatch(/нехватки еды/);
+    expect(build(s, t, "house")).toMatch(/нехватки еды/);
+    expect(serialize(s)).toBe(raw);
+    advance(s, 9);
+    const p = housePreview(s, t);
+    const before = stats(s).income.gold;
+    expect(p.delta.gold).toBeGreaterThan(0);
+    expect(build(s, t, "house")).toBeNull();
+    expect(stats(s).income.gold - before).toBeCloseTo(p.delta.gold);
+  });
+  it("charges only gold, reserves a place even when empty and releases it on demolition", () => {
+    const { s, tile } = fixture();
+    const remote = tile(-4, -2),
+      home = tile(0, 1);
+    s.level = 1;
+    expect(buildError(s, home, "house")).toContain("2");
+    for (const level of [2, 8, 11]) {
+      s.level = level;
+      expect(buildCost(s, "house")).toEqual({ gold: 1500, wood: 0, food: 0 });
+    }
+    s.resources.gold = 1499;
+    expect(build(s, remote, "house")).toMatch(/Не хватает/);
+    s.resources.gold = 5000;
+    const original = { ...s.resources },
+      before = stats(s);
+    expect(build(s, remote, "house")).toBeNull();
+    expect(s.resources).toEqual({ ...original, gold: 3500 });
+    expect(stats(s).housing).toMatchObject({ built: 1, limit: 1, free: 0 });
+    expect(stats(s).population).toBe(before.population);
+    expect(stats(s).sources.houses.gold).toBe(0);
+    expect(build(s, home, "house")).toMatch(/деревню/);
+    expect(s.resources.gold).toBe(3500);
+    expect(demolish(s, remote)).toBeNull();
+    expect(build(s, home, "house")).toBeNull();
+    const after = stats(s);
+    expect(after.population - before.population).toBe(4);
+    expect(after.sources.houses.gold).toBe(18);
+    expect(after.supply.normal - before.supply.normal).toBe(2);
+    expect(after.supply.abundant - before.supply.abundant).toBe(3);
+  });
+  it("retains homes over the limit if a village loses its road and in a reloaded save", () => {
+    const { s, tile, home } = fixture();
+    expect(buildRoad(s, home, tile(0, 4)).error).toBeNull();
+    expect(build(s, tile(-1, 0), "house")).toBeNull();
+    expect(build(s, tile(1, 0), "house")).toBeNull();
+    expect(demolish(s, tile(0, 2))).toBeNull();
+    const loaded = decodeSave(serialize(s))!;
+    expect(stats(loaded).housing).toMatchObject({
+      built: 2,
+      limit: 1,
+      free: 0,
+    });
+    expect(stats(loaded).sources.houses.gold).toBe(36);
+    expect(build(loaded, getTile(loaded, 0, -1)!, "house")).toMatch(/деревню/);
+    expect(build(loaded, getTile(loaded, 0, 2)!, "road")).toBeNull();
+    expect(stats(loaded).housing).toMatchObject({
+      built: 2,
+      limit: 2,
+      free: 0,
+    });
+  });
+  it("counts a working corner mine just once and excludes idle, cut-off and distant employers", () => {
+    const { s, tile, home } = fixture();
+    const plot = tile(1, 0);
+    const mine = tile(3, 2);
+    mine.terrain = "vein";
+    expect(build(s, plot, "house")).toBeNull();
+    expect(build(s, mine, "mine")).toBeNull();
+    const base = () => stats(s).sources.houses.gold;
+    expect(base()).toBe(18);
+    expect(buildRoad(s, home, tile(0, 1)).error).toBeNull();
+    expect(buildRoad(s, tile(0, 1), tile(4, 1)).error).toBeNull();
+    expect(base()).toBe(22);
+    const mill = tile(2, 0);
+    const tree = tile(2, -1);
+    tree.terrain = "forest";
+    expect(build(s, mill, "lumber")).toBeNull();
+    expect(base()).toBe(22);
+    expect(demolish(s, tile(3, 1))).toBeNull();
+    expect(base()).toBe(22);
+    tree.terrain = "grass";
+    expect(base()).toBe(18);
+    expect(build(s, tile(3, 1), "road")).toBeNull();
+    delete mine.building;
+    const far = tile(4, 2);
+    far.terrain = "vein";
+    expect(build(s, far, "mine")).toBeNull();
+    expect(base()).toBe(18);
+  });
+  it("prices the loss of the last wheat plot, including a change to food and jobs, without touching the board", () => {
+    const { s, tile } = fixture();
+    const lot = tile(1, 0),
+      farm = tile(2, 0);
+    s.improvements.homesteads = 1;
+    for (const n of area(s, farm, 1))
+      if (n !== farm && n !== lot) n.fallow = true;
+    expect(build(s, farm, "farm")).toBeNull();
+    const before = stats(s),
+      raw = serialize(s);
+    expect(before.housing.workplaces.has(farm)).toBe(true);
+    const preview = housePreview(s, lot, before);
+    expect(preview.connected).toBe(true);
+    expect(preview.employed).toBe(false);
+    expect(preview.delta.food).toBe(-1);
+    expect(serialize(s)).toBe(raw);
+    expect(build(s, lot, "house")).toBeNull();
+    const after = stats(s);
+    expect(after.housing.workplaces.has(farm)).toBe(false);
+    expect(after.income.gold - before.income.gold).toBeCloseTo(
+      preview.delta.gold,
+    );
+    expect(after.income.food).toBe(preview.harvest);
+    delete tile(3, 1).fallow;
+    expect(stats(s).sources.houses.gold).toBe(22);
+  });
+});
 
 describe("straight roads and bridges", () => {
   it("crosses twice on a straight road only if there is a bank between the spans", () => {
@@ -223,10 +356,10 @@ describe("village streets", () => {
       expect(isConnected(s, house)).toBe(true);
       expect(stats(s)).toMatchObject({
         villages: 1,
-        population: 420 + 35 + 8,
-        baseIncome: { gold: 235 + 80 + 9 },
-        supply: { normal: 232, percent: -3 },
-        income: { gold: 314.28 },
+        population: 420 + 35 + 4,
+        baseIncome: { gold: 235 + 80 + 18 },
+        supply: { normal: 230, percent: -3 },
+        income: { gold: 323.01 },
       });
       const saved = decodeSave(serialize(s))!;
       expect(isConnected(saved, getTile(saved, 3, 5)!)).toBe(true);
@@ -684,7 +817,7 @@ describe("free demolition with protected settlements", () => {
     const plan = demolitionPlan(s, house)!;
     expect(plan).toMatchObject({
       field: true,
-      population: -8,
+      population: -4,
       income: { food: 1 },
     });
     expect(demolish(s, house)).toBeNull();

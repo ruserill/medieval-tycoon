@@ -155,7 +155,8 @@ export function nextForest(t: Tile) {
 // Keep the full table for balance simulations and saves from earlier releases.
 // Only the public build stops settlement promotions at the current art milestone.
 export const MAX_LEVEL = LEVEL_DATA.length;
-export const LEVEL_CAP = import.meta.env?.PROD ? 11 : MAX_LEVEL;
+export const CHAPTER_LEVELS = 11;
+export const LEVEL_CAP = import.meta.env?.PROD ? CHAPTER_LEVELS : MAX_LEVEL;
 export const residents = (level: number) => LEVEL_DATA[level - 1][1];
 export const townGold = (level: number, capital = false) =>
   LEVEL_DATA[level - 1][0] + (capital ? 50 : 0);
@@ -227,10 +228,12 @@ const outputs = LEVEL_DATA.map((_, i) => {
       (i + 1) * TEST_BALANCE.storagePerLevel,
       3 * demand.wood,
     ),
-    foodCapacity: Math.max(
-      (i + 1) * TEST_BALANCE.storagePerLevel,
-      3 * demand.food,
-    ),
+    // In the playable chapter food is limited by spoilage, not a warehouse.
+    // Market purchases and old reserves can exceed a farm's sustainable yield.
+    foodCapacity:
+      i < CHAPTER_LEVELS
+        ? Number.MAX_SAFE_INTEGER
+        : Math.max((i + 1) * TEST_BALANCE.storagePerLevel, 3 * demand.food),
   };
 });
 export const productivity = (level: number) => outputs[level - 1];

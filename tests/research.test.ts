@@ -120,7 +120,7 @@ describe("first chapter research", () => {
     expect(restorationCost(s, "windmill").wood).toBe(0);
     s.level = 8;
     expect(restorationCost(s, "chapel").wood).toBe(18);
-    expect(buildCost(s, "house").wood).toBe(20);
+    expect(buildCost(s, "house").wood).toBe(0);
     expect(stats(s).income.wood).toBe(0);
   });
 

@@ -1664,16 +1664,17 @@ dialog:has(.clear-buttons) p {
   border-color: #99a874;
 }
 .import-label {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 11px;
-  color: #7e8b72;
-  margin: 18px 0;
+  position: relative;
+  margin: 12px 0;
+  cursor: pointer;
 }
 .import-label input {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  font-size: 10px;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 .hint {
   font-size: 10px;

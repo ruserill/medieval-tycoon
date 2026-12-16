@@ -1390,8 +1390,21 @@ dialog h3,
     font-size: 11px;
   }
   #app .game-layout.growth .journal {
-    width: 165px;
+    width: min(212px, 57vw);
     right: auto;
+  }
+  #app .game-layout.demo.growth .quest-card {
+    width: 100%;
+    padding: 8px;
+  }
+  #app .game-layout.demo.growth .demo-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app .game-layout.demo.growth .demo-nav .secondary {
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding-inline: 3px;
   }
   #app .growth .later-level .primary {
     font-size: 11px;

@@ -89,7 +89,10 @@ export function travelAt(trip: Journey, ms: number) {
         ? 0
         : Math.min(1, Math.max(0, (doorway - 0.22) / 0.2)),
     towardRight,
+    // Diagonal screen movement towards or away from the camera. Horizontal
+    // mirroring handles the other two directions on the isometric grid.
+    view: (back ? -(dx + dy) : dx + dy) < 0 ? (1 as const) : (3 as const),
     deck,
-    frame: Math.floor((ms + offset * 1000) / 135) % 4,
+    frame: Math.floor((ms + offset * 1000) / 75) % 8,
   };
 }

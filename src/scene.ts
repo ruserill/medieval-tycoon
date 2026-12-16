@@ -33,6 +33,8 @@ import {
   area,
   productionRadius,
   productionPreview,
+  HOUSE,
+  housePreview,
   isSettlement,
   townCentre,
   townCells,
@@ -67,7 +69,7 @@ import {
 } from "./game";
 
 import { MILL_AXLE } from "./windmill-art";
-import { celebrate } from "./festival";
+import { celebrate, mountFireworks } from "./festival";
 import { courtyardTexture } from "./courtyard";
 import { courtyardRoads } from "./pixel-terrain";
 import {
@@ -80,6 +82,12 @@ import {
 } from "./town-art";
 import { roadChoices, repairPlan, type RoadPlan } from "./roads";
 import { journeys, travelAt, type Journey } from "./traffic";
+import {
+  PEOPLE_SHEET,
+  PERSON_GROUND,
+  PERSON_HEIGHT,
+  personFrame,
+} from "./people-art";
 import { deliveries, deliveryAt, type Delivery } from "./delivery";
 import {
   cartFrame,
@@ -689,8 +697,8 @@ export class ValleyScene extends Phaser.Scene {
         .setPosition(p.x, p.y + (step.towardRight ? 1.4 : -1.4) - step.deck * 2)
         .setFlipX(!step.towardRight)
         .setAlpha(step.alpha);
-      const name = `person-${trip.outfit}-${step.frame}`;
-      if (sprite.texture.key !== name) sprite.setTexture(name);
+      const frame = personFrame(trip.outfit, step.view, step.frame);
+      if (sprite.frame.name !== frame) sprite.setFrame(frame);
       const row = Math.floor(p.y / H) * H + 1;
       if (sprite.depth !== row) {
         sprite.setDepth(row);
@@ -1114,6 +1122,7 @@ export class ValleyScene extends Phaser.Scene {
         objects.add(sails);
       }
     }
+    mountFireworks(this, objects);
     objects.sort("depth");
     this.people = people
       .filter((trip) =>
@@ -1123,9 +1132,8 @@ export class ValleyScene extends Phaser.Scene {
       )
       .map((trip) => {
         const sprite = this.add
-          .image(0, 0, `person-${trip.outfit}-0`)
-          .setDisplaySize(12, 16.8)
-          .setOrigin(0.5, 25 / 28);
+          .image(0, 0, PEOPLE_SHEET, "0")
+          .setOrigin(0.5, PERSON_GROUND / PERSON_HEIGHT);
         objects.add(sprite);
         return { sprite, trip };
       });
@@ -1658,6 +1666,25 @@ export class ValleyScene extends Phaser.Scene {
       g.lineStyle(2, color, 0.96).strokePoints(outer, true);
     }
     if (
+      kind === "house" &&
+      this.tool !== "road" &&
+      !this.overview &&
+      t.revealed &&
+      t.terrain === "grass"
+    ) {
+      const s = this.state();
+      const { workplaces } = housePreview(s, t);
+      for (const cell of area(s, t, HOUSE.radius)) {
+        if (cell === t || !cell.revealed) continue;
+        const active = workplaces.has(cell);
+        const color = active ? 0xffcf4b : 0xf9f4de;
+        g.fillStyle(color, active ? 0.3 : 0.06)
+          .lineStyle(active ? 3 : 1, color, 0.94)
+          .fillPoints(diamond(cell), true)
+          .strokePoints(diamond(cell), true);
+      }
+    }
+    if (
       t.revealed &&
       !this.overview &&
       (kind === "farm" || kind === "lumber") &&
@@ -1705,6 +1732,7 @@ export class ValleyScene extends Phaser.Scene {
       t.building === "manor",
       townCells(s, t).length === 4,
       this.reducedMotion.matches,
+      this.objects,
     );
   }
   public burst(t: Tile) {

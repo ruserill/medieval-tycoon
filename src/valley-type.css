@@ -1,0 +1,209 @@
+/* Measured against Cyrillic headings and tabular digits, including large stocks. */
+#app :is(button, input, .cost, .primary, .secondary, .resource-heading) {
+  font-variant-numeric: tabular-nums;
+}
+#app :is(h1, h2, h3) {
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+#app :is(.primary, .secondary, .tool) {
+  text-wrap: pretty;
+}
+#app .header-actions img {
+  display: block;
+  width: 70%;
+  height: 70%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+#app #do-action[data-action="tap"] > span {
+  flex: none;
+  white-space: nowrap;
+}
+#app #upgrade.multi-cost > span:last-child {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#app #upgrade .cost {
+  flex: none;
+}
+#app #modal .resource-heading > div {
+  min-width: 0;
+}
+#app #modal .resource-heading h2 {
+  overflow-wrap: anywhere;
+  margin-right: 0;
+  line-height: 1.15;
+}
+#app #modal .resource-total {
+  font-size: clamp(18px, 5.55vw, 30px);
+  letter-spacing: -0.02em;
+}
+#app #modal .import-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#app #modal .import-label:focus-within {
+  outline: 3px solid #066763;
+  outline-offset: 2px;
+}
+#app .tool-pic.illustration {
+  /* The 112 × 119 map sprites have transparent space above their base. */
+  overflow: clip;
+}
+#app .tool-pic.illustration img {
+  image-rendering: pixelated;
+  transform: translateY(-27%) scale(1.55);
+}
+#app .tool-pic.illustration img[data-art="forest"] {
+  transform: translateY(-17%) scale(1.19);
+}
+#app :is(.menu-row, .building-thumb, .tool-pic) img {
+  image-rendering: pixelated;
+}
+
+#app .house-yield {
+  display: grid;
+  gap: 4px;
+  margin-block: 4px 8px;
+  color: #654028;
+  font-size: 12px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+#app .house-yield b {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: #375329;
+  font-size: 14px;
+}
+#app .house-yield b img {
+  width: 20px;
+  height: 20px;
+}
+#app .house-yield b img + img {
+  margin-left: 6px;
+}
+#app .house-yield b.house-loss,
+#app .house-yield small {
+  color: #94391b;
+  font-weight: 700;
+}
+@media (min-width: 761px) and (max-width: 1050px) {
+  #app .game-layout.demo.growth .demo-nav .secondary {
+    font-size: 10px;
+    padding-inline: 1px;
+    min-width: 0;
+  }
+  #app #do-action[data-action="tap"] {
+    flex-direction: column;
+    padding: 6px 4px 8px;
+    justify-content: center;
+    font-size: 13px;
+    line-height: 1.18;
+    gap: 2px;
+  }
+  #app #upgrade.multi-cost {
+    padding-inline: 4px;
+  }
+  #app #upgrade.multi-cost > span:last-child {
+    gap: 3px;
+  }
+  #app #upgrade .resource-symbol {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-width: 760px) {
+  #app :is(#toast, #toast.visible),
+  #app:has(#gems-card:not([hidden])) #toast {
+    top: auto;
+    bottom: min(41dvh, 286px);
+    left: 50%;
+    right: auto;
+    width: max-content;
+    max-width: min(80vw, 400px);
+    transform: translateX(-50%);
+    min-height: 28px;
+    max-height: none;
+    padding: 6px 12px;
+    font-size: 11px;
+    text-wrap: balance;
+    z-index: 4;
+  }
+  #app:has(#toast.visible) .topbar .brand {
+    opacity: 1;
+  }
+  #app .inspector:has(.house-yield) #tile-description,
+  #app .inspector:has(.house-yield) .eyebrow {
+    display: none;
+  }
+  #app .house-yield {
+    font-size: 11px;
+    gap: 2px;
+    margin-block: 2px 3px;
+  }
+  #app .house-yield b {
+    font-size: 12px;
+  }
+  #app .house-yield b img {
+    width: 17px;
+    height: 17px;
+  }
+  #app .tool strong {
+    font-size: clamp(8px, 2.56vw, 12px);
+    line-height: 1.15;
+  }
+  #app .inspector:has(.production-panel) #do-action {
+    white-space: normal;
+    min-width: 0;
+    padding-inline: 5px;
+    text-align: center;
+    justify-content: center;
+    text-wrap: balance;
+    line-height: 1.15;
+    gap: 4px;
+  }
+  #app .inspector-body .primary {
+    font-size: 12px;
+  }
+  #app .inspector-body p,
+  #app .quest-card p {
+    font-size: 11px;
+    line-height: 1.32;
+  }
+  #app .game-layout.demo.growth .demo-nav .icon {
+    display: none;
+  }
+}
+@media (max-width: 475px) {
+  #app #modal h2 {
+    font-size: clamp(21px, 6.3vw, 28px);
+    line-height: 1.14;
+  }
+  #app #modal .resource-heading {
+    gap: 8px;
+  }
+  #app #modal .resource-heading .resource-symbol {
+    width: clamp(42px, 13vw, 56px);
+    height: auto;
+  }
+  #app #modal .resource-heading:has(.resource-total) {
+    padding-top: 15px;
+  }
+  #app #modal .resource-heading h2.resource-total {
+    font-size: clamp(17px, 5.35vw, 25px);
+  }
+  #app #modal .production {
+    gap: 5px;
+    margin-top: 12px;
+  }
+  #app .supply-link {
+    overflow-wrap: anywhere;
+  }
+}
