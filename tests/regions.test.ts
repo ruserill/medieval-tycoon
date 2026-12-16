@@ -15,6 +15,7 @@ import {
   landWork,
   MAP_SIZE,
   classicValley,
+  newGame,
   plotWork,
   reveal,
   stats,
@@ -74,18 +75,18 @@ describe("world charts", () => {
     expect(s.explored).toBe(before + 1);
     expect(s.resources.gold).toBe(gold - 1500);
     expect(initial.every((t, i) => s.tiles[i] === t)).toBe(true);
-    expect(s.tiles.length).toBe(5000);
+    expect(s.tiles.length).toBe(22500);
     expect(stats(s).income).toEqual(income);
     expect(extendWorld(s, s.tiles)).toBe(0);
     expect(s.tiles.slice(2500).every((t) => !t.revealed)).toBe(true);
     expect(visibleRuins(s).has(tile(s, 25, 0))).toBe(false);
     expect(chartBounds(s)).toEqual({
-      left: -25,
+      left: -75,
       right: 74,
-      top: -25,
-      bottom: 24,
+      top: -75,
+      bottom: 74,
     });
-    expect(atlasFrame(s, false)).toMatchObject({ width: 100, height: 50 });
+    expect(atlasFrame(s, false)).toMatchObject({ width: 150, height: 150 });
     expect(atlasFrame(s, true)).toMatchObject({ width: 461, height: 461 });
     expect(serialize(parseSave(serialize(s))!)).toEqual(serialize(s));
   });
@@ -140,8 +141,8 @@ describe("world charts", () => {
         y2 = y + Math.sign(y) * 5;
       expect(extendWorld(s, [t])).toBe(0);
       surveyed(s, t);
-      expect(extendWorld(s, [t])).toBe(3);
-      expect(charted(s)).toHaveLength(4);
+      expect(extendWorld(s, [t])).toBe(8);
+      expect(charted(s)).toHaveLength(9);
       expect(getTile(s, x2, y2)).toMatchObject({
         x: x2,
         y: y2,
@@ -159,6 +160,60 @@ describe("world charts", () => {
       Object.assign(c, { revealed: true, terrain: "grass" });
     expect(planRoad(s, a, b, { bend: "y" }).error).toMatch(/туман/i);
     expect(getTile(s, 25, 25)).toBeUndefined();
+  });
+
+  it("opens one complete ring per outer edge, even if exploration only goes east", () => {
+    const s = newGame(0, 7);
+    for (const size of [150, 250, 350, 450, 461]) {
+      const x = chartBounds(s).right - CHART_MARGIN;
+      const near = tile(s, x, 0);
+      near.revealed = true;
+      expect(extendWorld(s, [near])).toBe(0);
+      const edge = tile(s, x + 1, 0);
+      edge.revealed = true;
+      const before = s.tiles.length;
+      expect(extendWorld(s, [edge, edge])).toBeGreaterThan(0);
+      expect(s.tiles.length).toBe(size * size);
+      const lo = -Math.floor(size / 2);
+      const hi = lo + size - 1;
+      expect(chartBounds(s)).toEqual({
+        left: lo,
+        top: lo,
+        right: hi,
+        bottom: hi,
+      });
+      for (const x of [lo, 0, hi])
+        for (const y of [lo, 0, hi]) {
+          if (x || y) expect(tile(s, x, y).revealed).toBe(false);
+        }
+      expect(s.tiles.slice(before).every((t) => !t.revealed)).toBe(true);
+      expect(extendWorld(s, [edge])).toBe(0);
+    }
+    const last = tile(s, WORLD_RADIUS, 0);
+    last.revealed = true;
+    expect(extendWorld(s, [last])).toBe(0);
+    expect(s.tiles.length).toBe(WORLD_CELLS);
+  }, 20_000);
+
+  it("completes one-sided saves under fog and keeps previously paid work on the old frontier", () => {
+    const s = newGame(0, 7);
+    addChunk(s, chunkId(25, 0));
+    const road = tile(s, 25, 0);
+    Object.assign(road, { terrain: "grass", building: "road", revealed: true });
+    s.explored++;
+    const partial = tile(s, 26, 0);
+    partial.work = 1;
+    const loaded = restore(serialize(s), 0);
+    expect(loaded.invalid).toBe(false);
+    const n = loaded.state;
+    expect(charted(n)).toHaveLength(9);
+    expect(n.explored).toEqual(s.explored);
+    expect(n.resources).toEqual(s.resources);
+    expect(tile(n, 25, 0)).toEqual(road);
+    expect(tile(n, 26, 0)).toEqual(partial);
+    expect(n.tiles.slice(s.tiles.length).every((t) => !t.revealed)).toBe(true);
+    const save = serialize(n);
+    expect(serialize(restore(save, 0).state)).toBe(save);
   });
 
   it("keeps every quarter and stable ID independent of chart order", () => {

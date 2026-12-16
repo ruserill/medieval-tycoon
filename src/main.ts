@@ -414,7 +414,9 @@ scene.zoomChanged = (n, overview, global = false) => {
     $("#atlas-scale").textContent = global ? "К своим землям" : "Весь мир";
     $("#atlas-scale").setAttribute("aria-pressed", String(global));
     $("#atlas-hint").textContent = global
-      ? `До границы осталось ${CHART_MARGIN} клеток или меньше — соседний участок появится сам.`
+      ? Object.keys(state.chunks).length === CHUNKS.length
+        ? "Карта достигла границ мира"
+        : `Откройте клетку в ${CHART_MARGIN} шагах от края, и карта расширится во все стороны`
       : "Нажмите на участок, чтобы приблизить его";
   }
   $(".game-layout").classList.toggle("overview", overview);
@@ -500,7 +502,7 @@ function explore(t: Tile) {
     changed(`Деревня · +${number(DISCOVERY_GOLD)} золота · ${connection}`, t);
   } else changed("", t);
   if (state.tiles.length > before)
-    toast("Карта расширилась. Соседние земли теперь видны под туманом.");
+    toast("Карта расширилась во все стороны. Новые земли под туманом.");
 }
 function gather(t: Tile) {
   disarmTap();

@@ -19,6 +19,8 @@ import {
 } from "./balance.ts";
 import {
   type Chart,
+  chartRing,
+  charted,
   CHUNKS,
   chunkId,
   HOME_CHUNK,
@@ -876,29 +878,19 @@ export function addChunk(s: State, id: number, restoring = false) {
 // purchased. Never generate land from hovering, dragging or looking at ruins.
 export const CHART_MARGIN = SCOUT_RADIUS + IMPROVEMENTS.scouts.max;
 export function extendWorld(s: State, restored: Iterable<Tile>) {
-  let added = 0;
+  // Include all existing charts so a save from the previous, directional
+  // expansion keeps its frontier and fills in the missing sides on load.
+  const current = charted(s);
+  let ring = 0;
+  for (const c of current) ring = Math.max(ring, c.ring);
   for (const t of restored) {
-    if (!t.revealed) continue;
-    const c = CHUNKS[chunkId(t.x, t.y)];
-    if (
-      t.x >= c.left + CHART_MARGIN &&
-      t.x <= c.right - CHART_MARGIN &&
-      t.y >= c.top + CHART_MARGIN &&
-      t.y <= c.bottom - CHART_MARGIN
-    )
-      continue;
-    for (const x of [
-      Math.max(-WORLD_RADIUS, t.x - CHART_MARGIN),
-      Math.min(WORLD_RADIUS, t.x + CHART_MARGIN),
-    ]) {
-      for (const y of [
-        Math.max(-WORLD_RADIUS, t.y - CHART_MARGIN),
-        Math.min(WORLD_RADIUS, t.y + CHART_MARGIN),
-      ]) {
-        const id = chunkId(x, y);
-        if (s.chunks[id] === undefined && addChunk(s, id)) added++;
-      }
-    }
+    if (t.revealed) ring = Math.max(ring, chartRing(t.x, t.y, CHART_MARGIN));
+  }
+  if (current.length === (2 * ring + 1) ** 2) return 0;
+  let added = 0;
+  for (const c of CHUNKS) {
+    if (c.ring <= ring && s.chunks[c.id] === undefined && addChunk(s, c.id))
+      added++;
   }
   return added;
 }

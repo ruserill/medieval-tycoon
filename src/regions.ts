@@ -19,6 +19,14 @@ export const chunkId = (x: number, y: number) =>
   division(y) * across + division(x);
 export const HOME_CHUNK = chunkId(0, 0);
 
+// How many complete rings around the initial square cover this point and
+// its sight margin? The central chart is asymmetric (−25…24) by design.
+export function chartRing(x: number, y: number, margin = 0) {
+  const low = division(Math.max(-WORLD_RADIUS, Math.min(x, y) - margin));
+  const high = division(Math.min(WORLD_RADIUS, Math.max(x, y) + margin));
+  return Math.max(reach - low, high - reach);
+}
+
 export const CHUNKS = Array.from({ length: across ** 2 }, (_, id) => {
   const x = MAP_MIN + ((id % across) - reach) * MAP_SIZE;
   const y = MAP_MIN + (Math.floor(id / across) - reach) * MAP_SIZE;
@@ -26,7 +34,15 @@ export const CHUNKS = Array.from({ length: across ** 2 }, (_, id) => {
   const top = Math.max(-WORLD_RADIUS, y);
   const right = Math.min(WORLD_RADIUS, x + MAP_SIZE - 1);
   const bottom = Math.min(WORLD_RADIUS, y + MAP_SIZE - 1);
-  return { id, left, top, right, bottom, width: right - left + 1 };
+  return {
+    id,
+    ring: chartRing(left, top),
+    left,
+    top,
+    right,
+    bottom,
+    width: right - left + 1,
+  };
 });
 export type Chunk = (typeof CHUNKS)[number];
 

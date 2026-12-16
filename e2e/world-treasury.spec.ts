@@ -23,7 +23,7 @@ async function start(page: Page, initial?: string, query = "") {
   );
 }
 
-test("the eastern frontier appears only after the last tap and survives an atlas round trip and reload", async ({
+test("the entire first ring appears only after the last tap at the eastern edge and survives an atlas round trip and reload", async ({
   page,
 }) => {
   const s = demoWorld();
@@ -42,12 +42,12 @@ test("the eastern frontier appears only after the last tap and survives an atlas
   await button.click();
   const paid = await read(page);
   expect(paid.resources.gold).toBe(s.resources.gold - 1500);
-  expect(paid.chunks).toHaveLength(1);
+  expect(paid.chunks).toHaveLength(8);
   expect(paid.explored).toBe(s.explored + 1);
   await page.locator("#overview").click();
-  await expect(page.locator("#chart-size")).toContainText("100×50");
+  await expect(page.locator("#chart-size")).toContainText("150×150");
   await page.locator("#atlas-scale").click();
-  await expect(page.locator("#chart-size")).toContainText("2 из 121");
+  await expect(page.locator("#chart-size")).toContainText("9 из 121");
   // The uncharted corner cannot be selected in the world view.
   const box = (await game.boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.76, box.y + box.height / 2);
@@ -214,9 +214,9 @@ test.describe("phone controls", () => {
     await page.locator("#do-action").tap();
     await page.locator("#do-action").tap();
     await page.locator("#overview").tap();
-    await expect(page.locator("#chart-size")).toContainText("100×50");
+    await expect(page.locator("#chart-size")).toContainText("150×150");
     await page.locator("#atlas-scale").tap();
-    await expect(page.locator("#chart-size")).toContainText("2 из 121");
+    await expect(page.locator("#chart-size")).toContainText("9 из 121");
     await page.locator("#exit-demo").tap();
     await expect(page.locator("#strength")).toHaveText("1");
     expect(await read(page)).toEqual(before);
