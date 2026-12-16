@@ -218,6 +218,14 @@ function wheat(c: Ctx) {
 
 // Back-project each pixel into the square tile. The same 19-unit width
 // continues through all 16 junctions and meets the ends of the bridge.
+// Measured in unprojected tile coordinates. A courtyard mouth and the
+// street meeting it share exactly the same width, shoulders and rim.
+export const ROAD_RADIUS = 9.5;
+
+export function roadInk(distance: number) {
+  return distance > 8.2 ? "#834a2c" : distance > 7 ? "#ca893c" : "#f2bd6d";
+}
+
 function path(c: Ctx, mask: number) {
   c.translate(50, centre);
   for (let y = -24; y < 24; y++) {
@@ -232,9 +240,8 @@ function path(c: Ctx, mask: number) {
         alongY ? Math.abs(u) : Infinity,
         Math.hypot(u, v),
       );
-      if (distance > 9.5) continue;
-      c.fillStyle =
-        distance > 8.2 ? "#834a2c" : distance > 7 ? "#ca893c" : "#f2bd6d";
+      if (distance > ROAD_RADIUS) continue;
+      c.fillStyle = roadInk(distance);
       c.fillRect(x, y, 1, 1);
     }
   }

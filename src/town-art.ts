@@ -162,8 +162,8 @@ export function townTexture(scene: Phaser.Scene, s: State, t: Tile) {
     const colour = BANNERS[s.banner][1];
     if (alternate) paintIsoTown(c, capital, level, colour, withYard);
     else if (draw) {
-      if (capital) paintCapital(c, draw, level, colour);
-      else paintVillage(c, draw, level, centre.specialty);
+      if (capital) paintCapital(c, draw, level, colour, withYard);
+      else paintVillage(c, draw, level, centre.specialty, withYard);
     } else if (capital) capitalArt(c, level, colour);
     else hamlet(c, Math.min(20, level), centre.specialty);
     tex.refresh();

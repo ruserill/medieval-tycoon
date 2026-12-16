@@ -2,9 +2,14 @@ import { farmstead } from "./iso-town";
 import type Phaser from "phaser";
 import { TOWN_GROUND, TOWN_HEIGHT, TOWN_WIDTH } from "./town-art";
 import { nearest } from "./pixel-sprites";
+import { ROAD_RADIUS, roadInk } from "./pixel-terrain";
 
 type Ctx = CanvasRenderingContext2D;
 type Point = [number, number];
+// Pairs of gates facing each corner of the 2×2 lot, in courtyardRoads order.
+const BACK = (1 << 7) | (1 << 0);
+const RIGHT = (1 << 1) | (1 << 2);
+const LEFT = (1 << 5) | (1 << 6);
 type Stamp = (
   x: number,
   y: number,
@@ -57,7 +62,13 @@ function meadow(dot: Stamp, pedestal: boolean) {
 
 // A patch of packed earth is formed by the union of a handful of round
 // footprints. The distance is measured on the ground, before foreshortening.
-function lanes(dot: Stamp, capital: boolean, level: number, iso: boolean) {
+function lanes(
+  dot: Stamp,
+  capital: boolean,
+  level: number,
+  iso: boolean,
+  roads: number,
+) {
   const edge = new Float32Array(192 * 96).fill(Infinity);
   function patch(cx: number, cy: number, radius: number) {
     const extent = radius + 3;
@@ -179,14 +190,57 @@ function lanes(dot: Stamp, capital: boolean, level: number, iso: boolean) {
       );
     if (level >= 9) trail(8, [32, 5], [47, 11], [60, 8], [66, 5]);
   }
-  for (let y = -46; y <= 46; y++)
-    for (let x = -half(y) + 2; x < half(y) - 2; x++) {
+  // Follow the walls and merge into the existing soil before applying
+  // any edging. Even when two approaches meet, there is only one outline.
+  if (roads) {
+    const width = capital ? 12 : 9;
+    if (roads & (1 << 0)) trail(width, [24, -36], [13, -30], [9, -24]);
+    if (roads & (1 << 7)) trail(width, [-24, -36], [-11, -29], [9, -24]);
+    if (roads & BACK) trail(width, [9, -24], [13, -15], [13, -6], [18, 4]);
+    if (roads & (1 << 1)) trail(width, [72, -12], [56, -4], [47, 0]);
+    if (roads & (1 << 2)) trail(width, [72, 12], [56, 4], [47, 0]);
+    if (roads & RIGHT) trail(width, [47, 0], [32, 1], [18, 4]);
+    if (!capital && roads & (BACK | RIGHT))
+      trail(7, [18, 4], [7, 11], [-8, 14], [-15, 12]);
+    if (roads & (1 << 3))
+      trail(width, [24, 36], [11, 29], [2, 21], iso ? [-5, 18] : [-13, 17]);
+    if (roads & (1 << 4))
+      trail(width, [-24, 36], [-12, 30], iso ? [-4, 21] : [-15, 21]);
+    if (roads & (1 << 5)) trail(width, [-72, 12], [-56, 4], [-47, 1]);
+    if (roads & (1 << 6)) trail(width, [-72, -12], [-56, -4], [-47, 1]);
+    if (roads & LEFT) trail(width, [-47, 1], [-29, 3], [-18, -2]);
+  }
+  for (let y = -48; y < 48; y++)
+    for (let x = -half(y); x < half(y); x++) {
       const dist = edge[(y + 48) * 192 + x + 96];
-      if (dist > 2) continue;
-      const k = fleck(x >> 1, y),
-        grain = fleck(x, y);
-      const d = dist + ((k & 7) - 4) * 0.35;
+      if (dist > 2 && !roads) continue;
+      const k = fleck(x >> 1, y);
+      let d = dist + ((k & 7) - 4) * 0.35;
+      // Inverse 2:1 projection at the pixel centre. The two entrances
+      // along each edge sit 24 units either side of the midpoint.
+      const ax = Math.abs(x + 0.5) / 2,
+        ay = Math.abs(y + 0.5);
+      const inset = 48 - ax - ay;
+      const offset = Math.abs(Math.abs(ax - ay) - 24);
+      if (roads && inset < 12 && offset < 15) {
+        const outer = ax > ay ? 1 : 0;
+        const bit =
+          y < 0 ? (x < 0 ? 7 - outer : outer) : x < 0 ? 4 + outer : 3 - outer;
+        if (roads & (1 << bit)) {
+          // Keep the street pixel-perfect for the shared edge, then taper
+          // into the irregular path: its distance field is √2 times larger.
+          const blend = Math.max(0, (inset - 2) / 10);
+          const rim = (offset - ROAD_RADIUS) * Math.SQRT2;
+          d = rim + (Math.min(d, 5) - rim) * blend;
+          if (d > 0) continue;
+          if (inset < 2 || (k & 15) > blend * 16) {
+            dot(x, y, roadInk(ROAD_RADIUS + d / Math.SQRT2));
+            continue;
+          }
+        }
+      }
       if (d > 0) continue;
+      const grain = fleck(x, y);
       const ink =
         d > -0.9
           ? "#9c8b32"
@@ -249,12 +303,6 @@ function flowers(dot: Stamp, x: number, y: number) {
   dot(x - 1, y - 4, "#fff8c6", 3, 2);
   dot(x, y - 3, "#ef9833");
   dot(x + 3, y - 2, "#d5e75f", 1, 2);
-}
-
-// Road bits run clockwise from the north-east exit at (24, −36).
-// The well-trodden south-west gate is always open, including on cards.
-function openings(level: number, roads: number) {
-  return level < 9 ? 0 : (roads & 255) | (1 << 4);
 }
 
 function enclosure(dot: Stamp, entrances: number) {
@@ -321,7 +369,7 @@ export function paintCourtyard(
     c.fillRect(x, y, w, h);
   };
   meadow(dot, pedestal);
-  lanes(dot, capital, level, iso);
+  lanes(dot, capital, level, iso, roads);
   if (level <= 11) {
     if (iso) {
       const { house: home, barn, hay } = farmstead(capital, level);
@@ -329,20 +377,21 @@ export function paintCourtyard(
       if (level >= 8) footing(dot, home.x - 25, home.y - 1, 17, 11);
       if (capital || level >= 9) footing(dot, barn.x, barn.y, barn.w, barn.d);
       if (level >= 6) footing(dot, hay.x, hay.y, hay.w, hay.d);
-      if (capital && level < 8) flowers(dot, -68, 2);
-      if (capital && level < 11) flowers(dot, 70, 2);
+      if (capital && level < 8 && !(roads & LEFT)) flowers(dot, -68, 2);
+      if (capital && level < 11 && !(roads & RIGHT)) flowers(dot, 70, 2);
       if (!capital) {
-        flowers(dot, -42, 6);
-        flowers(dot, 10, 20);
+        if (!(roads & LEFT)) flowers(dot, -42, 6);
+        if (!(roads & (1 << 3))) flowers(dot, 10, 20);
         if (level < 6) flowers(dot, 32, 14);
       }
     } else {
-      if (capital && level < 11) flowers(dot, -69, 5);
-      if (capital && level < 9) flowers(dot, 65, 6);
-      if (!capital && level < 5) flowers(dot, 15, 21);
+      if (capital && level < 11 && !(roads & LEFT)) flowers(dot, -69, 5);
+      if (capital && level < 9 && !(roads & RIGHT)) flowers(dot, 65, 6);
+      if (!capital && level < 5 && !(roads & (1 << 3))) flowers(dot, 15, 21);
     }
   }
-  if (level >= 9) enclosure(dot, openings(level, roads));
+  // The foot gate stays open, but only a real street widens its approach.
+  if (level >= 9) enclosure(dot, roads | (1 << 4));
 }
 
 export function courtyardTexture(
@@ -354,7 +403,7 @@ export function courtyardTexture(
   roads = 0,
 ) {
   const rank = Math.min(12, level);
-  const mask = openings(level, roads);
+  const mask = roads & 255;
   const suffix = mask ? "-" + mask : "";
   const key = foreground
     ? `town-yard-${foreground}${suffix}`

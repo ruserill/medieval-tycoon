@@ -55,7 +55,6 @@ import {
   canDemolish,
   isRoute,
   isWorkshop,
-  earthworksPlan,
   clearTerrain,
   DISCOVERY_GOLD,
   IMPROVEMENTS,
@@ -110,6 +109,7 @@ import { demolish, demolitionPlan, resumeFarming } from "./demolition";
 import {
   buildRoad,
   planRoad,
+  type RoadPlan,
   endpointError,
   type Axis,
   repairPlan,
@@ -121,7 +121,6 @@ import {
   workshopPanel,
   buildingsMenu,
   clearancePanel,
-  clearLabel,
   demolitionLabel,
   demolitionPanel,
   roadPanel,
@@ -178,7 +177,7 @@ if (!demo && storageAvailable) {
 let selected = getTile(state, 0, 0)!;
 let tool: Tool = "inspect";
 let quick = false;
-type TapAction = "restore" | "build" | "clear" | "sow" | "demolish" | "replace";
+type TapAction = "restore" | "build" | "sow" | "demolish" | "replace";
 let pendingTap: { tile: Tile; tool: Tool; action: TapAction } | undefined;
 let lastTick = Date.now();
 let lastSave = 0;
@@ -295,14 +294,8 @@ const scene = new ValleyScene(
       previous?.tile === t &&
       previous.tool === tool &&
       previous.action === action
-    ) {
-      if (
-        action === "clear" &&
-        earthworksPlan(state, [t]).price > state.resources.gold
-      )
-        return showMenu("clear");
+    )
       return performTap(action);
-    }
     if (action) pendingTap = { tile: t, tool, action };
     if (tool === "road") {
       if (tapped) pickRoad(t);
@@ -528,11 +521,9 @@ function tapAction(t: Tile): TapAction | undefined {
   if (tool !== "inspect")
     return !quick && !buildError(state, t, tool) ? "build" : undefined;
   if (t.ruined) return "restore";
-  // Production buildings have a dedicated action in the inspector. Tapping
-  // the building again to check its yield must never remove it.
-  if (isWorkshop(t) || isCraft(t.building)) return;
+  // Inspecting a resource or producer repeatedly must never remove it.
+  if (canClear(t) || isWorkshop(t) || isCraft(t.building)) return;
   if (canDemolish(t)) return "demolish";
-  if (canClear(t)) return "clear";
   if (t.fallow) return "sow";
   if (!t.building && stats(state).fields.has(t)) return "demolish";
 }
@@ -544,20 +535,10 @@ function tapHint(t: Tile, action: TapAction) {
   if (action === "build")
     return again + (tool === "forest" ? "посадить лес" : "построить");
   if (action === "sow") return again + "возобновить посев";
-  if (action === "clear") {
-    const { price } = earthworksPlan(state, [t]);
-    if (price > state.resources.gold)
-      return "Для расчистки нужны землекопы · " + number(price) + " золота";
-    return (
-      again +
-      clearLabel(t).toLowerCase() +
-      (price ? " и нанять землекопов за " + number(price) + " золота" : "")
-    );
-  }
   if (action === "replace") {
     const plan = selectedRoadPlan();
     if (plan.error) return plan.error;
-    if (plan.earthworks.price) return again + "проверить условия замены";
+    if (roadClearsLand(plan)) return again + "проверить условия замены";
     return (
       again + "заменить здание дорогой за " + number(plan.price) + " золота"
     );
@@ -583,11 +564,7 @@ function performTap(action: TapAction) {
     if (tool !== "inspect" && tool !== "road") place(selected, tool);
     return;
   }
-  if (action === "replace") {
-    const plan = selectedRoadPlan();
-    if (plan.error) return fail(plan.error);
-    return requestRoad(!plan.earthworks.price);
-  }
+  if (action === "replace") return requestRoad();
   tick();
   if (action === "restore") {
     const e = restoreLandmark(state, selected);
@@ -607,16 +584,6 @@ function performTap(action: TapAction) {
         : "Ферма сможет засеять этот луг.",
     );
   }
-  if (action === "clear") {
-    const clay = state.clay;
-    const error = clearTerrain(state, selected, true);
-    if (error) return fail(error);
-    const gain = state.clay - clay;
-    return changed(
-      "Земля расчищена." +
-        (gain ? ` +${gain} глины. В запасе — ${state.clay}.` : ""),
-    );
-  }
   const building = selected.building;
   const error = demolish(state, selected);
   if (error) return fail(error);
@@ -625,6 +592,18 @@ function performTap(action: TapAction) {
     building
       ? "Участок освобождён."
       : "Пшеница убрана. Посев можно возобновить в карточке луга.",
+  );
+}
+
+function confirmClearance() {
+  tick();
+  const clay = state.clay;
+  const error = clearTerrain(state, selected, true);
+  if (error) return fail(error);
+  const gain = state.clay - clay;
+  changed(
+    "Земля расчищена." +
+      (gain ? ` +${gain} глины. В запасе — ${state.clay}.` : ""),
   );
 }
 
@@ -674,14 +653,26 @@ function selectedRoadPlan() {
   });
 }
 
-function requestRoad(confirmed = false) {
+// A hired crew makes levelling free, but losing a hill still needs consent.
+function roadClearsLand(plan: RoadPlan) {
+  return (
+    plan.earthworks.hills > 0 || plan.sites.some((t) => t.terrain === "forest")
+  );
+}
+
+function requestRoad(source: "map" | "card" | "confirm" = "map") {
   if (tool !== "road") return;
   tick();
   const from = scene.roadStart;
   const t = selected;
+  const confirmed = source === "confirm";
   if (!confirmed) pickedBend = undefined;
   const quote = selectedRoadPlan();
-  if (!confirmed && (!from || quote.turn || quote.earthworks.price)) {
+  if (!from && source === "map" && quote.error) return fail(quote.error);
+  if (
+    !confirmed &&
+    (source === "card" || quote.turn || (quote.price && roadClearsLand(quote)))
+  ) {
     roadPreview(t);
     renderInspector();
     renderArt();
@@ -966,8 +957,7 @@ function renderArt() {
       selected,
     );
     if (withYard) {
-      const roads =
-        level >= 9 ? courtyardRoads(state, townMidpoint(state, selected)) : 0;
+      const roads = courtyardRoads(state, townMidpoint(state, selected));
       composite = courtyardTexture(
         scene,
         capital,
@@ -1076,7 +1066,7 @@ $("#tile-action").addEventListener("click", (e) => {
   if (action === "clear" || action === "demolish") showMenu(action);
   if (action === "sow" || action === "build" || action === "restore")
     performTap(action);
-  if (action === "replace" && tool === "road") requestRoad();
+  if (action === "replace" && tool === "road") requestRoad("card");
 });
 $("#tile-detail").addEventListener("click", (e) => {
   const id = (e.target as Element).closest("button")?.id;
@@ -1167,8 +1157,8 @@ $("#help").addEventListener("click", () =>
   <li><strong>Найдите соседей.</strong> На новой карте у поселения четыре клетки с общим уровнем. За восстановление всей деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню. Для дороги с поворотом выберите один из двух путей. На разорванной дороге выберите «Восстановить связь», чтобы увидеть цену ремонта. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. На открытой реке появится мост. Второе нажатие по той же свободной клетке строит один участок. Для отмены нажмите × или Esc. Подключённая деревня даёт 35 жителей и доход.</li>
   <li><strong>Развивайте долину.</strong> Столица и деревни могут вырасти до уровня ${LEVEL_CAP}. Нажатие на подключённую деревню добавляет к её развитию столько очков, сколько у вас силы клика. Когда шкала заполнится, повысьте уровень деревни в карточке. В летописи каждое нажатие считается один раз. Со 2-го уровня деревни выберите занятие жителей. Хлебопашцы и лесники помогают соседним хозяйствам, торговцы приносят больше золота.</li>
   <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. На речном лугу с цветами урожай вдвое выше. Ферму, лесопилку и шахту можно улучшить дважды. Общий участок приносит доход один раз по лучшей выработке. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
-  <li><strong>Расчистите участок.</strong> В режиме «Исследовать» нажмите на открытый лес или камни и выберите действие в карточке. Вырубка бесплатна. Для камней один раз наймите землекопов за ${number(IMPROVEMENTS.earthworks.price)} золота, в том числе при прокладке дороги. Золотые жилы и шахты защищены от расчистки и сноса.</li>
-  <li><strong>Подтвердите действие.</strong> Выберите клетку для стройки, расчистки или сноса. Нажмите на неё ещё раз для подтверждения или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем.</li>
+  <li><strong>Расчистите участок.</strong> В карточке клетки выберите «Вырубить лес» или «Убрать камни» и подтвердите расчистку. Повторные нажатия на лес и холм безопасны. Если через них пройдёт дорога, игра попросит подтвердить маршрут. Вырубка бесплатна. Землекопов нанимают один раз за ${number(IMPROVEMENTS.earthworks.price)} золота. Золотые жилы и шахты защищены от расчистки и сноса.</li>
+  <li><strong>Подтвердите действие.</strong> Для стройки или сноса дома нажмите на клетку ещё раз или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем.</li>
   <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Исследовать». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Фермы и лесопилки сносятся только через карточку. Поместье и деревни защищены.</li>
   <li><strong>Следите за запасами.</strong> Нажмите на еду вверху, чтобы увидеть норму для ваших жителей. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на 30%. Урожай и золото за клик сохраняются.</li>
   <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите сад, часовню или мельницу. Для дохода нужна дорога. Эти постройки защищены от сноса даже до восстановления.</li>
@@ -1530,13 +1520,15 @@ $("#modal-body").addEventListener("click", (e) => {
       return;
     }
     $<HTMLDialogElement>("#modal").close();
-    if (button.id === "road-confirm") requestRoad(true);
+    if (button.id === "road-confirm") requestRoad("confirm");
     return;
   }
   if (panel === "demolish" || panel === "clear") {
     const action = panel;
     $<HTMLDialogElement>("#modal").close();
-    if (button.id === action + "-confirm") performTap(action);
+    if (action === "clear" && button.id === "clear-confirm") confirmClearance();
+    if (action === "demolish" && button.id === "demolish-confirm")
+      performTap("demolish");
     return;
   }
   if (button.dataset.build) {

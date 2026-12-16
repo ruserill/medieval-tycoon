@@ -688,9 +688,10 @@ export function paintCapital(
   draw: Paint,
   level: number,
   colour: string,
+  withYard = false,
 ) {
   if (level < 12) return eldersCourt(c, draw, level, colour);
-  royalCourt(c, draw, level, colour);
+  royalCourt(c, draw, level, colour, withYard);
 }
 
 // A village remains a small working farmstead throughout the first chapter.
@@ -700,6 +701,7 @@ export function paintVillage(
   draw: Paint,
   level: number,
   specialty?: Specialty,
+  withYard = false,
 ) {
   if (level === 0) {
     patch(c, 0, 0, 87, "#716071");
@@ -710,7 +712,7 @@ export function paintVillage(
     draw(c, "hill", 37, 10, 22);
     return;
   }
-  if (level >= 12) return villageStreet(c, draw, level, specialty);
+  if (level >= 12) return villageStreet(c, draw, level, specialty, withYard);
   earlyVillage(c, draw, level, specialty);
 }
 
@@ -1355,10 +1357,12 @@ function eldersCourt(c: Ctx, draw: Paint, level: number, colour: string) {
 
 // The courtyard stays inside a 2×2 square. Later stages replace buildings in
 // the same three plots instead of hiding the eight possible street ends.
-function plaza(c: Ctx, paved: boolean, capital = false) {
+function plaza(c: Ctx, paved: boolean, capital: boolean, withYard: boolean) {
   if (paved) patch(c, 0, 0, 62, "#d1b998");
-  if (capital) countryLane(c, true);
-  else {
+  // A shared 2×2 courtyard already leads through the gate. Only the
+  // standalone sprites need an entrance baked into the foreground.
+  if (!withYard && capital) countryLane(c, true);
+  else if (!withYard) {
     const path: Point[] = [
       [-24, 35],
       [-21, 24],
@@ -1934,12 +1938,18 @@ function signpost(c: Ctx, x: number, y: number) {
 
 // The three outlying plots have distinct silhouettes. When a trade changes,
 // it replaces the previous occupant of its plot.
-function villageStreet(c: Ctx, draw: Paint, level: number, role?: Specialty) {
+function villageStreet(
+  c: Ctx,
+  draw: Paint,
+  level: number,
+  role: Specialty | undefined,
+  withYard: boolean,
+) {
   const trim =
     role === "wood" ? "#3f9767" : role === "gold" ? "#c73541" : "#3687ad";
   yard(c, false);
-  if (level >= 13) plaza(c, level >= 19);
-  else countryLane(c, false);
+  if (level >= 13) plaza(c, level >= 19, false, withYard);
+  else if (!withYard) countryLane(c, false);
   if (level >= 16) plinth(c, 0, -11, 32);
   shadow(c, -2, -12, 25);
   if (level < 17) goldenHome(c, draw, 0, -8, 55, trim);
@@ -2090,9 +2100,15 @@ function highCourt(c: Ctx, draw: Paint, level: number, colour: string) {
 
 // Keep the original meeting place and two plots as the capital changes.
 // There is space between the hall, the eastern tower and both trade counters.
-function royalCourt(c: Ctx, draw: Paint, level: number, colour: string) {
+function royalCourt(
+  c: Ctx,
+  draw: Paint,
+  level: number,
+  colour: string,
+  withYard: boolean,
+) {
   yard(c, true);
-  plaza(c, level >= 16, true);
+  plaza(c, level >= 16, true, withYard);
   shadow(c, -35, -13, 28);
   shadow(c, 47, -11, 20);
   if (level < 17) {

@@ -828,16 +828,19 @@ export class ValleyScene extends Phaser.Scene {
             .setOrigin(0.5, 26 / 58),
         );
     }
-    // A single, continuous 2×2 ground plane. Keep it below actual street
-    // connections and walkers, entirely outside the sprite hit tests.
+    // The four quarters share one ground plane. Their approaches are
+    // already joined to the footpaths below the fence and building shadows.
+    const courtyards = new Set<Tile>();
     for (const t of sorted) {
-      if (!t.revealed || !isTownCentre(t) || townCells(s, t).length !== 4)
-        continue;
+      if (!t.revealed || !isTownCentre(t)) continue;
       const { capital, level, alternate, withYard } = courtyardStyle(s, t);
       if (!withYard) continue;
+      const quarters = townCells(s, t);
+      if (quarters.length !== 4) continue;
+      for (const quarter of quarters) courtyards.add(quarter);
       const midpoint = townMidpoint(s, t);
       const at = position(midpoint);
-      const gates = level >= 9 ? courtyardRoads(s, midpoint) : 0;
+      const gates = courtyardRoads(s, midpoint);
       const key = courtyardTexture(
         this,
         capital,
@@ -872,7 +875,7 @@ export class ValleyScene extends Phaser.Scene {
     const paths = this.add.graphics();
     this.world.add(paths);
     for (const t of sorted) {
-      if (!t.revealed || !t.building) continue;
+      if (!t.revealed || !t.building || courtyards.has(t)) continue;
       const p = position(t);
       if (t.building === "bridge") {
         this.world.add(

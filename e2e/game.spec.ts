@@ -421,6 +421,9 @@ test("two endpoints preview the price and buy one continuous road across the riv
   expect(await gold(page)).toBe(start);
   await page.screenshot({ path: "test-results/road-preview.png" });
   await click(6, 0);
+  await expect(page.locator("#modal")).toContainText("На пути вырубят лес");
+  expect(await gold(page)).toBe(start);
+  await page.locator("#road-confirm").click();
   expect(await gold(page)).toBe(start - 48);
   await expect(page.locator("#route-info")).toContainText("начало");
   await click(6, 0);
@@ -469,6 +472,31 @@ function productiveValley() {
 }
 test.describe("construction on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("repeated touches leave wild trees and hills intact with a hired crew", async ({
+    page,
+  }) => {
+    const s = productiveValley();
+    s.improvements.earthworks = 1;
+    getTile(s, 0, 1)!.terrain = "hill";
+    getTile(s, 1, 0)!.terrain = "forest";
+    await load(page, serialize(s));
+    const { point } = await map(page);
+    const before = await saved(page);
+    for (const [x, y, label] of [
+      [0, 1, "Убрать камни"],
+      [1, 0, "Вырубить лес"],
+    ] as const) {
+      const p = point(x, y);
+      for (let i = 0; i < 4; i++) await page.touchscreen.tap(p.x, p.y);
+      await expect(page.locator("#tap-hint")).toBeHidden();
+      await expect(page.locator("#modal")).toBeHidden();
+      await expect(page.locator("#do-action")).toHaveText(label);
+      await page.locator("#do-action").tap();
+      await page.locator("#clear-cancel").tap();
+      expect(await saved(page)).toEqual(before);
+    }
+  });
+
   test("the farm needs a side road, surrounding fields are planted automatically and a mill uses corner forests", async ({
     page,
   }) => {
@@ -1136,6 +1164,9 @@ test.describe("village crossing on a phone", () => {
     await page.locator("[data-tool=road]").tap();
     await page.touchscreen.tap(first.x, first.y);
     await page.touchscreen.tap(last.x, last.y);
+    await expect(page.locator("#modal")).toContainText("На пути вырубят лес");
+    await expect(page.locator("#population")).toHaveText("80");
+    await page.locator("#road-confirm").tap();
     await expect(page.locator("#population")).toHaveText("115");
     await expect(page.locator("#gold-rate")).toHaveText("+304 / 9 с");
     expect(await gold(page)).toBe(7752);
@@ -1309,9 +1340,39 @@ test("earthworks for a long road are quoted once, require approval and survive a
   const again = await map(page);
   await road.click();
   await again.click(0, 3, 2);
-  await expect(page.locator("#modal")).toBeHidden();
+  await expect(page.locator("#modal")).toContainText("2 глины");
+  await expect(page.locator(".road-price .cost")).toHaveText(["8", "8"]);
+  expect(await saved(page)).toEqual(paid);
+  await page.locator("#road-confirm").click();
   expect(await gold(page)).toBe(234);
   expect((await saved(page)).clay).toBe(6);
+});
+
+test("a road clearing trees needs approval even for one tile or a straight path", async ({
+  page,
+}) => {
+  const s = productiveValley();
+  getTile(s, 0, 2)!.terrain = "forest";
+  await load(page, serialize(s));
+  const { click } = await map(page);
+  const before = await saved(page);
+  const road = page.locator("[data-tool=road]");
+  await road.click();
+  await click(0, 2, 2);
+  await expect(page.locator("#modal")).toContainText("вырубят лес");
+  await page.locator("#road-cancel").click();
+  expect(await saved(page)).toEqual(before);
+  await page.keyboard.press("Escape");
+  await road.click();
+  await click(0, 0);
+  await click(0, 3);
+  await expect(page.locator("#modal")).toContainText("вырубят лес");
+  expect(await saved(page)).toEqual(before);
+  await page.locator("#road-confirm").click();
+  expect(await gold(page)).toBe(s.resources.gold - 24);
+  expect((await saved(page)).tiles).toContainEqual(
+    expect.objectContaining({ x: 0, y: 2, building: "road", terrain: "grass" }),
+  );
 });
 
 test("gold mines and deposits survive repeat taps, the inspector and road construction", async ({
@@ -1740,7 +1801,7 @@ test.describe("direct confirmation on a small phone", () => {
   });
 });
 
-test("only a second tap on the same plot confirms construction and clearing, with no repeated charges", async ({
+test("repeat taps confirm construction and house removal but never clear a hill or planted forest", async ({
   page,
 }) => {
   const s = productiveValley();
@@ -1779,10 +1840,19 @@ test("only a second tap on the same plot confirms construction and clearing, wit
   await click(0, 2);
   await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
   expect(await gold(page)).toBe(29950);
-  await click(1, 2);
-  await expect(hint).toContainText("19 000");
-  expect((await saved(page)).improvements.earthworks).toBe(0);
-  await click(1, 2);
+  const beforeHill = await saved(page);
+  await click(1, 2, 3);
+  await expect(hint).toBeHidden();
+  await expect(page.locator("#modal")).toBeHidden();
+  await expect(page.locator("#do-action")).toHaveText("Убрать камни");
+  expect(await saved(page)).toEqual(beforeHill);
+  await page.locator("#do-action").click();
+  await expect(page.locator("#modal")).toContainText("19 000");
+  await page.locator("#clear-cancel").click();
+  await click(1, 2, 2);
+  expect(await saved(page)).toEqual(beforeHill);
+  await page.locator("#do-action").click();
+  await page.locator("#clear-confirm").click();
   await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
   const after = await saved(page);
   expect(after.improvements.earthworks).toBe(1);
@@ -1791,9 +1861,14 @@ test("only a second tap on the same plot confirms construction and clearing, wit
   await page.locator("[data-tool=forest]").click();
   await click(0, 2, 2);
   await page.keyboard.press("Escape");
-  await click(0, 2);
-  await expect(hint).toContainText("вырубить лес");
-  await click(0, 2);
+  const beforeForest = await saved(page);
+  await click(0, 2, 3);
+  await expect(hint).toBeHidden();
+  await expect(page.locator("#modal")).toBeHidden();
+  await expect(page.locator("#do-action")).toHaveText("Вырубить лес");
+  expect(await saved(page)).toEqual(beforeForest);
+  await page.locator("#do-action").click();
+  await page.locator("#clear-confirm").click();
   await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
   expect(await gold(page)).toBe(10250);
 });
