@@ -57,6 +57,7 @@ import {
 
 import { celebrate } from "./festival";
 import { courtyardTexture } from "./courtyard";
+import { courtyardRoads } from "./pixel-terrain";
 import {
   TOWN_WIDTH,
   TOWN_HEIGHT,
@@ -834,8 +835,17 @@ export class ValleyScene extends Phaser.Scene {
         continue;
       const { capital, level, alternate, withYard } = courtyardStyle(s, t);
       if (!withYard) continue;
-      const at = position(townMidpoint(s, t));
-      const key = courtyardTexture(this, capital, level, alternate);
+      const midpoint = townMidpoint(s, t);
+      const at = position(midpoint);
+      const gates = level >= 9 ? courtyardRoads(s, midpoint) : 0;
+      const key = courtyardTexture(
+        this,
+        capital,
+        level,
+        alternate,
+        undefined,
+        gates,
+      );
       this.world.add(
         this.add
           .image(at.x, at.y, key)

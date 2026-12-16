@@ -337,6 +337,34 @@ function street(a: Tile, b: Tile) {
   );
 }
 
+// Clockwise from the upper-right side of the diamond. Each pair is
+// the offset of an inside quarter and the step across its outside edge.
+// The town may occupy any orientation relative to its saved anchor.
+const COURTYARD_EDGES = [
+  [0, 0, 0, -1],
+  [1, 0, 0, -1],
+  [1, 0, 1, 0],
+  [1, 1, 1, 0],
+  [1, 1, 0, 1],
+  [0, 1, 0, 1],
+  [0, 1, -1, 0],
+  [0, 0, -1, 0],
+] as const;
+
+export function courtyardRoads(s: State, midpoint: Pick<Tile, "x" | "y">) {
+  if (Number.isInteger(midpoint.x) || Number.isInteger(midpoint.y)) return 0;
+  const left = Math.floor(midpoint.x),
+    top = Math.floor(midpoint.y);
+  let mask = 0;
+  for (const [bit, [x, y, dx, dy]] of COURTYARD_EDGES.entries()) {
+    const n = getTile(s, left + x + dx, top + y + dy);
+    if (!n?.revealed || !n.building) continue;
+    const quarter = getTile(s, left + x, top + y);
+    if (quarter?.revealed && street(quarter, n)) mask |= 1 << bit;
+  }
+  return mask;
+}
+
 export function drawRoad(
   scene: Phaser.Scene,
   world: Phaser.GameObjects.Container,

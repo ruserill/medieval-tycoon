@@ -1,0 +1,318 @@
+import { test, expect, type Page } from "@playwright/test";
+import { getTile, newGame } from "../src/game";
+import { SAVE_KEY, serialize } from "../src/save";
+
+const now = Date.parse("2026-01-01T12:00:00Z");
+async function show(page: Page, route = "") {
+  await page.goto("/" + route);
+  await expect(page.locator("#tile-image")).toHaveAttribute(
+    "src",
+    /^data:image/,
+  );
+  await page.evaluate(() => document.fonts.ready);
+}
+const rows = async (page: Page) =>
+  page
+    .locator("#resources-list button:visible")
+    .evaluateAll((buttons) =>
+      buttons.map((b) => b.getAttribute("data-resource")),
+    );
+const list = (page: Page) => page.locator("#resources-list");
+const toggle = (page: Page) => page.locator("#resources-toggle");
+const drawer = async (page: Page) => {
+  await toggle(page).click();
+  await expect(list(page)).toBeVisible();
+};
+const save = (page: Page) =>
+  page.evaluate((key) => localStorage.getItem(key), SAVE_KEY);
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date(now));
+});
+
+test("currency badges stay outside the stock list, which supports the keyboard and never spends a resource", async ({
+  page,
+}) => {
+  await show(page);
+  const initial = await save(page);
+  await expect(page.locator("#gems-card")).toBeVisible();
+  await expect(page.locator("button.gold")).toBeVisible();
+  await expect(page.locator("#supply-heading")).toBeHidden();
+  await expect(page.locator("#food-warning")).toBeHidden();
+  await expect(page.locator("#gift-ready")).toBeHidden();
+  await toggle(page).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("button.population")).toBeFocused();
+  expect(await rows(page)).toEqual(["population", "strength"]);
+  await page.keyboard.press("End");
+  await expect(page.locator("#strength-card")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(toggle(page)).toBeFocused();
+  await expect(list(page)).toBeHidden();
+  await drawer(page);
+  await page.locator("#gems-card").click();
+  await expect(list(page)).toBeHidden();
+  await expect(page.locator("#gem-balance")).toHaveText("10");
+  await page.locator("#modal-close").click();
+  await drawer(page);
+  await page.locator("button.gold").click();
+  await expect(list(page)).toBeHidden();
+  await expect(page.locator("#modal-body")).toContainText("Золото");
+  expect(await save(page)).toBe(initial);
+});
+
+test("the art tour shows both courtyards changing at every early level, with farm and mill unlocks, and never changes the save", async ({
+  page,
+}) => {
+  // Swapping all 22 town textures in sequence also runs on software WebGL.
+  test.setTimeout(240000);
+  await show(page);
+  const initial = await save(page);
+  await show(page, "?demo=art&level=1");
+  const picture = page.locator("#tile-image");
+  const seen = new Set<string>();
+  for (const [spot, kind] of [
+    ["0", "manor"],
+    ["1", "village"],
+  ]) {
+    await page.locator("[data-spot='" + spot + "']").click();
+    for (let i = 0; i < 11; i++) {
+      const n = kind === "manor" ? i + 1 : 11 - i;
+      if (i > 0)
+        await page
+          .locator(kind === "manor" ? "#art-next" : "#art-back")
+          .click();
+      await expect(picture).toHaveAttribute(
+        "data-composite",
+        new RegExp("^town-yard-town-" + kind + "-" + n + "-"),
+      );
+      const url = await picture.getAttribute("src");
+      expect(seen.has(url!)).toBe(false);
+      seen.add(url!);
+      if (kind === "manor" && [5, 6, 7, 8, 11].includes(n)) {
+        await drawer(page);
+        expect(await rows(page)).toEqual([
+          ...(n >= 6 ? ["food"] : []),
+          ...(n >= 8 ? ["wood"] : []),
+          "clay",
+          "population",
+          "strength",
+        ]);
+        await page.keyboard.press("Escape");
+      }
+    }
+  }
+  expect(seen.size).toBe(22);
+  await page.locator("#art-iso").click();
+  await expect(picture).toHaveAttribute("data-art", /^town-iso-village-1/);
+  await expect(picture).not.toHaveAttribute("data-composite", /.+/);
+  await page.locator("#art-yard").click();
+  await expect(picture).toHaveAttribute(
+    "data-composite",
+    /^town-yard-town-village-1/,
+  );
+  expect(await save(page)).toBe(initial);
+});
+
+test("quarry, storehouse and ledger agree on the first cost in stone", async ({
+  page,
+}) => {
+  await show(page, "?demo=levels&level=13");
+  await drawer(page);
+  await expect(page.locator("#stone")).toHaveText("3 000");
+  await expect(page.locator("#stone-rate")).toHaveText("+11 / 9 с");
+  await expect(page.locator("button.iron")).toBeHidden();
+  await page.locator("button.stone").click();
+  await expect(page.locator("#modal-body")).toContainText("Запаса хватает");
+  await page.locator("#modal-body [data-stock]").click();
+  await expect(page.locator(".stock-row")).toHaveCount(1);
+  await page.locator("[data-workplace=quarry]").click();
+  await expect(page.locator("#tile-title")).toHaveText("Каменоломня");
+  await page.locator("[data-ledger=manor]").click();
+  await expect(
+    page.locator(".ledger-line").filter({ hasText: "Камень" }),
+  ).toContainText("3 000 / 3 000");
+  await page.locator("#modal-close").click();
+  await page.locator("#upgrade").click();
+  await expect(page.locator(".chapter-head h2")).toHaveText("14 → 15");
+  await drawer(page);
+  await expect(page.locator("#stone")).toHaveText("0");
+  await expect(page.locator("#gems-card")).toBeVisible();
+});
+
+test("a paid forest tier needs confirmation and updates both gains", async ({
+  page,
+}) => {
+  await show(page, "?demo=forests");
+  const income = page.locator(".forest-yield");
+  await expect(income).toContainText("+1,1 золота");
+  const timber = await page.locator("#wood-rate").textContent();
+  await page.locator("#grow-forest").click();
+  await expect(page.locator(".forest-rates")).toContainText("+1 → +2");
+  await page.locator("#forest-cancel").click();
+  await expect(income).toContainText("+1,1 золота");
+  await page.locator("#grow-forest").click();
+  await page.locator("#forest-confirm").click();
+  await expect(page.locator("#tile-title")).toHaveText("Густой лес");
+  await expect(income).toContainText("+2,2 золота");
+  await expect(page.locator("#wood-rate")).not.toHaveText(timber!);
+  await page.locator("#grow-forest").click();
+  await page.locator("#forest-confirm").click();
+  await page.locator("#grow-forest").click();
+  await page.locator("#forest-confirm").click();
+  await expect(page.locator("#gems")).toHaveText("90");
+  await expect(page.locator("#tile-title")).toHaveText("Заповедный лес");
+});
+
+test("stock and currency controls line up without clipping on small phones and wide screens", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const s = newGame(now, 7);
+  s.level = 249;
+  s.resources.gold = 80430000000000;
+  s.resources.food = 13800000000;
+  s.resources.wood = 5520000000;
+  s.improvements.earthworks = 1;
+  s.clay = 14;
+  s.gems.balance = 12345;
+  for (const id of Object.keys(s.materials) as (keyof typeof s.materials)[])
+    s.materials[id] = 122_345_600_000;
+  await page.addInitScript(
+    ([k, raw]) => localStorage.setItem(k, raw),
+    [SAVE_KEY, serialize(s)],
+  );
+  await show(page);
+  await drawer(page);
+  expect(await rows(page)).toEqual([
+    "food",
+    "wood",
+    "stone",
+    "iron",
+    "brick",
+    "resin",
+    "copper",
+    "sand",
+    "glass",
+    "clay",
+    "population",
+    "strength",
+  ]);
+  await expect(
+    list(page).locator('[data-resource="iron"] .goods-name'),
+  ).toHaveText("Железо");
+  for (const [width, height] of [
+    [320, 568],
+    [359, 672],
+    [360, 740],
+    [375, 667],
+    [390, 844],
+    [455, 760],
+    [536, 680],
+    [760, 400],
+    [768, 1024],
+    [1080, 720],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const el = (q: string) => document.querySelector<HTMLElement>(q)!;
+            const controls = [
+              ".topbar .brand",
+              "#gems-card",
+              "button.gold",
+              "#resources-toggle",
+              "#help",
+              "#settings",
+            ]
+              .map(el)
+              .filter((e) => e.clientWidth > 0);
+            const problems: string[] = [];
+            const boxes = controls.map((e) => e.getBoundingClientRect());
+            controls.forEach((e, i) => {
+              const r = boxes[i];
+              if (
+                r.left < 0 ||
+                r.right > innerWidth ||
+                e.scrollWidth > e.clientWidth + 1
+              )
+                problems.push("width " + (e.id || e.className));
+              if (i && boxes[i - 1].right > r.left)
+                problems.push("overlap " + (e.id || e.className));
+              if (
+                Math.abs(
+                  r.y + r.height / 2 - (boxes[0].y + boxes[0].height / 2),
+                ) > 1
+              )
+                problems.push("baseline " + e.id);
+            });
+            const panel = el("#resources-list"),
+              box = panel.getBoundingClientRect();
+            if (
+              box.left < 0 ||
+              box.right > innerWidth ||
+              box.bottom > innerHeight ||
+              panel.scrollWidth > panel.clientWidth + 1
+            )
+              problems.push("panel");
+            const lines = Array.from(
+              panel.querySelectorAll<HTMLButtonElement>("button:not([hidden])"),
+            );
+            const base = lines[0]
+              .querySelector("img")!
+              .getBoundingClientRect().left;
+            for (const line of lines) {
+              const img = line.querySelector("img")!.getBoundingClientRect();
+              const label = line
+                .querySelector(".goods-name")!
+                .getBoundingClientRect();
+              const amount = line.children[1].getBoundingClientRect();
+              if (
+                Math.abs(img.left - base) > 0.5 ||
+                amount.right > img.left ||
+                label.right > amount.left ||
+                line.scrollWidth > line.clientWidth + 1
+              )
+                problems.push(line.dataset.resource!);
+            }
+            return problems;
+          }),
+        { message: "Viewport " + width + " × " + height },
+      )
+      .toEqual([]);
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.locator("#strength-card").click({ timeout: 5000 });
+  await expect(page.locator("#modal-body")).toContainText("Сила клика");
+});
+
+test("a new seed survives reload and a poor harvest highlights the dropdown only when food is in use", async ({
+  page,
+}) => {
+  const s = newGame(now, 100);
+  s.level = 7;
+  getTile(s, 0, 0)!.taps = 40;
+  await page.addInitScript(
+    ([k, raw]) => {
+      if (!localStorage.getItem(k)) localStorage.setItem(k, raw);
+    },
+    [SAVE_KEY, serialize(s)],
+  );
+  await show(page);
+  await expect(page.locator("#food-warning")).toBeVisible();
+  await drawer(page);
+  await expect(page.locator("#food-effect")).toHaveText("−30%");
+  expect(await rows(page)).toEqual(["food", "population", "strength"]);
+  await page.locator("#settings").click();
+  await expect(list(page)).toBeHidden();
+  await expect(page.locator(".map-edition")).toContainText(
+    "Новая карта · Долина 100",
+  );
+  await page.reload();
+  await expect(page.locator("#food-warning")).toBeVisible();
+  expect(JSON.parse((await save(page))!).worldSeed).toBe(100);
+});

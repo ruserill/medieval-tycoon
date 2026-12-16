@@ -25,7 +25,7 @@ export const emptyStock = (): Stock => ({
 });
 export const MATERIAL_NAME: Record<Material, string> = {
   stone: "Камень",
-  iron: "Кованое железо",
+  iron: "Железо",
   brick: "Кирпич",
   resin: "Смола",
   copper: "Медь",

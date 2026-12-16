@@ -4,6 +4,7 @@ import { stockPanel, ledgerPanel, forestPanel } from "./goods-ui";
 import Phaser from "phaser";
 import { setTownLook, townTexture, courtyardStyle } from "./town-art";
 import { courtyardTexture } from "./courtyard";
+import { courtyardRoads } from "./pixel-terrain";
 
 import "./style.css";
 import "./treasury.css";
@@ -60,6 +61,7 @@ import {
   IMPROVEMENTS,
   getTile,
   townCentre,
+  townMidpoint,
   townCells,
   isConnected,
   LEVEL_NAMES,
@@ -958,23 +960,34 @@ function selectedArt(t: Tile) {
 function renderArt() {
   const img = $<HTMLImageElement>("#tile-image");
   const name = selectedArt(selected);
-  if (img.dataset.art === name && img.hasAttribute("src")) return;
-  img.dataset.art = name;
-  delete img.dataset.composite;
+  let composite: string | undefined;
   if (selected.revealed && name.startsWith("town-")) {
     const { capital, level, alternate, withYard } = courtyardStyle(
       state,
       selected,
     );
-    if (withYard)
-      img.dataset.composite = courtyardTexture(
+    if (withYard) {
+      const roads =
+        level >= 9 ? courtyardRoads(state, townMidpoint(state, selected)) : 0;
+      composite = courtyardTexture(
         scene,
         capital,
         level,
         alternate,
         name,
+        roads,
       );
+    }
   }
+  if (
+    img.dataset.art === name &&
+    img.dataset.composite === composite &&
+    img.hasAttribute("src")
+  )
+    return;
+  img.dataset.art = name;
+  if (composite) img.dataset.composite = composite;
+  else delete img.dataset.composite;
   $(".tile-art").classList.toggle("has-courtyard", !!img.dataset.composite);
   $(".tile-art").classList.toggle("town-pedestal", name.startsWith("town-"));
   $(".tile-art").classList.toggle(
@@ -1165,12 +1178,12 @@ $("#settings").addEventListener("click", () => {
   const sound = `<label class="quick"><input id="bells" type="checkbox" ${state.bellsMuted ? "" : "checked"}/> Колокола при повышении уровня</label>`;
   if (demo) {
     modal(
-      `<h2>Пробная долина</h2>${sound}<p>Это отдельная карта. При перезагрузке она вернётся в исходное состояние. Сохранение вашей игры останется прежним.</p><a class="primary" href="/">К моей игре ${icon("arrow")}</a><a class="secondary" href="?gallery=towns">Альбом посёлков</a><a href="?demo=${demo.name}" class="secondary">Начать проверку заново</a>`,
+      `<h2>Пробная долина</h2>${sound}<p>Это отдельная карта. При перезагрузке она вернётся в исходное состояние. Сохранение вашей игры останется прежним.</p><a class="primary" href="/">К моей игре ${icon("arrow")}</a><a class="secondary" href="/art/courtyard/comparison.png">Деревня и столица рядом</a><a class="secondary" href="/art/courtyard/settlements-1-11.zip" download>Скачать 22 спрайта</a><a href="?demo=${demo.name}" class="secondary">Начать проверку заново</a>`,
     );
     return;
   }
   modal(
-    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p class="map-edition">${getTile(state, 0, 0)?.biome ? "Новая карта · Долина " + state.worldSeed : "Сохранён стартовый участок прежней карты. Чтобы начать в новой долине, выберите «Начать новую историю»."}</p><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?gallery=towns">Альбом посёлков · эскизы до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
+    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p class="map-edition">${getTile(state, 0, 0)?.biome ? "Новая карта · Долина " + state.worldSeed : "Сохранён стартовый участок прежней карты. Чтобы начать в новой долине, выберите «Начать новую историю»."}</p><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?demo=art&level=${Math.min(11,state.level)}">Деревня и столица · уровни 1–11</a><a class="secondary" href="?gallery=towns">Архив эскизов до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
   );
   function download(data: string, filename: string) {
     const url = URL.createObjectURL(

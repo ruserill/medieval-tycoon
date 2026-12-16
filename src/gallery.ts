@@ -44,7 +44,7 @@ $("#app").innerHTML = `
  <main>
   <div class="topline">Альбом королевства &nbsp; / &nbsp; Поселения 2 × 2</div>
   <div class="album-title"><div><h1>${title}</h1>
-   <p>${drafts ? "Десять ранних направлений. У каждого есть руины и девять уровней. Для игры выбран более скромный сельский двор." : 'Сравните три эскизных пути до 20-го уровня. <a href="/art/levels.png" target="_blank" rel="noopener">Посмотреть 18 игровых обликов для уровней 1–9 →</a>'}</p></div>
+   <p>${drafts ? "Десять ранних направлений. У каждого есть руины и девять уровней. Для игры выбран более скромный сельский двор." : 'Сравните три эскизных пути до 20-го уровня. <a href="?demo=art&level=9">Сравнить деревню и столицу в игре →</a> · <a href="/art/courtyard/settlements-1-11.zip" download>Скачать 22 игровых спрайта</a>'}</p></div>
    <button id="zip">Скачать ${names.length * count} PNG ↓</button></div>
   <section class="study">
     <article><div id="hero"></div><div class="stepper"><button id="prev" aria-label="Назад">←</button><input id="level" type="range" min="0" max="${count - 1}" aria-label="Уровень поселения"/><button id="next" aria-label="Дальше">→</button></div></article>
@@ -107,7 +107,7 @@ function refresh() {
     names[chosen] +
     " · " +
     caption(rank) +
-    (drafts ? " · Архив" : rank >= 10 ? " · Эскиз" : "");
+    (drafts ? " · Архив" : " · Эскиз");
   $("#detail").textContent = label(chosen, rank);
   $("#subtitle").textContent = drafts
     ? DESIGNS[chosen].detail
@@ -295,9 +295,7 @@ function progressionSheet(plan: number, cargo: Specialty) {
   c.fillStyle = edge;
   c.fillRect(52, height - 65, width - 104, 1);
   text(
-    plan === 0
-      ? "В игре доступны уровни 1–9. Уровни 10–20 показаны в эскизах."
-      : "Вариант для сравнения. Все 20 уровней показаны в эскизах.",
+    "Эскизы развития деревни. Игровые дворы можно сравнить на пробной карте.",
     54,
     height - 27,
     "17px sans-serif",

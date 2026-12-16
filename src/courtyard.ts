@@ -1,3 +1,4 @@
+import { farmstead } from "./iso-town";
 import type Phaser from "phaser";
 import { TOWN_GROUND, TOWN_HEIGHT, TOWN_WIDTH } from "./town-art";
 import { nearest } from "./pixel-sprites";
@@ -90,7 +91,46 @@ function lanes(dot: Stamp, capital: boolean, level: number, iso: boolean) {
         );
     }
   }
-  if (capital) {
+  if (iso && level <= 11) {
+    const { house: home, barn, hay } = farmstead(capital, level);
+    if (capital) {
+      // A broad parade ground, with the two gables facing the common hearth.
+      patch(-3, -7, 44);
+      patch(-23, -4, 34);
+      patch(19, -4, 37);
+      patch(barn.x, -9, 24);
+      trail(14, [-17, -6], [2, 11], [-3, 21], [-24, 35]);
+      if (level >= 5) trail(7, [-18, 1], [-28, 11], [-43, 17]);
+      if (level >= 8) patch(home.x - 30, -6, 17);
+    } else {
+      // Follow the long eave, bend around the flower bed, then meet the gate.
+      patch(home.x, -4, 21);
+      patch(-28, -7, 15);
+      trail(
+        level >= 3 ? 7 : 5,
+        [-20, -6],
+        [-29, 3],
+        [-25, 9],
+        [-6, 14],
+        [-4, 22],
+        [-13, 30],
+        [-24, 35],
+      );
+      if (level === 5) trail(6, [-28, 6], [-35, 13], [-42, 19]);
+      if (level >= 6) trail(5, [-29, 3], [-32, 10], [-35, 14]);
+      if (level === 7 || level === 8) trail(5, [31, 2], [36, -3], [35, -14]);
+      if (level >= 4) trail(5, [-8, 14], [7, 11], [19, 4], [32, 2], [43, 5]);
+      if (level >= 8) patch(home.x - 30, -6, 17);
+      if (level >= 9) {
+        patch(barn.x, -9, 19);
+        trail(8, [28, 5], [34, -3], [36, -11]);
+      }
+    }
+    if (level >= 6) {
+      patch(hay.x + 1, hay.y - 7, 22);
+      trail(7, [23, 5], [hay.x, hay.y - 6]);
+    }
+  } else if (capital) {
     patch(-5, -2, 40);
     patch(-32, -7, 34);
     patch(36, -8, 30);
@@ -211,43 +251,61 @@ function flowers(dot: Stamp, x: number, y: number) {
   dot(x + 3, y - 2, "#d5e75f", 1, 2);
 }
 
-// The eight approaches to the block lie at x = ±24 and ±72. Keep the
-// weaving between entrances on the two near edges, below all road layers.
-function wattle(dot: Stamp, side: number, start: number, end: number) {
-  const post = "#593020";
-  const step = (x: number, z: number, ink: string, w = 1, h = 1) =>
-    dot(side > 0 ? x : x * -1 - w, 44 - Math.floor(x / 2) - z, ink, w, h);
-  for (let a = start; a <= end; a += 2) {
-    step(a, 0, "#60792b", 2, 2);
-    step(a, 6, post, 2, 6);
-    const front = (a - start) % 8 < 4;
-    step(a, 5, front ? "#ffd082" : "#d98a40", 2);
-    step(a, 4, front ? "#b76532" : "#83442a", 2);
-    step(a, 2, front ? "#bf7336" : "#edab53", 2);
-  }
-  for (let a = start; a <= end; a += 6) {
-    step(a, 8, post, 3, 9);
-    step(a + 1, 7, "#c77439", 1, 7);
-    step(a, 8, "#ffcf83", 2);
-    step(a, 4, "#e4994e", 3);
-    step(a, 2, "#8d4829", 3);
-  }
+// Road bits run clockwise from the north-east exit at (24, −36).
+// The well-trodden south-west gate is always open, including on cards.
+function openings(level: number, roads: number) {
+  return level < 9 ? 0 : (roads & 255) | (1 << 4);
 }
 
-function tipFence(dot: Stamp) {
-  // A low V at the very front of the diamond stays clear of both gates.
-  for (let x = -6; x <= 6; x++) {
-    const y = 45 - Math.floor(Math.abs(x) / 2);
-    dot(x, y - 5, "#673821", 1, 6);
-    dot(x, y - 4, "#ed9f4d");
-    dot(x, y - 2, "#c37933");
-    if (x % 6 === 0) {
-      const h = x === 0 ? 9 : 5;
-      dot(x - 1, y - h, "#5e3220", 3, h + 1);
-      dot(x, y - h, "#d2823a", 1, h);
-      dot(x - 1, y - h, "#ffcf83", 2);
+function enclosure(dot: Stamp, entrances: number) {
+  function side(
+    horizontal: number,
+    front: boolean,
+    inner: number,
+    outer: number,
+  ) {
+    const lit = front === horizontal < 0;
+    const step = (x: number, z: number, ink: string, width = 1, height = 1) => {
+      const y =
+        (front ? 1 : -1) * (46 - Math.floor((x + Math.floor(width / 2)) / 2));
+      dot(horizontal > 0 ? x : -x - width, y - z, ink, width, height);
+    };
+    function rails(start: number, end: number) {
+      for (let x = start; x < end; x += 2) {
+        step(x, 0, "#53752b", 2);
+        step(x, 2, "#693921", 2);
+        step(x, 3, lit ? "#d28b44" : "#ba6c36", 2);
+        step(x, 4, "#693921", 2);
+        step(x, 5, lit ? "#eba453" : "#c37933", 2);
+      }
+      const spans = Math.max(1, Math.round((end - start) / 12));
+      for (let i = 0; i <= spans; i++) {
+        const x = start + 2 * Math.round(((end - start) * i) / (2 * spans));
+        if (end - start < 8 && x !== 0 && x !== 92) continue;
+        step(x - 1, 6, "#502b23", 3, 7);
+        step(x, 5, lit ? "#d67c37" : "#a5532a", 1, 5);
+        step(x - 1, 6, "#ffcf83", 2);
+        step(x - 1, 5, "#b76532");
+        step(x, 1, "#8d4829");
+      }
     }
+    // A gate has room for the 19-unit road and both end posts. The
+    // shadow-side post projects six pixels into a lane on screen.
+    let start = 0;
+    for (const [bit, at] of [
+      [inner, 22],
+      [outer, 70],
+    ]) {
+      if (!(entrances & (1 << bit))) continue;
+      rails(start, at - (front ? 18 : 12));
+      start = at + (front ? 12 : 18);
+    }
+    rails(start, 92);
   }
+  side(1, false, 0, 1);
+  side(-1, false, 7, 6);
+  side(1, true, 3, 2);
+  side(-1, true, 4, 5);
 }
 
 export function paintCourtyard(
@@ -256,6 +314,7 @@ export function paintCourtyard(
   level: number,
   iso = true,
   pedestal = true,
+  roads = 0,
 ) {
   const dot: Stamp = (x, y, ink, w = 1, h = 1) => {
     c.fillStyle = ink;
@@ -263,38 +322,27 @@ export function paintCourtyard(
   };
   meadow(dot, pedestal);
   lanes(dot, capital, level, iso);
-  if (level > 11) return;
-  if (iso) {
-    if (capital) {
-      footing(dot, -28, -5, 28, 28);
-      footing(
-        dot,
-        42,
-        -5,
-        level === 1 ? 14 : level >= 9 ? 18 : 20,
-        level >= 9 ? 20 : 16,
-      );
+  if (level <= 11) {
+    if (iso) {
+      const { house: home, barn, hay } = farmstead(capital, level);
+      footing(dot, home.x, home.y, home.d, home.w);
+      if (level >= 8) footing(dot, home.x - 25, home.y - 1, 17, 11);
+      if (capital || level >= 9) footing(dot, barn.x, barn.y, barn.w, barn.d);
+      if (level >= 6) footing(dot, hay.x, hay.y, hay.w, hay.d);
+      if (capital && level < 8) flowers(dot, -68, 2);
+      if (capital && level < 11) flowers(dot, 70, 2);
+      if (!capital) {
+        flowers(dot, -42, 6);
+        flowers(dot, 10, 20);
+        if (level < 6) flowers(dot, 32, 14);
+      }
     } else {
-      footing(
-        dot,
-        0,
-        -1,
-        level >= 10 ? 28 : 24,
-        level === 1 ? 20 : level >= 10 ? 26 : 24,
-      );
-      if (level >= 9) footing(dot, 57, 8, 18, 20);
+      if (capital && level < 11) flowers(dot, -69, 5);
+      if (capital && level < 9) flowers(dot, 65, 6);
+      if (!capital && level < 5) flowers(dot, 15, 21);
     }
   }
-  const leftFree = iso
-    ? level < 5 || (!capital && level >= 8)
-    : !capital || level < 5 || level > 8;
-  const rightFree = iso ? capital || level < 6 : !capital || level < 8;
-  if (leftFree) wattle(dot, -1, 36, 48);
-  if (rightFree) wattle(dot, 1, 36, 48);
-  if (capital && level < 11) flowers(dot, -69, 5);
-  if (capital && level < 9) flowers(dot, 65, 6);
-  tipFence(dot);
-  if (!capital && level < 5) flowers(dot, 15, 21);
+  if (level >= 9) enclosure(dot, openings(level, roads));
 }
 
 export function courtyardTexture(
@@ -303,17 +351,20 @@ export function courtyardTexture(
   level: number,
   iso: boolean,
   foreground?: string,
+  roads = 0,
 ) {
   const rank = Math.min(12, level);
+  const mask = openings(level, roads);
+  const suffix = mask ? "-" + mask : "";
   const key = foreground
-    ? `town-yard-${foreground}`
-    : `yard-${capital ? "capital" : "village"}-${iso ? "iso" : "classic"}-${rank}`;
+    ? `town-yard-${foreground}${suffix}`
+    : `yard-${capital ? "capital" : "village"}-${iso ? "iso" : "classic"}-${rank}${suffix}`;
   if (!scene.textures.exists(key)) {
     const tex = scene.textures.createCanvas(key, TOWN_WIDTH, TOWN_HEIGHT)!;
     const c = tex.context;
     c.imageSmoothingEnabled = false;
     c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
-    paintCourtyard(c, capital, level, iso, !!foreground);
+    paintCourtyard(c, capital, level, iso, !!foreground, mask);
     if (foreground)
       c.drawImage(
         scene.textures.get(foreground).getSourceImage() as HTMLCanvasElement,

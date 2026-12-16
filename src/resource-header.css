@@ -1,5 +1,7 @@
 /* One row of controls. Only the two currencies stay on the map. */
 #app .topbar {
+  /* A fully expanded stock list can extend over the bottom toolbar. */
+  z-index: 6;
   --bar-height: 78px;
   --control: 52px;
   --currency-icon: 40px;
