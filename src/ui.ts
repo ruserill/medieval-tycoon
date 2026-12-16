@@ -209,7 +209,7 @@ export function firstRoute(s: State, info: Info) {
 function upgradeNeeds(s: State, cost: Resources, harvest: number) {
   const units = { gold: "золота", wood: "древесины", food: "еды" };
   const shortages = RESOURCE_KEYS.filter((r) => cost[r] > s.resources[r]).map(
-    (r) => `${(cost[r] - s.resources[r]).toLocaleString("ru-RU")} ${units[r]}`,
+    (r) => `${number(Math.ceil(cost[r] - s.resources[r]))} ${units[r]}`,
   );
   let advice = "";
   if (s.resources.wood < cost.wood && !stats(s).income.wood)
@@ -362,9 +362,9 @@ function housePanel(s: State, t: Tile, info: Info) {
     : "";
   const result =
     gold < 0
-      ? `<b class="house-loss">${resourceImage("gold")} −${rateNumber(-gold)} золота / 9 с</b>`
+      ? `<b class="house-loss">${resourceImage("gold")} −${rateNumber(-gold)} золота / 9 сек</b>`
       : p.connected
-        ? `<b>${resourceImage("population")} +${HOUSE.residents} ${resourceImage("gold")} +${rateNumber(gold)} ${resourceDelta} / 9 с</b>`
+        ? `<b>${resourceImage("population")} +${HOUSE.residents} ${resourceImage("gold")} +${rateNumber(gold)} ${resourceDelta} / 9 сек</b>`
         : "<b>Без дороги дом пустует</b>";
   let harvest = "";
   if (p.delta.food < 0) {
@@ -373,8 +373,8 @@ function housePanel(s: State, t: Tile, info: Info) {
       harvestsToStock(s.resources.food, p.harvest, target, foodDecay(s)) ===
       null;
     const warning = short
-      ? `Урожай ${rateNumber(p.harvest)} · Для уровня нужно ${fieldsForStock(target, foodDecay(s))} еды за 9 с`
-      : `Дом займёт поле · Урожай ${rateNumber(p.delta.food)} / 9 с`;
+      ? `Урожай ${rateNumber(p.harvest)} · Для уровня нужно ${fieldsForStock(target, foodDecay(s))} еды за 9 сек`
+      : `Дом займёт поле · Урожай ${rateNumber(p.delta.food)} / 9 сек`;
     harvest = `<small>${warning}</small>`;
   }
   return `<div class="house-yield">${result}<span>${slots}${jobs}</span>${harvest}</div>`;
@@ -413,7 +413,7 @@ function productionPanel(s: State, t: Tile, b: "farm" | "lumber", info: Info) {
     }
   const production = b === "farm" ? p.food : p.wood;
   const output = p.connected
-    ? `${production >= 0 ? "+" : ""}${rateNumber(production)} ${b === "farm" ? "еды" : "древесины"} / 9 с`
+    ? `${production >= 0 ? "+" : ""}${rateNumber(production)} ${b === "farm" ? "еды" : "древесины"} / 9 сек`
     : "Нужна дорога";
   const shared = p.sources.length - p.fresh.length;
   return `<div class="production-panel"><div class="neighbours${radius > 1 ? " extended" : ""}" aria-hidden="true">${cells.join("")}</div><div>
@@ -445,7 +445,7 @@ function minePanel(
       info.supply.percent &&
       `Еда ${percentLabel(info.supply.percent)}`,
   ].filter(Boolean);
-  return `<div class="forest-yield mine-yield"><div>${resourceImage("gold")}<b>+${rateNumber(actual)} золота</b><span>/ ${TICK_SECONDS} с</span></div>
+  return `<div class="forest-yield mine-yield"><div>${resourceImage("gold")}<b>+${rateNumber(actual)} золота</b><span>/ ${TICK_SECONDS} сек</span></div>
     <small>${effects.join(" · ")}</small></div>`;
 }
 
@@ -463,7 +463,7 @@ function siteButton(s: State, t: Tile, b: Buildable) {
         ? "Посадить лес"
         : BUILDINGS[b].name;
   const caption = isGoldMine(b)
-    ? `+${rateNumber(goldMineYield(s, b))} за ${TICK_SECONDS} с · ${b === "royalMine" ? "без дороги" : "у дороги"}`
+    ? `+${rateNumber(goldMineYield(s, b))} за ${TICK_SECONDS} сек · ${b === "royalMine" ? "без дороги" : "у дороги"}`
     : b === "tower"
       ? `Обзор · радиус ${towerRadius(s)}`
       : b === "road" && t.terrain !== "grass"
@@ -861,7 +861,7 @@ export function tilePanel(
       kicker = `${FOREST_CAPTIONS[stage].toUpperCase()} · СТУПЕНЬ ${stage} / ${stages.length}`;
       const yieldWood = timberYield(s);
       const rate = (kind.income * (100 + info.supply.percent)) / 100;
-      yieldPanel = `<div class="forest-yield forest-income"><div>${resourceImage("gold")}<b>+${rateNumber(rate)} золота</b><span>/ 9 с</span></div>${info.supply.percent ? `<small>Базовый доход +${kind.income} · еда ${percentLabel(info.supply.percent)}</small>` : ""}${info.timber.has(t) ? `<div>${resourceImage("wood")}<b>+${rateNumber((info.plots.get(t)!.total * (100 + info.supply.percent)) / 100)} древесины</b><span>/ 9 с</span></div>` : ""}</div>`;
+      yieldPanel = `<div class="forest-yield forest-income"><div>${resourceImage("gold")}<b>+${rateNumber(rate)} золота</b><span>/ 9 сек</span></div>${info.supply.percent ? `<small>Базовый доход +${kind.income} · еда ${percentLabel(info.supply.percent)}</small>` : ""}${info.timber.has(t) ? `<div>${resourceImage("wood")}<b>+${rateNumber((info.plots.get(t)!.total * (100 + info.supply.percent)) / 100)} древесины</b><span>/ 9 сек</span></div>` : ""}</div>`;
       description = `Лес приносит золото без дороги. ${info.timber.has(t) ? "Лесопилка получает" : "Соседняя лесопилка получит"} ещё ${number(yieldWood)} ед. древесины до бонусов.`;
       if (next && (tool === "inspect" || tool === "forest")) {
         detail +=
@@ -981,7 +981,7 @@ export function tilePanel(
     const scope = `Радиус ${WINDMILL_RADIUS} · полей ${fields.length}`;
     tag = t.ruined ? "Заброшено" : active ? "Урожай ×2" : "Нужна дорога";
     kicker = `${scope}${shared ? " · общих " + shared : ""}`;
-    yieldPanel = `<div class="forest-yield mill-yield"><div>${resourceImage("food")}<b>${active ? "С полей" : "Возможная прибавка"} +${rateNumber(bonus)}</b><span>/ ${TICK_SECONDS} с</span></div>
+    yieldPanel = `<div class="forest-yield mill-yield"><div>${resourceImage("food")}<b>${active ? "С полей" : "Возможная прибавка"} +${rateNumber(bonus)}</b><span>/ ${TICK_SECONDS} сек</span></div>
       <small>${shared ? "Общие поля удваиваются один раз." : "Урожай ×2 · радиус " + WINDMILL_RADIUS + " клеток"}</small></div>`;
   }
   const actions =
@@ -1020,7 +1020,7 @@ function incomeChange(income: Price) {
     )
     .join("");
   return change
-    ? `<div class="clear-yield">Изменение дохода за ${TICK_SECONDS} с${change}</div>`
+    ? `<div class="clear-yield">Изменение дохода за ${TICK_SECONDS} сек${change}</div>`
     : "";
 }
 
@@ -1060,7 +1060,7 @@ export function gemBuildingConfirmation(
       <span>В казне ${gemCost(s.gems.balance)}</span>
       <span>Останется ${gemCost(s.gems.balance - price)}</span></div></div>
     ${stats(s).fields.has(t) ? '<p class="short">Здесь растёт пшеница. Украшение займёт поле и уменьшит урожай.</p>' : ""}
-    <p class="hint">${mine ? `База · ${number(goldMineBase(s, building))} золота за ${TICK_SECONDS} с. Работает без дороги. Снести шахту нельзя.` : "При сносе гемы не возвращаются."}</p>
+    <p class="hint">${mine ? `База · ${number(goldMineBase(s, building))} золота за ${TICK_SECONDS} сек. Работает без дороги. Снести шахту нельзя.` : "При сносе гемы не возвращаются."}</p>
     <div class="clear-buttons"><button id="decoration-cancel" class="secondary">Отмена</button>
     <button id="decoration-confirm" class="primary">Купить за ${gemCost(price)}</button></div>`;
 }
@@ -1226,11 +1226,11 @@ export const extraTools: Buildable[] = [
 function buildingDescription(s: State, b: Buildable) {
   if (b === "house") {
     const { free, limit } = stats(s).housing;
-    return `У дороги · +${HOUSE.residents} жителя. За 9 с семья даёт ${HOUSE.gold} золота, в двух клетках от фермы, лесопилки или шахты — ${HOUSE.gold + HOUSE.jobBonus}. Свободно мест ${free} из ${limit}.`;
+    return `У дороги · +${HOUSE.residents} жителя. За 9 сек семья даёт ${HOUSE.gold} золота, в двух клетках от фермы, лесопилки или шахты — ${HOUSE.gold + HOUSE.jobBonus}. Свободно мест ${free} из ${limit}.`;
   }
   if (b === "tower") return towerDescription(s);
   if (isGoldMine(b))
-    return `На золотой жиле ${b === "mine" ? "у дороги" : "без дороги"}. База · ${rateNumber(goldMineBase(s, b))} золота за ${TICK_SECONDS} с.${s.improvements.mining ? ` С горным делом · ${rateNumber(goldMineYield(s, b))}.` : ""}`;
+    return `На золотой жиле ${b === "mine" ? "у дороги" : "без дороги"}. База · ${rateNumber(goldMineBase(s, b))} золота за ${TICK_SECONDS} сек.${s.improvements.mining ? ` С горным делом · ${rateNumber(goldMineYield(s, b))}.` : ""}`;
   if (b === "farm" || b === "lumber") {
     const side = 2 * productionRadius(s, b) + 1;
     const free = !!s.improvements.homesteads;
@@ -1516,9 +1516,9 @@ function foodPanel(s: State, info: Info, demo: boolean) {
   const goal = target === normal ? "нормы" : "бонуса +" + maxBonus + "%";
   const tip =
     missing > 0
-      ? `Для ${goal} не хватает ${rateNumber(missing)} еды за цикл. Освободите луга вокруг фермы или постройте ещё одну.`
+      ? `Для ${goal} не хватает ${number(Math.ceil(missing))} еды за цикл. Освободите луга вокруг фермы или постройте ещё одну.`
       : stock < target
-        ? `До ${goal} осталось собрать ${number(target - stock)} еды. Урожая хватает.`
+        ? `До ${goal} осталось собрать ${number(Math.ceil(target - stock))} еды. Урожая хватает.`
         : "Урожая хватает для максимального бонуса.";
   const reserve = foodReserve(s, income.food);
   const estimate = reserve
@@ -1546,7 +1546,7 @@ function foodPanel(s: State, info: Info, demo: boolean) {
     <div class="supply-scale"><span>0</span><span style="left:${scale}%">Норма ${number(normal)}</span><span>+${maxBonus}% от ${number(abundant)}</span></div>
     ${demo ? `<div class="food-presets"><div class="eyebrow">ПРОБНАЯ КАРТА · ЗАПАС ОТ НОРМЫ</div><div role="group" aria-label="Изменить запас еды">${foodPresets.map((ratio) => `<button data-food="${ratio}" aria-pressed="${stock === presetStock(normal, ratio)}">${ratio}%</button>`).join("")}</div></div>` : ""}
     <div class="supply-rates">
-      <div><span>За 9 с</span><span>Базовый доход</span><span>Сейчас</span></div>
+      <div><span>За 9 сек</span><span>Базовый доход</span><span>Сейчас</span></div>
       ${(["gold", "wood"] as const)
         .filter((r) => r === "gold" || s.level >= UNLOCK.lumber)
         .map(
@@ -1577,7 +1577,7 @@ export function resourcePanel(
     population: `В поместье живут ${number(info.manorPopulation)} человек. Подключено деревень — ${villages}. В них живут ${number(info.villagePopulation)} человек. Каждый подключённый дом даёт ещё ${HOUSE.residents} жителей. В домах живут ${info.housing.occupied.size * HOUSE.residents} человек. Золото приносят сами постройки. Число жителей определяет норму запаса еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}. Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды.`,
   };
   return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2 class="resource-total">${number(id === "population" ? population : s.resources[id])}</h2></div></div>
-    ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за 9 секунд</strong> ${id !== "gold" ? `Запас до ${number(capacity(s, id))}` : ""}</div>`}
+    ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за 9 сек</strong> ${id !== "gold" ? `Запас до ${number(capacity(s, id))}` : ""}</div>`}
     ${breakdown(info, id)}<p>${hints[id]}</p>${stockLink(s)}
     ${s.level >= UNLOCK.farm ? `<button class="secondary supply-link" data-granary>${resourceImage("food")}Запас ${number(supply.stock)} / ${number(supply.normal)} · Доход ${percentLabel(supply.percent)}${icon("arrow")}</button>` : ""}`;
 }
@@ -1606,7 +1606,7 @@ export function workshopPanel(s: State, t: Tile) {
   if (!o || !t.building) return "<p>Все улучшения уже куплены.</p>";
   return `<div class="eyebrow">ПРОИЗВОДСТВО · ${o.next - 1} → ${o.next}</div><h2>${BUILDINGS[t.building].name}</h2>
  <p>Каждый уровень добавляет половину базовой выработки. За общий участок отвечает одна постройка с лучшим результатом.</p>
- <div class="clear-yield"><span>Прибавка за 9 с <b>${resourceImage(o.resource)} +${rateNumber(o.gain)}</b></span>
+ <div class="clear-yield"><span>Прибавка за 9 сек <b>${resourceImage(o.resource)} +${rateNumber(o.gain)}</b></span>
  <span>Стоимость <b>${amount(o.cost, s)}</b></span></div>
  ${!o.gain ? '<p class="short">Сейчас прибавки не будет. Проверьте соседние участки.</p>' : ""}
  ${o.error ? `<p class="short">${o.error}</p>` : ""}

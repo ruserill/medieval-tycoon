@@ -100,7 +100,7 @@ const rate = (n: number) =>
   (n >= 10000 ? abbreviated(n) : rateNumber(n)) +
   " / " +
   TICK_SECONDS +
-  " с";
+  " сек";
 
 export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
   const resources = document.querySelector<HTMLElement>(".resources")!;

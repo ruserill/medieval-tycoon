@@ -278,7 +278,7 @@ export const BUILDINGS: Record<
   },
   house: {
     name: "Дом поселенца",
-    description: `На лугу у дороги. +${HOUSE.residents} жителя и ${HOUSE.gold} золота за 9 с. Ещё +${HOUSE.jobBonus}, если в пределах двух клеток работает ферма, лесопилка или золотая шахта.`,
+    description: `На лугу у дороги. +${HOUSE.residents} жителя и ${HOUSE.gold} золота за 9 сек. Ещё +${HOUSE.jobBonus}, если в пределах двух клеток работает ферма, лесопилка или золотая шахта.`,
   },
 };
 export function roadSiteError(t: Tile): string | null {

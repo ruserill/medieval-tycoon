@@ -118,12 +118,8 @@ function diamond(t: Pick<Tile, "x" | "y">, scale = 1) {
 // quote in the inspector and a short, readable label on the diamond.
 function priceText(gold: number) {
   if (gold < 100_000) return String(gold);
-  const unit = gold >= 1_000_000 ? 1_000_000 : 1000;
-  const n = gold / unit;
-  return (
-    n.toLocaleString("ru-RU", { maximumFractionDigits: n >= 100 ? 0 : 1 }) +
-    (unit === 1000 ? "к" : "М")
-  );
+  const unit = gold >= 10_000_000 || gold % 1_000_000 === 0 ? 1_000_000 : 1000;
+  return String(Math.round(gold / unit)) + (unit === 1000 ? "к" : "М");
 }
 
 function priceMetrics(digits: string | null, road: boolean) {

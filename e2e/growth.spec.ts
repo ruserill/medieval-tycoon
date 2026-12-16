@@ -277,7 +277,7 @@ test("growth demo respects the release limit or shows the first stone cost in th
   }
   await drawer(page);
   await expect(page.locator("#stone")).toHaveText("3 000");
-  await expect(page.locator("#stone-rate")).toHaveText("+11 / 9 с");
+  await expect(page.locator("#stone-rate")).toHaveText("+11 / 9 сек");
   await expect(page.locator("button.iron")).toBeHidden();
   await page.locator("button.stone").click();
   await expect(page.locator("#modal-body")).toContainText("Запаса хватает");
@@ -307,7 +307,7 @@ test("a paid forest tier needs confirmation and raises gold but preserves sawmil
   const stages = page.locator(".forest-stages");
   const current = await preview.getAttribute("src");
   await expect(page.locator("#tile-title")).toHaveText("Малый лес");
-  await expect(income).toContainText("+1,1 золота");
+  await expect(income).toContainText("+1 золота");
   const timber = await page.locator("#wood-rate").textContent();
   await page.locator("#grow-forest").click();
   await expect(stages.locator("figcaption")).toHaveText([
@@ -320,12 +320,12 @@ test("a paid forest tier needs confirmation and raises gold but preserves sawmil
   await expect(page.locator(".forest-rates")).toContainText("+1 → +2");
   await page.locator("#forest-cancel").click();
   await expect(preview).toHaveAttribute("src", current!);
-  await expect(income).toContainText("+1,1 золота");
+  await expect(income).toContainText("+1 золота");
   await page.locator("#grow-forest").click();
   await page.locator("#forest-confirm").click();
   await expect(page.locator("#tile-title")).toHaveText("Густой лес");
   await expect(preview).toHaveAttribute("src", upcoming!);
-  await expect(income).toContainText("+2,2 золота");
+  await expect(income).toContainText("+2 золота");
   await expect(page.locator("#wood-rate")).toHaveText(timber!);
   if (testInfo.config.metadata.production) {
     await expect(page.locator("#grow-forest")).toHaveCount(0);

@@ -115,21 +115,21 @@ describe("town cards and mapped areas", () => {
     expect(info.income.gold - before.income.gold).toBe(38.75);
     for (const t of townCells(s, v)) {
       const detail = tilePanel(s, t, "inspect", info).detail;
-      expect(detail).toContain("+193,75 / 9 с");
-      expect(detail).toContain("+38,75 от торговцев (+25%)");
+      expect(detail).toContain("+194 / 9 сек");
+      expect(detail).toContain("+39 от торговцев (+25%)");
     }
     expect(
       ledgerPanel(s, villageCost(s, v), hub.rank!, false, hub.specialty),
-    ).toContain("193,75 → 218,75");
+    ).toContain("194 → 219");
     const saved = parseSave(serialize(s))!;
     expect(advance(saved, 9).gold).toBe(info.income.gold);
     s.resources.food = info.supply.abundant;
     expect(tilePanel(s, v, "inspect", stats(s)).detail).toContain(
-      "+213,13 / 9 с",
+      "+213 / 9 сек",
     );
     expect(specialize(s, hub, "wood")).toBeNull();
     const after = tilePanel(s, v, "inspect", stats(s)).detail;
-    expect(after).toContain("+170,5 / 9 с");
+    expect(after).toContain("+171 / 9 сек");
     expect(after).not.toContain("merchant-bonus");
   });
   it("keeps a legacy selection inactive until the village itself reaches seven", () => {

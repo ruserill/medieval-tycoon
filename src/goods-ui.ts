@@ -36,8 +36,10 @@ import {
   type Craft,
 } from "./game.ts";
 export const number = (n: number) => Math.floor(n).toLocaleString("ru-RU");
+const wholeRate = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+// Tiny changes (e.g. a house lowering income) must not read as zero.
 export const rateNumber = (n: number) =>
-  n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+  n && Math.abs(n) < 0.5 ? (n < 0 ? "−<1" : "<1") : wholeRate.format(n);
 export const percentLabel = (n: number) =>
   (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n) + "%";
 export const resourceNames = {
@@ -52,11 +54,12 @@ export const resourceImage = (key: string) =>
 export function abbreviated(n: number) {
   const suffixes = ["", "к", "М", "млрд", "трлн", "квдр"];
   if (n < 10000) return number(n);
-  const scale = Math.min(suffixes.length - 1, Math.floor(Math.log10(n) / 3));
-  return (
-    (Math.floor((n * 10) / 1000 ** scale) / 10).toLocaleString("ru-RU") +
-    suffixes[scale]
-  );
+  let scale = Math.min(suffixes.length - 1, Math.floor(Math.log10(n) / 3));
+  // Keep the smaller unit for amounts such as 1 500к. Never round a
+  // spendable balance up to the price of an unaffordable purchase.
+  const unit = 1000 ** scale;
+  if (n < 10 * unit && n % unit) scale--;
+  return number(n / 1000 ** scale) + suffixes[scale];
 }
 type Good = Resource | Material;
 const priceLines = (cost: Price) =>
@@ -95,7 +98,7 @@ export function rateLine(
   const { bonus, total } = townPayout(rank, capital, specialty);
   const paid = (value: number) => rateNumber(adjustedRate(value, supply));
   return `<div class="town-base" title="Доход поселения за 9 секунд с учётом занятия и еды">
-    <span class="town-income">${resourceImage("gold")}+${paid(total)} / 9 с</span>
+    <span class="town-income">${resourceImage("gold")}+${paid(total)} / 9 сек</span>
     <span>${resourceImage("population")}${number(residents(rank))}</span>
     ${bonus ? `<small class="merchant-bonus">Из них +${paid(bonus)} от торговцев (+25%)</small>` : ""}
     ${supply ? `<small class="town-supply">Учтено снабжение ${percentLabel(supply)}</small>` : ""}
@@ -133,8 +136,8 @@ export function laterJournal(s: State, info: Info, goal: Goal) {
   return `<div class="later-level">
  <div class="chapter-head"><h2>${s.level} → ${next}</h2><span>${goal.current} / ${goal.target} <small>запасов</small></span></div>
  ${supplyList(s, cost)}
- ${!ready && info.income.food < fieldsForStock(cost.food, foodDecay(s)) && s.resources.food < cost.food ? `<p class="field-warning">Нужен урожай от ${abbreviated(fieldsForStock(cost.food, foodDecay(s)))} за 9 с.</p>` : ""}
- <div class="level-bonus">${resourceImage("gold")}+${number(townGold(next, true) - townGold(s.level, true))} / 9 с ${resourceImage("population")}+${number(residents(next) - residents(s.level))}</div>
+ ${!ready && info.income.food < fieldsForStock(cost.food, foodDecay(s)) && s.resources.food < cost.food ? `<p class="field-warning">Нужен урожай от ${abbreviated(fieldsForStock(cost.food, foodDecay(s)))} за 9 сек.</p>` : ""}
+ <div class="level-bonus">${resourceImage("gold")}+${number(townGold(next, true) - townGold(s.level, true))} / 9 сек ${resourceImage("population")}+${number(residents(next) - residents(s.level))}</div>
  ${goal.unlock ? `<div class="reward-row"><span>ОТКРОЕТСЯ</span><strong>${goal.unlock}</strong></div>` : ""}
  ${ready && after.percent !== info.supply.percent ? `<div class="supply-forecast">Доход после оплаты <b>${percentLabel(info.supply.percent)} → ${percentLabel(after.percent)}</b></div>` : ""}
  <button class="primary" id="upgrade" ${ready ? "" : "disabled"}>Повысить до ур. ${next}</button>
@@ -181,12 +184,12 @@ export function ledgerPanel(
           : null;
       const hint =
         r === "food" && missing && eta === null
-          ? `Нужен урожай от ${number(fieldsForStock(need, foodDecay(s)))} за 9 с`
-          : `${origin} · +${rateNumber(rates[r])} / 9 с`;
+          ? `Нужен урожай от ${number(fieldsForStock(need, foodDecay(s)))} за 9 сек`
+          : `${origin} · +${rateNumber(rates[r])} / 9 сек`;
       return `<div class="ledger-line ${missing ? "" : "enough"}">${resourceImage(r)}<div><b>${names[r]}</b><span>${number(v)} / ${number(need)}</span><small>${hint}</small></div><strong>${missing ? "Ещё " + number(missing) : "Готово"}</strong></div>`;
     })
     .join("")}</div>
-  <div class="ledger-footer">${merchants ? "С торговцами (+25%)" : specialty === "gold" && !capital && specialtyRadius(n) ? "На следующем уровне вернутся торговцы (+25%)<br>Доход" : "Базовый доход"} ${income(rank)} → ${income(n)} за 9 с до поправки на еду<br>Жители ${number(residents(rank))} → ${number(residents(n))}<br>За нажатие ${tapGold(s, rank, capital)} → ${tapGold(s, n, capital)}
+  <div class="ledger-footer">${merchants ? "С торговцами (+25%)" : specialty === "gold" && !capital && specialtyRadius(n) ? "На следующем уровне вернутся торговцы (+25%)<br>Доход" : "Базовый доход"} ${income(rank)} → ${income(n)} за 9 сек до поправки на еду<br>Жители ${number(residents(rank))} → ${number(residents(n))}<br>За нажатие ${tapGold(s, rank, capital)} → ${tapGold(s, n, capital)}
   ${canAfford(s, price) ? `<br>После оплаты останется ${number(after.stock)} еды · ${percentLabel(after.percent)} к доходу` : ""}</div>${stockLink(s)}`;
 }
 export function craftDescription(level: number, b: Craft) {
@@ -209,8 +212,8 @@ export function stockPanel(s: State, focus?: Material) {
     return `<article class="stock-row">
     <div class="stock-name">${resourceImage(m)}<b>${MATERIAL_NAME[m]}</b>
      <span title="На складе ${number(s.materials[m])}">${number(s.materials[m])}</span></div>
-    <div class="stock-production"><span>+${rateNumber(info.materialIncome[m])} / 9 с</span><small>${need ? "На рост " + number(need) : "Работают " + active.length + " из " + producers.length}</small></div>
-    <button class="stock-building" data-build="${b}"><img data-art="${b}" alt=""/><span><b>${c.name}</b><small>${b === "quarry" ? "Холм или гора" : "Луг"} у дороги · +${abbreviated(craftYield(s.level, b))} / 9 с</small><span class="stock-price">${amount(c.price, s)}</span></span></button>
+    <div class="stock-production"><span>+${rateNumber(info.materialIncome[m])} / 9 сек</span><small>${need ? "На рост " + number(need) : "Работают " + active.length + " из " + producers.length}</small></div>
+    <button class="stock-building" data-build="${b}"><img data-art="${b}" alt=""/><span><b>${c.name}</b><small>${b === "quarry" ? "Холм или гора" : "Луг"} у дороги · +${abbreviated(craftYield(s.level, b))} / 9 сек</small><span class="stock-price">${amount(c.price, s)}</span></span></button>
     ${link ? `<button class="stock-locate" data-workplace="${b}">${active.length < producers.length ? "Без дороги · показать" : "Показать на карте"} ↗</button>` : ""}
    </article>`;
   });

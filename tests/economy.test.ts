@@ -58,7 +58,7 @@ describe("production and village occupations", () => {
       income: { food: 16.5 },
       supply: { normal: 260, abundant: 390 },
     });
-    expect(resourcePanel(s, "food")).toContain("не хватает 3,5 еды за цикл");
+    expect(resourcePanel(s, "food")).toContain("не хватает 4 еды за цикл");
     expect(specialize(s, village, "food")).toBeNull();
     expect(stats(s).income.food).toBe(19.25);
     expect(resourcePanel(s, "food")).toContain("Урожая хватает.");

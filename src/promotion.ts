@@ -86,14 +86,14 @@ function studies(s: State) {
 function buildings(s: State) {
   const short: Partial<Record<Buildable, string>> = {
     road: "Соединяет постройки. На одной клетке воды появится мост.",
-    forest: `Каждая клетка даёт ${FORESTS[1].income} золото за ${TICK_SECONDS} с.`,
-    house: `+${HOUSE.residents} жителя и от ${HOUSE.gold} золота за ${TICK_SECONDS} с.`,
+    forest: `Каждая клетка даёт ${FORESTS[1].income} золото за ${TICK_SECONDS} сек.`,
+    house: `+${HOUSE.residents} жителя и от ${HOUSE.gold} золота за ${TICK_SECONDS} сек.`,
     tower: `Открывает обзор в радиусе ${towerRadius(s)} клеток.`,
     well: "Деревянный колодец для украшения луга.",
     garden: "Розы с живой изгородью для украшения луга.",
     lantern: "Украшает луг рядом с домом или дорогой.",
-    mine: `${goldMineBase(s, "mine")} золота за ${TICK_SECONDS} с. Нужны жила и дорога.`,
-    royalMine: `${goldMineBase(s, "royalMine")} золота за ${TICK_SECONDS} с. Работает без дороги.`,
+    mine: `${goldMineBase(s, "mine")} золота за ${TICK_SECONDS} сек. Нужны жила и дорога.`,
+    royalMine: `${goldMineBase(s, "royalMine")} золота за ${TICK_SECONDS} сек. Работает без дороги.`,
     farm: "Засевает свободные луга вокруг фермы и даёт еду.",
     lumber: "Даёт древесину за каждую клетку леса рядом.",
   };
@@ -139,7 +139,7 @@ export function levelUpPanel(s: State, townArt: string) {
     ],
     [
       "gold",
-      `База за ${TICK_SECONDS} с`,
+      `База за ${TICK_SECONDS} сек`,
       townGold(previous.level, true),
       townGold(level, true),
     ],
@@ -158,7 +158,7 @@ export function levelUpPanel(s: State, townArt: string) {
       key: "forest",
       texture: `forest${rank}`,
       name: forest.name,
-      detail: `Улучшайте лес. Доход с клетки вырастет до ${forest.income} золота за ${TICK_SECONDS} с.`,
+      detail: `Улучшайте лес. Доход с клетки вырастет до ${forest.income} золота за ${TICK_SECONDS} сек.`,
     });
   }
   return `<section class="level-up">

@@ -89,7 +89,7 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await expect(page.locator("#modal")).not.toBeVisible();
   await expect(page.locator("#do-action")).toContainText("+60");
   expect(await gold(page)).toBe(11000);
-  await expect(page.locator("#gold-rate")).toHaveText("+140 / 9 с");
+  await expect(page.locator("#gold-rate")).toHaveText("+140 / 9 сек");
   for (const y of [1, 2, 3, 3, 4, 4, 4, 4]) await click(0, y);
   await expect(page.locator("#tile-title")).toHaveText("Деревня");
   expect(await gold(page)).toBe(13200);
@@ -100,7 +100,7 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await click(0, 4);
   expect(await gold(page)).toBe(13176);
   await expect(page.locator("#population")).toHaveText("80");
-  await expect(page.locator("#gold-rate")).toHaveText("+220 / 9 с");
+  await expect(page.locator("#gold-rate")).toHaveText("+220 / 9 сек");
   await click(-1, 4, 2);
   await expect(page.locator("#tile-title")).toHaveText("Разведка идёт");
   await expect(page.locator("#tile-progress")).toHaveAttribute(
@@ -122,7 +122,7 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await page.locator("#zoom-in").click();
   await page.locator("#zoom-out").click();
   await page.reload();
-  await expect(page.locator("#gold-rate")).toHaveText("+220 / 9 с");
+  await expect(page.locator("#gold-rate")).toHaveText("+220 / 9 сек");
   await expect(page.locator("#tile-image")).toHaveAttribute(
     "src",
     /^data:image/,
@@ -655,12 +655,12 @@ test.describe("construction on touch screens", () => {
       "hub",
     );
     await expect(page.locator(".production-panel strong")).toHaveText(
-      "+7 еды / 9 с",
+      "+7 еды / 9 сек",
     );
     await expect(action).toBeEnabled();
     await page.screenshot({ path: "test-results/farm-preview-phone.png" });
     await action.tap();
-    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
     await page.locator("[data-tool=inspect]").tap();
     await tap(0, 3);
     await expect(page.locator("#tile-title")).toHaveText("Пшеничное поле");
@@ -670,21 +670,21 @@ test.describe("construction on touch screens", () => {
     await expect(action).toBeDisabled();
     await tap(0, -3);
     await expect(page.locator(".production-panel strong")).toHaveText(
-      "+7 древесины / 9 с",
+      "+7 древесины / 9 сек",
     );
     await expect(page.locator(".neighbours > :nth-child(8)")).toHaveClass(
       "access",
     );
     await expect(page.locator(".neighbours .yield")).toHaveCount(7);
     await action.tap();
-    await expect(page.locator("#wood-rate")).toHaveText("+7 / 9 с");
+    await expect(page.locator("#wood-rate")).toHaveText("+7 / 9 сек");
     await page.reload();
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "src",
       /^data:image/,
     );
-    await expect(page.locator("#wood-rate")).toHaveText("+7 / 9 с");
-    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+    await expect(page.locator("#wood-rate")).toHaveText("+7 / 9 сек");
+    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
     await tap(0, 2);
     await expect(page.locator("#tile-title")).toHaveText("Пшеничная ферма");
     await page.screenshot({ path: "test-results/farm-phone.png" });
@@ -718,7 +718,7 @@ test.describe("construction on touch screens", () => {
     await expect(page.locator("#do-action")).toBeInViewport();
     await page.screenshot({ path: "test-results/farm-compact.png" });
     await page.locator("#do-action").tap();
-    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
   });
 });
 
@@ -736,22 +736,22 @@ test("farm demo focuses a seven-field plot, updates the mill when a forest is pl
   await expect(page.locator(".neighbours > :nth-child(8)")).toHaveClass(
     "access",
   );
-  await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+  await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
   await page.getByRole("button", { name: "Лесопилка" }).click();
   await expect(page.locator("#tile-title")).toHaveText("Лесопилка");
   await expect(page.locator(".neighbours .yield")).toHaveCount(6);
-  await expect(page.locator("#wood-rate")).toHaveText("+6 / 9 с");
+  await expect(page.locator("#wood-rate")).toHaveText("+6 / 9 сек");
   await page.locator("[data-tool=forest]").click();
   await (await map(page)).click(-1, -1);
   await expect(page.locator("#do-action")).toBeEnabled();
   await page.locator("#do-action").click();
-  await expect(page.locator("#wood-rate")).toHaveText("+7 / 9 с");
+  await expect(page.locator("#wood-rate")).toHaveText("+7 / 9 сек");
   await page.locator("[data-tool=inspect]").click();
   await page.getByRole("button", { name: "Мост", exact: true }).click();
   await expect(page.locator("#tile-title")).toHaveText("Деревянный мост");
   expect(await saved(page)).toEqual(before);
   await page.reload();
-  await expect(page.locator("#wood-rate")).toHaveText("+6 / 9 с");
+  await expect(page.locator("#wood-rate")).toHaveText("+6 / 9 сек");
   await page.locator("#exit-demo").click();
   await expect(page.locator("#tile-title")).toHaveText("Поместье");
   await expect(page.locator("#goal-progress")).toHaveAttribute(
@@ -1309,7 +1309,7 @@ test.describe("village crossing on a phone", () => {
     await expect(page.locator("#population")).toHaveText("80");
     await page.locator("#road-confirm").tap();
     await expect(page.locator("#population")).toHaveText("115");
-    await expect(page.locator("#gold-rate")).toHaveText("+304 / 9 с");
+    await expect(page.locator("#gold-rate")).toHaveText("+304 / 9 сек");
     expect(await gold(page)).toBe(11752);
     await page.screenshot({ path: "test-results/crossing.png" });
     await page.reload();
@@ -1337,10 +1337,10 @@ test("the food demo compares rates at four stock levels without changing the cam
   await expect(page.locator(".harvest")).toContainText("Урожай +7 · Порча −7");
   await expect(page.locator("#population")).toHaveText("599");
   for (const [ratio, percent, gold, wood] of [
-    [0, "−10%", "726,3", "5,4"],
-    [50, "−5%", "766,65", "5,7"],
+    [0, "−10%", "726", "5"],
+    [50, "−5%", "767", "6"],
     [100, "0%", "807", "6"],
-    [150, "+10%", "887,7", "6,6"],
+    [150, "+10%", "888", "7"],
   ] as const) {
     const button = page.locator(`[data-food="${ratio}"]`);
     await button.click();
@@ -1352,9 +1352,9 @@ test("the food demo compares rates at four stock levels without changing the cam
       "+" + gold,
       "+" + wood,
     ]);
-    await expect(page.locator("#gold-rate")).toHaveText("+" + gold + " / 9 с");
-    await expect(page.locator("#wood-rate")).toHaveText("+" + wood + " / 9 с");
-    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+    await expect(page.locator("#gold-rate")).toHaveText("+" + gold + " / 9 сек");
+    await expect(page.locator("#wood-rate")).toHaveText("+" + wood + " / 9 сек");
+    await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
     await expect(page.locator("#population")).toHaveText("599");
     expect(
       await page
@@ -1370,7 +1370,7 @@ test("the food demo compares rates at four stock levels without changing the cam
   await expect(page.locator("#food-effect")).toHaveText("+10%");
   await page.locator("#resources-toggle").click();
   await page.locator("[data-resource=wood]").click();
-  await expect(page.locator(".production")).toContainText("+6,6 за 9 секунд");
+  await expect(page.locator(".production")).toContainText("+7 за 9 сек");
   await page.locator("[data-granary]").click();
   await expect(page.locator(".granary h2")).toHaveText("450 / 300");
   await page.locator("#modal-close").click();
@@ -1403,12 +1403,12 @@ test("the upgrade forecasts the food deficit, then normal harvests reduce it wit
   await expect(page.locator("#upgrade .cost").last()).toBeInViewport({
     ratio: 1,
   });
-  await expect(page.locator("#gold-rate")).toHaveText("+1 100,1 / 9 с");
+  await expect(page.locator("#gold-rate")).toHaveText("+1 100 / 9 сек");
   await page.locator("#upgrade").click();
   await expect(page.locator("#level-ok")).toBeInViewport({ ratio: 1 });
   await page.locator("#level-ok").click();
   await expect(page.locator("#food-effect")).toHaveText("−10%");
-  await expect(page.locator("#gold-rate")).toHaveText("+1 051,2 / 9 с");
+  await expect(page.locator("#gold-rate")).toHaveText("+1 051 / 9 сек");
   await page.locator("#resources-toggle").click();
   await page.locator(".resource.food").click();
   await expect(page.locator("[data-food]")).toHaveCount(0);
@@ -1416,7 +1416,7 @@ test("the upgrade forecasts the food deficit, then normal harvests reduce it wit
   await page.clock.setFixedTime(new Date("2026-01-01T12:00:09Z"));
   await expect(page.locator(".granary h2")).toHaveText("13 / 510");
   await expect(page.locator("#food-effect")).toHaveText("−10%");
-  await expect(page.locator("#gold-rate")).toHaveText("+1 051,2 / 9 с");
+  await expect(page.locator("#gold-rate")).toHaveText("+1 051 / 9 сек");
   await expect(page.locator("#population")).toHaveText("1 020");
   expect((await saved(page)).resources).toEqual({
     gold: 1051.2,
@@ -1429,7 +1429,7 @@ test("the upgrade forecasts the food deficit, then normal harvests reduce it wit
   await expect(page.locator("#population")).toHaveText("1 020");
   await page.locator("#modal-close").click();
   await page.reload();
-  await expect(page.locator("#gold-rate")).toHaveText("+1 062,88 / 9 с");
+  await expect(page.locator("#gold-rate")).toHaveText("+1 063 / 9 сек");
   await expect(page.locator("#food")).toHaveText("61");
 });
 
@@ -1798,7 +1798,7 @@ test("wheat removal can be reversed after a reload and the farm can be demolishe
   await action.click();
   await expect(page.locator(".clear-yield")).toContainText("Еда -1");
   await confirm.click();
-  await expect(page.locator("#food-rate")).toHaveText("+6 / 9 с");
+  await expect(page.locator("#food-rate")).toHaveText("+6 / 9 сек");
   await page.reload();
   await expect(page.locator("#tile-image")).toHaveAttribute(
     "src",
@@ -1808,13 +1808,13 @@ test("wheat removal can be reversed after a reload and the farm can be demolishe
   await click(0, 3);
   await expect(action).toHaveText("Возобновить посев");
   await action.click();
-  await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+  await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
   await click(0, 2);
   await expect(action).toHaveText("Снести ферму");
   await action.click();
   await expect(page.locator(".clear-yield")).toContainText("Еда -7");
   await confirm.click();
-  await expect(page.locator("#food-rate")).toHaveText("+0 / 9 с");
+  await expect(page.locator("#food-rate")).toHaveText("+0 / 9 сек");
   expect(await gold(page)).toBe(s.resources.gold);
 });
 
@@ -1879,7 +1879,7 @@ test("a compact castle quest lists every shortage and tells the player when 12 f
   await load(page, serialize(s));
   const needs = page.locator("#upgrade-needs");
   await expect(needs).toContainText(
-    "Не хватает 4 000 золота, 2,5 древесины, 10 еды",
+    "Не хватает 4 000 золота, 3 древесины, 10 еды",
   );
   await expect(needs).toContainText("Урожай 12 из 13 еды");
   await expect(page.locator("#upgrade")).toBeDisabled();
@@ -2101,7 +2101,7 @@ test("delivery demo moves carts over the bridge, supports reduced motion and sto
   const save = await saved(page);
   await page.goto("/?demo=delivery");
   await expect(page.locator("#tile-title")).toHaveText("Пшеничная ферма");
-  await expect(page.locator("#food-rate")).toHaveText("+13 / 9 с");
+  await expect(page.locator("#food-rate")).toHaveText("+13 / 9 сек");
   await page.locator("[data-spot='3']").click();
   await expect(page.locator("#tile-title")).toHaveText("Деревянный мост");
   const { click, point } = await map(page);
@@ -2152,7 +2152,7 @@ test("delivery demo moves carts over the bridge, supports reduced motion and sto
   await expect(page.locator("#tap-hint")).toContainText("разобрать мост");
   await click(0, 0);
   await expect(page.locator("#tile-title")).toHaveText("Тихая река");
-  await expect(page.locator("#food-rate")).toHaveText("+7 / 9 с");
+  await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
   await expect(page.locator("#toast")).not.toHaveClass(/visible/, {
     timeout: 8000,
   });
@@ -2208,7 +2208,7 @@ test.describe("growing hamlets", () => {
     await page.locator("#specialty").click();
     await expect(page.locator("[data-specialty=food]")).toContainText("+5");
     await page.locator("[data-specialty=food]").click();
-    await expect(page.locator("#food-rate")).toHaveText("+27 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+27 / 9 сек");
     await page.locator("#resources-toggle").click();
     await page.locator("[data-resource=food]").click();
     for (const text of [
@@ -2222,20 +2222,20 @@ test.describe("growing hamlets", () => {
     await click(-3, -4);
     await expect(page.locator("#tile-title")).toHaveText("Лесопилка");
     const production = testInfo.config.metadata.production;
-    const wood = production ? "+5,88 / 9 с" : "+8,82 / 9 с";
+    const wood = production ? "+6 / 9 сек" : "+9 / 9 сек";
     if (production) {
       await expect(page.locator("#workshop")).toHaveCount(0);
       await expect(page.locator("#tile-kicker")).toHaveText("ПРОИЗВОДСТВО");
     } else {
       await page.locator("#workshop").click();
       await expect(page.locator("#food-effect")).toHaveText("−2%");
-      await expect(page.locator("#modal-body")).toContainText("+2,94");
+      await expect(page.locator("#modal-body")).toContainText("+3");
       await page.locator("#workshop-confirm").click();
     }
     await expect(page.locator("#wood-rate")).toHaveText(wood);
     await page.reload();
     await expect(page.locator("#wood-rate")).toHaveText(wood);
-    await expect(page.locator("#food-rate")).toHaveText("+27 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+27 / 9 сек");
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "src",
       /^data:image/,
@@ -2263,7 +2263,7 @@ test.describe("growing hamlets", () => {
     await page.locator("#do-action").click();
     await expect(art).toHaveAttribute("data-art", "chapel");
     await expect(page.locator('[data-action="demolish"]')).toHaveCount(0);
-    await expect(page.locator("#food-rate")).toHaveText("+22 / 9 с");
+    await expect(page.locator("#food-rate")).toHaveText("+22 / 9 сек");
     await page.locator("[data-spot='1']").click();
     await expect(art).toHaveAttribute("data-art", "bridge-x");
     await page.goto("/?demo=bridge");
@@ -2589,18 +2589,18 @@ test("the merchants update a village card on every quarter and only its passive 
   s.lastSaved = Date.parse("2026-01-01T12:00:00Z");
   await load(page, serialize(s));
   await (await map(page)).click(4, -2);
-  await expect(page.locator(".town-income")).toHaveText("+155 / 9 с");
+  await expect(page.locator(".town-income")).toHaveText("+155 / 9 сек");
   const button = page.locator("#do-action");
   const click = await button.innerText();
   await page.locator("#specialty").click();
-  await expect(page.locator("[data-specialty=gold]")).toContainText("+38,75");
+  await expect(page.locator("[data-specialty=gold]")).toContainText("+39");
   await page.locator("[data-specialty=gold]").click();
-  await expect(page.locator(".town-income")).toHaveText("+193,75 / 9 с");
+  await expect(page.locator(".town-income")).toHaveText("+194 / 9 сек");
   await expect(page.locator(".merchant-bonus")).toContainText(
-    "+38,75 от торговцев (+25%)",
+    "+39 от торговцев (+25%)",
   );
   await expect(button).toHaveText(click);
-  await expect(page.locator("#gold-rate")).toHaveText(/1\s?204,75/);
+  await expect(page.locator("#gold-rate")).toHaveText(/1\s?205/);
   await expect(page.locator("#toast")).not.toHaveClass(/visible/);
   await page.screenshot({ path: "test-results/merchant-income.png" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -2615,10 +2615,10 @@ test("the merchants update a village card on every quarter and only its passive 
     /^data:image/,
   );
   await (await map(page)).click(3, -1);
-  await expect(page.locator(".town-income")).toHaveText("+193,75 / 9 с");
+  await expect(page.locator(".town-income")).toHaveText("+194 / 9 сек");
   await page.locator("#specialty").click();
   await page.locator("[data-specialty=food]").click();
-  await expect(page.locator(".town-income")).toHaveText("+155 / 9 с");
+  await expect(page.locator(".town-income")).toHaveText("+155 / 9 сек");
   await expect(page.locator(".merchant-bonus")).toHaveCount(0);
   await expect(page.locator(".scope-note")).toContainText(
     /Ферм с бонусом \+25% · [1-9]/,
@@ -2684,7 +2684,7 @@ test("a proposed house cannot lower gold, even by quick build, and recovers afte
   await page.locator("#quick").check();
   await page.locator("[data-build=house]").click();
   await click(1, 1, 2);
-  await expect(page.locator(".house-loss")).toContainText("−0,16");
+  await expect(page.locator(".house-loss")).toContainText("−<1");
   await expect(page.locator("#do-action")).toBeDisabled();
   await expect(page.locator("#tap-hint")).toBeHidden();
   await expect(page.locator(".action-hint")).toContainText("нехватки еды");
