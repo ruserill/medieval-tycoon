@@ -1,6 +1,7 @@
 import {
   type Biome,
   acceptsTown,
+  townRadius,
   fixedIn,
   generateTile,
   gemYield,
@@ -213,7 +214,7 @@ export function isLandmark(t: Tile): t is Tile & { building: Landmark } {
 
 // Discoveries are attached only on restoration of previously hidden land.
 // Player-built plots on old maps stay untouched, even at landmark coordinates.
-export function lostSite(t: Tile): Landmark | undefined {
+function landmarkAt(t: Tile): Landmark | undefined {
   if (t.ruined && isLandmark(t)) return t.building;
   if (t.revealed || t.terrain !== "grass" || t.building) return;
   const { x, y } = t;
@@ -233,8 +234,40 @@ export function lostSite(t: Tile): Landmark | undefined {
     return hasOuterSite(x, y) ? LANDMARKS[seed % 3] : undefined;
   if (distance(t) > 8 && seed % 31 === 0) return LANDMARKS[(seed / 31) % 3];
 }
-export function discoverSite(t: Tile) {
-  const site = lostSite(t);
+// Water under a bridge and water outside a loaded chart both count. Inspecting
+// a neighbouring chart must not explore it or roll any new villages.
+export const MILL_WATER_DISTANCE = 10;
+export function dryMillSite(s: State, t: Pick<Tile, "x" | "y">) {
+  const r = MILL_WATER_DISTANCE - 1;
+  for (
+    let y = Math.max(-WORLD_RADIUS, t.y - r);
+    y <= Math.min(WORLD_RADIUS, t.y + r);
+    y++
+  )
+    for (
+      let x = Math.max(-WORLD_RADIUS, t.x - r);
+      x <= Math.min(WORLD_RADIUS, t.x + r);
+      x++
+    ) {
+      const terrain =
+        getTile(s, x, y)?.terrain ??
+        (isModernChart(s, chunkId(x, y))
+          ? generateTile(s.worldSeed!, x, y).terrain
+          : outerTerrain(x, y));
+      if (terrain === "water") return false;
+    }
+  return true;
+}
+
+export function lostSite(s: State, t: Tile): Landmark | undefined {
+  const kind = landmarkAt(t);
+  // Preserve found buildings and the hand-placed examples on the tutorial map.
+  if (kind === "windmill" && !t.building && t.biome && !dryMillSite(s, t))
+    return;
+  return kind;
+}
+export function discoverSite(s: State, t: Tile) {
+  const site = lostSite(s, t);
   if (site) {
     t.building = site;
     t.ruined = true;
@@ -405,9 +438,9 @@ export function applyTownLots(s: State, lots: unknown) {
     const others = wing(s, c, dx, dy);
     if (c.biome && !c.building) {
       if (
-        !settleable(c) ||
+        !settleable(s, c) ||
         others.length !== 3 ||
-        others.some((t) => !freeCorner(t))
+        others.some((t) => !freeCorner(s, t))
       )
         return false;
       c.building = "village";
@@ -458,7 +491,7 @@ export function availableLot(
         (n) =>
           !townLand(n) ||
           isGoldSite(n) ||
-          lostSite(n) ||
+          lostSite(s, n) ||
           protectedTiles.has(n) ||
           n.planted ||
           n.forestLevel ||
@@ -568,7 +601,7 @@ export function uncoverHiddenSites(s: State) {
       terrain: terrainAt(x, y),
       revealed: false,
     }));
-    if (!land.some((t) => isGoldSite(t) || lostSite(t))) continue;
+    if (!land.some((t) => isGoldSite(t) || lostSite(s, t))) continue;
     for (const t of land) s.tiles[tileSlot(s, t.x, t.y)] = t;
     if (expandTown(s, centre)) changed = true;
     else {
@@ -586,7 +619,7 @@ function installSettlements(s: State, id: number) {
     c.building = "village";
   }
 }
-function freeCorner(t: Tile) {
+function freeCorner(s: State, t: Tile) {
   return (
     !!t.biome &&
     !t.building &&
@@ -598,15 +631,15 @@ function freeCorner(t: Tile) {
     (t.terrain === "grass" || t.terrain === "forest") &&
     t.biome !== "marsh" &&
     t.biome !== "moor" &&
-    !lostSite(t)
+    !lostSite(s, t)
   );
 }
-function settleable(t: Tile) {
+function settleable(s: State, t: Tile) {
   return (
     t.terrain === "grass" &&
     t.biome !== "coast" &&
     t.biome !== "sand" &&
-    freeCorner(t)
+    freeCorner(s, t)
   );
 }
 
@@ -619,18 +652,39 @@ export function surveySettlements(s: State, opened: readonly Tile[]) {
   for (const t of opened) {
     for (const [dx, dy] of directions) {
       const n = getTile(s, t.x + dx, t.y + dy);
-      if (n && settleable(n)) candidates.add(n);
+      if (n && settleable(s, n)) candidates.add(n);
     }
   }
   if (!candidates.size) return;
   const others = s.tiles.filter(isTownCentre);
   for (const c of candidates) {
     if (c.building || !acceptsTown(s.worldSeed, c, others)) continue;
+    // Keep the documented exclusion square around the anchor AND around
+    // the actual centre of a 2×2 courtyard. A flipped wing can otherwise
+    // bring two visible centres a full tile nearer than their anchors.
+    const radius = townRadius(distance(c));
+    const nearby = others
+      .filter(
+        (other) =>
+          Math.max(Math.abs(other.x - c.x), Math.abs(other.y - c.y)) <=
+          radius + 1,
+      )
+      .map((other) => townMidpoint(s, other));
     const options: Tile[][] = [];
     for (const dx of [c.x < 0 ? -1 : 1, c.x < 0 ? 1 : -1])
       for (const dy of [c.y < 0 ? -1 : 1, c.y < 0 ? 1 : -1]) {
+        const midX = c.x + dx / 2,
+          midY = c.y + dy / 2;
+        if (
+          nearby.some(
+            ({ x, y }) =>
+              Math.max(Math.abs(x - midX), Math.abs(y - midY)) <= radius,
+          )
+        )
+          continue;
         const sites = wing(s, c, dx, dy);
-        if (sites.length !== 3 || sites.some((n) => !freeCorner(n))) continue;
+        if (sites.length !== 3 || sites.some((n) => !freeCorner(s, n)))
+          continue;
         if (
           ![c, ...sites].some((a) =>
             directions.some(([i, j]) => {
@@ -640,7 +694,7 @@ export function surveySettlements(s: State, opened: readonly Tile[]) {
                 b !== c &&
                 !sites.includes(b) &&
                 !isGoldSite(b) &&
-                !lostSite(b) &&
+                !lostSite(s, b) &&
                 b.terrain !== "water" &&
                 (!b.building || carriesRoad(b))
               );
@@ -913,13 +967,13 @@ export function towerDiscovery(s: State, t: Tile, roads = network(s)) {
   )
     return;
   const category = (n: Tile) =>
-    lostSite(n) ? 0 : n.building === "village" ? 1 : 2;
+    lostSite(s, n) ? 0 : n.building === "village" ? 1 : 2;
   const steps = (n: Tile) => Math.abs(n.x - t.x) + Math.abs(n.y - t.y);
   return area(s, t, towerRadius(s))
     .filter(
       (n) =>
         !n.revealed &&
-        (lostSite(n) || n.building === "village" || n.terrain === "vein"),
+        (lostSite(s, n) || n.building === "village" || n.terrain === "vein"),
     )
     .sort((a, b) => category(a) - category(b) || steps(a) - steps(b))[0] as
     | Tile

@@ -416,7 +416,7 @@ export function tilePanel(
       remaining,
     } = exploration(s, t);
     const [ruined, hint] = ruins[ruinKind(t)];
-    const ancient = lostSite(t);
+    const ancient = lostSite(s, t);
     title = done
       ? "Разведка идёт"
       : ancient
@@ -916,7 +916,7 @@ function towerPanel(s: State, t: Tile, info: Info) {
       : "Новых клеток в обзоре"
     : "Нужна дорога · После подключения";
   const to = towerDiscovery(s, t, info.roads);
-  const target = to ? lostSite(to) : undefined;
+  const target = to ? lostSite(s, to) : undefined;
   const title = target
     ? BUILDINGS[target].name
     : to?.building === "village"

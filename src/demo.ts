@@ -157,7 +157,7 @@ export function demoTowns() {
   ]) {
     const t = at(x, y);
     t.revealed = false;
-    discoverSite(t);
+    discoverSite(s, t);
     t.revealed = true;
     if (y !== 2) must(restoreLandmark(s, t));
   }
@@ -190,7 +190,7 @@ export function demoWorld() {
   s.resources.wood = 1500;
   for (const t of s.tiles) {
     if (t.x < 8 || t.x > 19 || Math.abs(t.y) > 3 || t.revealed) continue;
-    discoverSite(t);
+    discoverSite(s, t);
     t.revealed = true;
   }
   countLand(s);
@@ -392,7 +392,7 @@ export function demoFor(name: string | null, atLevel = 0) {
         priceSites.some((p) => p.x === t.x && p.y === t.y)
       )
         continue;
-      discoverSite(t);
+      discoverSite(state, t);
       t.revealed = true;
     }
     countLand(state);

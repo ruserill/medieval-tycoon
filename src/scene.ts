@@ -908,7 +908,7 @@ export class ValleyScene extends Phaser.Scene {
       if (!t.revealed) {
         // A village is a single discovery. Show a fragment until all
         // four quarters are in sight, then draw the entire ruined yard.
-        const site = lostSite(t);
+        const site = lostSite(s, t);
         if (site) {
           const p = position(t);
           const texture = "ruined-" + site;
@@ -1257,7 +1257,7 @@ export class ValleyScene extends Phaser.Scene {
         marked.add(to);
         const p = position(to);
         if (visible(p.x, p.y, W, H * 2)) {
-          const y = p.y - (canReveal(s, to) ? 36 : lostSite(to) ? 24 : 45);
+          const y = p.y - (canReveal(s, to) ? 36 : lostSite(s, to) ? 24 : 45);
           const pin = this.add
             .image(p.x, y, "interest")
             .setDisplaySize(28, 31)

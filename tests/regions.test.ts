@@ -37,7 +37,7 @@ import { atlasFrame } from "../src/atlas";
 
 const tile = (s: State, x: number, y: number) => getTile(s, x, y)!;
 function surveyed(s: State, t: Tile) {
-  discoverSite(t);
+  discoverSite(s, t);
   for (const cell of townCells(s, t)) {
     if (!cell.revealed) s.explored++;
     cell.revealed = true;
@@ -261,7 +261,7 @@ describe("world charts", () => {
       }
     for (const t of s.tiles) {
       t.revealed = true;
-      discoverSite(t);
+      discoverSite(s, t);
     }
     s.explored = s.tiles.length;
     expect(extendWorld(s, s.tiles)).toBe(0);

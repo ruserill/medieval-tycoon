@@ -225,7 +225,7 @@ describe("landmarks, exploration and decoration", () => {
       tower = at(s, -2, 2);
     const target = towerDiscovery(s, tower)!;
     expect(target).toBe(at(s, -4, -2));
-    expect(lostSite(target)).toBe("chapel");
+    expect(lostSite(s, target)).toBe("chapel");
     expect(target.revealed).toBe(false);
     expect(demolish(s, at(s, -2, 1))).toBeNull();
     expect(towerDiscovery(s, tower)).toBeUndefined();
@@ -270,7 +270,7 @@ describe("landmarks, exploration and decoration", () => {
     expect(demolish(s, site)).toBeTruthy();
     const saved = parseSave(serialize(s))!;
     expect(at(saved, 3, 2).building).toBe("orchard");
-    expect(lostSite(at(saved, 3, 2))).toBeUndefined();
+    expect(lostSite(saved, at(saved, 3, 2))).toBeUndefined();
     expect(stats(saved).sources.orchard.food).toBe(2);
   });
   it.each(DECORATIONS)(

@@ -626,7 +626,7 @@ export function reveal(s: State, t: Tile): string | null {
     return null;
   }
   delete t.work;
-  discoverSite(t);
+  discoverSite(s, t);
   const cells = townCells(s, t);
   for (const cell of cells) {
     if (!cell.revealed) s.explored++;

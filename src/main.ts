@@ -921,7 +921,7 @@ function selectedArt(t: Tile) {
       townCells(state, t).every((n) => scene.sightAt(n) !== undefined)
     )
       return townTexture(scene, state, t);
-    const site = lostSite(t);
+    const site = lostSite(state, t);
     return site ? "ruined-" + site : ruinTexture(t);
   }
   if (

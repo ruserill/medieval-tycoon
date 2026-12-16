@@ -39,7 +39,9 @@ describe("towns occupy four plots but act as one settlement", () => {
     expect(s.tiles.filter((cell) => cell.terrain === "vein")).toEqual(
       seed.tiles.filter((cell) => cell.terrain === "vein"),
     );
-    expect(s.tiles.filter(lostSite)).toEqual(seed.tiles.filter(lostSite));
+    expect(s.tiles.filter((t) => lostSite(s, t))).toEqual(
+      seed.tiles.filter((t) => lostSite(seed, t)),
+    );
     expect(s.tiles.filter(isSettlement)).toHaveLength(204);
     expect(townLots(s)).toHaveLength(51);
     expect(townMidpoint(s, at(s, 0, 0))).toEqual({ x: -0.5, y: -0.5 });
