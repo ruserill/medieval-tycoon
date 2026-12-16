@@ -6,7 +6,7 @@ export const DISCOVERY_GOLD = 3000;
 export const VILLAGE_POPULATION = 35;
 export const GOLD_PER_POINT = 100;
 export const FIRST_TASK_TAPS = 40;
-export const MINE_INCOME = 165;
+export const MINE_INCOME = 100;
 export const CLAY_PER_HILL = 2;
 // User's 3×3 layout replaces the PDF's wider farm radius in this prototype.
 export const FARM_RADIUS = 1;
@@ -80,7 +80,7 @@ export const IMPROVEMENTS = {
     max: 1,
   },
   strength: {
-    name: "Артель разведчиков",
+    name: "Артель мастеров",
     detail: "+1 к силе клика при исследовании земель и развитии деревень",
     level: 5,
     price: STRENGTH_PRICES[0],

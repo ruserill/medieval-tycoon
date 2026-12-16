@@ -16,7 +16,6 @@ import {
   type State,
 } from "../src/game";
 import { demoFor } from "../src/demo";
-import { commission, runExpedition, SCOUT_SECONDS } from "../src/expedition";
 import { parseSave, serialize } from "../src/save";
 
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
@@ -121,7 +120,7 @@ describe("land prices at the base rate", () => {
     expect(s.resources.gold).toBe(0);
   });
 
-  it("applies a newly bought discount only to future work, including expeditions", () => {
+  it("applies a newly bought discount only to future taps", () => {
     const s = demoFor("prices")!.state;
     const plot = at(s, 7, -9);
     const before = s.resources.gold;
@@ -132,19 +131,10 @@ describe("land prices at the base rate", () => {
       remaining: 686,
       cost: { gold: 490 },
     });
-    expect(commission(s, 489, plot)).toContain("не хватит");
-    expect(commission(s, 686, plot)).toBeNull();
-    expect(runExpedition(s, SCOUT_SECONDS)).toMatchObject({
-      spent: 490,
-      cells: 0,
-      left: 196,
-    });
+    expect(reveal(s, plot)).toBeNull();
+    expect(s.resources.gold).toBe(before - 500 - 15000 - 490);
     expect(revealCost(s, plot).gold).toBe(196);
-    expect(runExpedition(s, SCOUT_SECONDS)).toMatchObject({
-      spent: 196,
-      cells: 1,
-      left: 0,
-    });
+    expect(reveal(s, plot)).toBeNull();
     expect(plot.revealed).toBe(true);
     expect(s.resources.gold).toBe(before - 500 - 15000 - 686);
   });

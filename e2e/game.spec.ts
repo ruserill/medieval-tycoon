@@ -1160,10 +1160,10 @@ test("the food demo compares rates at four stock levels without changing the cam
   await expect(page.locator(".harvest")).toContainText("Урожай +7 · Порча −7");
   await expect(page.locator("#population")).toHaveText("603");
   for (const [ratio, percent, gold, wood] of [
-    [0, "−30%", "604,1", "9,8"],
-    [50, "−15%", "733,55", "11,9"],
-    [100, "0%", "863", "14"],
-    [150, "+10%", "949,3", "15,4"],
+    [0, "−30%", "558,6", "9,8"],
+    [50, "−15%", "678,3", "11,9"],
+    [100, "0%", "798", "14"],
+    [150, "+10%", "877,8", "15,4"],
   ] as const) {
     const button = page.locator(`[data-food="${ratio}"]`);
     await button.click();
@@ -2063,7 +2063,7 @@ test.describe("growing hamlets", () => {
     await expect(page.locator("#population")).toHaveText("603");
   });
 
-  test("a watchtower points to a chapel and the player can direct an expedition there", async ({
+  test("a watchtower reveals a chapel without spending gold or sending an offline expedition", async ({
     page,
   }) => {
     const s = demoFor("fog")!.state;
@@ -2076,33 +2076,30 @@ test.describe("growing hamlets", () => {
     await expect(page.locator("#coordinates")).toHaveText("-4 : -2");
     await expect(page.locator("#tile-title")).toContainText("Часовня");
     await page.locator("[data-resource=gold]").click();
-    await page.locator("#scouts-menu").click();
-    await expect(page.locator(".scout-order")).toContainText("-4 / -2");
-    await page.locator("#scout-budget").fill("3");
-    await page.locator("#commission button").click();
-    await expect(page.locator("#order-error")).toContainText("не хватит");
-    await page.locator("#scout-budget").fill("1000");
-    await page.locator("#commission button").click();
-    await expect(page.locator("#modal")).not.toBeVisible();
-    expect((await saved(page)).expedition.budget).toBe(1000);
-    expect(await gold(page)).toBe(s.resources.gold);
+    await expect(
+      page.locator("#scouts-menu, #commission, [data-open-gems]"),
+    ).toHaveCount(0);
+    await expect(page.locator("#modal")).not.toContainText("Обменять золото");
+    await page.locator("#modal-close").click();
+    await page.locator("[data-tool=improve]").click();
+    await expect(page.locator("[data-improve=scouts]")).toBeVisible();
+    await expect(page.locator("#scouts-menu, #commission")).toHaveCount(0);
+    await expect(page.locator("#modal")).not.toContainText(/разведчик/i);
+    await page.locator("#modal-close").click();
+    const before = await saved(page);
+    expect(before.expedition).toBeUndefined();
     // Suspend the game while looking at the separate, read-only album.
     await page.goto("/?gallery=towns");
     await expect(page.locator("#hero canvas")).toBeVisible();
     await page.clock.setFixedTime(new Date(now + 5 * 60_000));
     await page.goto("/");
-    await expect(page.locator("#modal .current-order")).toContainText(
-      "Цель достигнута",
-    );
-    expect((await saved(page)).expedition).toBeUndefined();
-    expect((await saved(page)).tiles).toContainEqual(
-      expect.objectContaining({
-        x: -4,
-        y: -2,
-        building: "chapel",
-        ruined: true,
-      }),
-    );
+    await expect(page.locator("#modal .offline-reward")).toBeVisible();
+    await expect(page.locator("#modal .current-order")).toHaveCount(0);
+    const after = await saved(page);
+    expect(after.expedition).toBeUndefined();
+    expect(after.explored).toBe(before.explored);
+    expect(after.tiles).toEqual(before.tiles);
+    expect(after.resources.gold).toBeGreaterThan(before.resources.gold);
     await page.reload();
     await expect(page.locator("#tile-image")).toHaveAttribute(
       "src",

@@ -129,7 +129,6 @@ export interface State extends Chart {
   explored: number;
   settlementTaps: number;
   banner: Banner;
-  expedition?: { budget: number; target?: number };
   bellsMuted?: true;
   showLandTotal?: true;
   powerTrial?: PowerTrial;
@@ -441,7 +440,6 @@ export function availableLot(
   if (!isTownCentre(centre) || townCells(s, centre).length > 1) return;
   const x = centre.x < 0 || centre.building === "manor" ? -1 : 1;
   const y = centre.y > 0 ? 1 : -1;
-  const target = s.expedition?.target;
   // Grow away from the original approach first. A deposit is protected
   // even when it is still under the fog and has no building on it yet.
   const choices = [
@@ -461,7 +459,6 @@ export function availableLot(
           !townLand(n) ||
           isGoldSite(n) ||
           lostSite(n) ||
-          (target !== undefined && tileById(s, target) === n) ||
           protectedTiles.has(n) ||
           n.planted ||
           n.forestLevel ||
@@ -549,11 +546,10 @@ export function expandSettlements(
 }
 
 // Earlier layouts could hide a vein or landmark underneath an unexplored
-// quarter. Rotate only untouched villages, keeping any scout order intact.
+// quarter. Rotate only untouched villages.
 // If no other square fits, restore the original lot exactly as it was.
 export function uncoverHiddenSites(s: State) {
   let changed = false;
-  const target = s.expedition?.target;
   for (const centre of s.tiles) {
     if (
       centre.biome ||
@@ -564,11 +560,7 @@ export function uncoverHiddenSites(s: State) {
     )
       continue;
     const cells = townCells(s, centre);
-    if (
-      cells.length !== 4 ||
-      (target !== undefined && cells.includes(tileById(s, target)!))
-    )
-      continue;
+    if (cells.length !== 4) continue;
     const corners = cells.slice(1);
     const land = corners.map(({ x, y }) => ({
       x,
@@ -638,14 +630,7 @@ export function surveySettlements(s: State, opened: readonly Tile[]) {
     for (const dx of [c.x < 0 ? -1 : 1, c.x < 0 ? 1 : -1])
       for (const dy of [c.y < 0 ? -1 : 1, c.y < 0 ? 1 : -1]) {
         const sites = wing(s, c, dx, dy);
-        if (
-          sites.length !== 3 ||
-          sites.some(
-            (n) =>
-              !freeCorner(n) || tileIndex(n.x, n.y) === s.expedition?.target,
-          )
-        )
-          continue;
+        if (sites.length !== 3 || sites.some((n) => !freeCorner(n))) continue;
         if (
           ![c, ...sites].some((a) =>
             directions.some(([i, j]) => {

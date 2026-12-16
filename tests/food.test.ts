@@ -70,12 +70,12 @@ describe("food reserves and the nine-second payment", () => {
     }
   });
   it.each([
-    [0, -30, 604.1, 9.8],
-    [151, -15, 733.55, 11.9],
-    [302, 0, 863, 14],
-    [378, 5, 906.15, 14.7],
-    [453, 10, 949.3, 15.4],
-    [1000, 10, 949.3, 15.4],
+    [0, -30, 558.6, 9.8],
+    [151, -15, 678.3, 11.9],
+    [302, 0, 798, 14],
+    [378, 5, 837.9, 14.7],
+    [453, 10, 877.8, 15.4],
+    [1000, 10, 877.8, 15.4],
   ])(
     "pays the displayed rates with %i food and preserves the harvest, taps and villagers",
     (food, percent, gold, wood) => {
@@ -84,7 +84,7 @@ describe("food reserves and the nine-second payment", () => {
       const before = stats(s);
       expect(before.supply.percent).toBe(percent);
       expect(before.baseIncome).toEqual({
-        gold: 235 + 5 * 80 + 9 + 54 + 165,
+        gold: 235 + 5 * 80 + 9 + 54 + 100,
         wood: 14,
         food: 7,
       });
@@ -106,12 +106,12 @@ describe("food reserves and the nine-second payment", () => {
     const s = valley();
     s.resources.food = 0;
     expect(advance(s, 8.999)).toEqual({ gold: 0, wood: 0, food: 0 });
-    expect(advance(s, 0.001)).toEqual({ gold: 604.1, wood: 9.8, food: 7 });
+    expect(advance(s, 0.001)).toEqual({ gold: 558.6, wood: 9.8, food: 7 });
     // With 302 food needed, the first seven units still round to a 30% penalty.
     expect(stats(s).supply.percent).toBe(-30);
-    expect(advance(s, 9).gold).toBe(604.1);
+    expect(advance(s, 9).gold).toBe(558.6);
     expect(stats(s).supply.percent).toBe(-29);
-    expect(advance(s, 9).gold).toBe(612.73);
+    expect(advance(s, 9).gold).toBe(566.58);
     advance(s, 3600);
     expect(s.resources.food).toBe(140);
     expect(stats(s).supply.percent).toBe(-17);

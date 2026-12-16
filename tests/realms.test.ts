@@ -68,6 +68,23 @@ describe("campaign geography", () => {
     expect([forestChance(25), forestChance(26)]).toEqual([35, 15]);
   });
 
+  it("keeps the first gold vein eight steps from the capital across world seeds", () => {
+    for (const seed of [0, 1, 7, 12, 43, 12345, 0xffffffff]) {
+      const s = newGame(0, seed);
+      const early = s.tiles.filter(
+        (t) => t.terrain === "vein" && !isGemSite(t) && distance(t) <= 15,
+      );
+      expect(early.map(distance).sort((a, b) => a - b)).toEqual([
+        8, 10, 11, 15,
+      ]);
+      expect(early.find((t) => distance(t) === 8)).toMatchObject({
+        x: 4,
+        y: 4,
+        revealed: false,
+      });
+    }
+  });
+
   it("checks all exclusion bands and restricts the 25% chance to the nearby ring", () => {
     const cutoffs = [6, 12, 20, 30, 40, 100, 150, 200];
     expect([...cutoffs, 201].map(townRadius)).toEqual([

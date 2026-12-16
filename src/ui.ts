@@ -38,7 +38,6 @@ import {
   goalMet,
   stats,
   getTile,
-  tileById,
   townCentre,
   townCells,
   capacity,
@@ -95,12 +94,6 @@ import {
   repairPlan,
   type RoadPlan,
 } from "./roads";
-import {
-  EXPEDITION_LEVEL,
-  SCOUT_SECONDS,
-  nextPlot,
-  type runExpedition,
-} from "./expedition";
 import { demolitionPlan } from "./demolition";
 
 const paths: Record<string, string> = {
@@ -200,7 +193,7 @@ export function journal(s: State, info: Info) {
     const saved = s.level > LEVEL_CAP;
     return `<span class="quest-symbol">${icon("crown")}</span>
       <h2>${saved ? "Ваше королевство" : "Глава пройдена"}</h2>
-      <p>${saved ? `Сейчас поселения можно развивать до уровня ${LEVEL_CAP}. Ваши постройки и доход сохранены.` : "Исследуйте новые земли, соединяйте деревни и выращивайте густые леса."}</p>
+      <p>${saved ? `Сейчас поселения можно развивать до уровня ${LEVEL_CAP}. Ваши постройки и запасы сохранены.` : "Исследуйте новые земли, соединяйте деревни и выращивайте густые леса."}</p>
       <div class="completed">${icon("check")} ${saved ? `Ур. ${s.level} сохранён` : `Уровень ${s.level} из ${LEVEL_CAP}`}</div>`;
   }
   if (goal.suppliesOnly) return laterJournal(s, info, goal);
@@ -944,7 +937,6 @@ export function improvementsMenu(s: State) {
   return `<div class="eyebrow">СОВЕТ МАСТЕРОВ</div><h2>Улучшения</h2>
     <div class="eyebrow research-heading">Исследования · Обзор</div>
     <div class="menu-list">${improvementRow(s, "cartography")}${improvementRow(s, "scouts")}</div>
-    <button class="menu-row expedition-row" id="scouts-menu" ${s.level < EXPEDITION_LEVEL ? "disabled" : ""}><span><strong>Разведчики</strong><small>Исследуют земли в ваше отсутствие в пределах заданной суммы.</small></span><b>${s.level < EXPEDITION_LEVEL ? "Ур. " + EXPEDITION_LEVEL : s.expedition ? "Лимит " + number(s.expedition.budget) : "Настроить"}</b></button>
     <div class="eyebrow research-heading">Хозяйство и развитие</div>
     <div class="menu-list">${(Object.keys(IMPROVEMENTS) as Improvement[])
       .filter((id) => id !== "cartography" && id !== "scouts")
@@ -1044,7 +1036,7 @@ export function strengthPanel(s: State, t: Tile) {
       ? `${breakdown} → ${power}`
       : "Базовая сила 1";
   return `<div class="resource-heading">${resourceImage("strength")}<div><div class="eyebrow">ЗЕМЛИ И ДЕРЕВНИ</div><h2>Сила клика · ${power}</h2></div></div>
-    <div class="production"><strong>${formula}</strong> Артель разведчиков +${rank}</div>
+    <div class="production"><strong>${formula}</strong> ${IMPROVEMENTS.strength.name} +${rank}</div>
     <p>Очко разведки стоит ${landPointPrice(s.improvements.discount)} золота. Сила сокращает число нажатий при той же цене. На реке сила ×${trial?.river === false ? 1 : 2}, на холме ×${trial?.mountain === false ? 1 : 4}. Удерживайте клетку или кнопку для повтора. Клик по подключённой деревне приносит ${tapGold(s)} золота.</p>
     <div class="power-example">${example}</div>
     <label class="quick"><input id="land-total" type="checkbox" ${s.showLandTotal ? "checked" : ""}/> Показывать на карте остаток до открытия</label>
@@ -1134,8 +1126,6 @@ export function resourcePanel(
   return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2>${number(id === "population" ? population : s.resources[id])}</h2></div></div>
     ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за 9 секунд</strong> ${id !== "gold" ? `Запас до ${number(capacity(s, id))}` : ""}</div>`}
     ${breakdown(info, id)}<p>${hints[id]}</p>${stockLink(s)}
-    ${id === "gold" && !s.powerTrial ? `<button class="secondary supply-link" data-open-gems>${resourceImage("gems")}${s.gems.exchanged ? "Казна королевства" : "Обменять золото на гемы"} ${icon("arrow")}</button>` : ""}
-    ${id === "gold" && s.level >= EXPEDITION_LEVEL ? `<button class="secondary" id="scouts-menu">${icon("compass")}Разведчики · ${s.expedition ? "Лимит " + number(s.expedition.budget) : "Настроить"}</button>` : ""}
     ${s.level >= UNLOCK.farm ? `<button class="secondary supply-link" data-granary>${resourceImage("food")}Запас ${number(supply.stock)} / ${number(supply.normal)} · Доход ${percentLabel(supply.percent)}${icon("arrow")}</button>` : ""}`;
 }
 
@@ -1206,36 +1196,4 @@ function breakdown(info: Info, id: keyof Resources | "population") {
   return rows.length
     ? `<section class="income-lines"><div class="eyebrow">${id === "population" ? "Расселение" : "Источники за 9 секунд"}</div>${rows.map(([name, qty]) => `<div><span>${name}</span><b>${qty < 0 ? "−" : "+"}${rateNumber(Math.abs(qty))}</b></div>`).join("")}<div><strong>Всего</strong><strong>${rateNumber(total)}</strong></div></section>`
     : "";
-}
-
-export function expeditionPanel(s: State, selected: Tile) {
-  const active = s.expedition,
-    target =
-      active?.target !== undefined ? tileById(s, active.target) : undefined;
-  const aim = selected.revealed ? undefined : selected;
-  const next = nextPlot(s, aim);
-  const price = next && exploration(s, next).cost.gold;
-  const max = Math.floor(s.resources.gold);
-  return `<div class="eyebrow">РАЗВЕДКА ЗА ГРАНИЦЕЙ</div>
- <h2>Разведчики</h2>
- ${active ? `<div class="current-order">Действующий приказ · ${target ? `клетка ${target.x} / ${target.y}` : "ближние земли"}<br>Осталось до лимита <strong>${number(active.budget)} золота</strong><button class="secondary" id="scouts-stop">Отозвать разведчиков</button></div>` : ""}
- <p>Пока вы в отъезде, отряд делает одно нажатие за ${SCOUT_SECONDS} секунд в течение первого часа. Учитываются ваша сила и скидки. Золото тратится из казны по мере работы.</p>
- <p>Лимит действует до исчерпания или достижения цели. Остаток переходит на следующий выход из игры. Новое поручение заменит предыдущее.</p>
- ${
-   !next
-     ? "<p>Все клетки исследованы.</p>"
-     : `
- <div class="scout-order"><strong>${aim ? "К цели · " + aim.x + " / " + aim.y : "Освоить ближние земли"}</strong>
- <p>${aim ? "Отряд пойдёт к выбранной клетке от ближайшей границы." : "Чтобы указать цель, выберите на карте закрытую клетку и снова зайдите сюда."} Первое нажатие стоит ${number(price!)} золота.</p>
- <form id="commission"><label for="scout-budget">Лимит золота · в казне ${number(max)}</label>
- <input id="scout-budget" type="number" step="1" inputmode="numeric" min="1" max="${max}" value="${Math.min(max, active?.budget ?? Math.max(500, price!))}" required />
- <div id="order-error" role="alert"></div>
- <button type="submit" class="primary" ${max < price! ? "disabled" : ""}>${max < price! ? "Мало золота" : active ? "Заменить приказ" : "Отправить при выходе"}</button></form></div>`
- }`;
-}
-
-export function expeditionReport(o: ReturnType<typeof runExpedition>) {
-  if (!o.status && !o.steps) return "";
-  return `<div class="current-order"><strong>Разведка · открыто клеток ${o.cells}</strong>
- <p>Нажатий — ${o.steps}. Расход — ${number(o.spent)} золота.${o.reward ? " Награда за поселения — " + number(o.reward) + " золота." : ""} ${o.status || "Остаток лимита — " + number(o.left) + " золота."}</p></div>`;
 }

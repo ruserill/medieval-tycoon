@@ -151,7 +151,7 @@ describe("towns occupy four plots but act as one settlement", () => {
     expect(reloaded.state).toEqual(fixed);
   });
   it("uncovers buried deposits in the fog without moving a restored or in-progress village", () => {
-    for (const stage of ["hidden", "restoring", "restored", "scout"]) {
+    for (const stage of ["hidden", "restoring", "restored"]) {
       const s = seedValley(0);
       s.level = 9;
       const centre = at(s, 12, -23);
@@ -165,8 +165,6 @@ describe("towns occupy four plots but act as one settlement", () => {
       } else if (stage === "restored") {
         for (const cell of townCells(s, centre)) cell.revealed = true;
         centre.rank = 4;
-      } else if (stage === "scout") {
-        s.expedition = { budget: 500, target: tileIndex(12, -24) };
       }
       s.explored = s.tiles.filter((t) => t.revealed).length;
       const fixed = parseSave(serialize(s))!;

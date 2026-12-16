@@ -666,7 +666,7 @@ export class ValleyScene extends Phaser.Scene {
     this.sparkFrame = -1;
     const s = this.state();
     // A pan or zoom changes the viewport only. Reuse the road graph,
-    // scouts' sightings and complete journeys until an action alters the map.
+    // visible ruins and complete journeys until an action alters the map.
     if (!cameraOnly || this.landscape?.state !== s) this.landscape = scenery(s);
     const {
       roads,

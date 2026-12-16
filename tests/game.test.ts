@@ -382,7 +382,7 @@ describe("GDD milestones and roads", () => {
     expect(report[3].forests).toBe(25);
     expect(report[4].cells).toBe(80);
     expect(report[4].seconds).toBeLessThan(600);
-    expect(report[4].income).toBe(195 + 4 * 80 + 25 + 165);
+    expect(report[4].income).toBe(195 + 4 * 80 + 25 + 100);
     expect(report[5].fields).toBe(7);
     expect(stats(state).fields.size).toBe(13);
     expect(report[7].fields).toBe(13);

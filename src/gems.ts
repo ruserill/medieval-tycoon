@@ -10,8 +10,6 @@ export const ACTIVE_TAPS = 500;
 export const DAILY_GEMS = 10;
 export const ACTIVE_GEMS = 10;
 export const ACTIVE_GOLD_TICKS = 40;
-export const MARKET_GOLD = 10_000;
-export const MARKET_GEMS = 45;
 
 export const TRADE_LOTS = {
   gold: { resource: "gold", price: 150, multiple: 200, limit: 15, level: 6 },
@@ -33,6 +31,7 @@ export function newWallet(now: number) {
   return {
     balance: DAILY_GEMS,
     rank: 0,
+    // Kept only for compatibility with older saves and clients.
     exchanged: false,
     day: gemDay(now),
     dailyTaken: true,

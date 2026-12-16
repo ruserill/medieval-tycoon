@@ -24,7 +24,14 @@ import {
   startGemDay,
   tradeLimit,
 } from "../src/gems";
-import { claimGems, offerFor, purchase, type Purchase } from "../src/market";
+import {
+  claimGems,
+  offerFor,
+  purchase,
+  isPurchase,
+  type Offer,
+  type Purchase,
+} from "../src/market";
 import { demoFor, demoValley, demoWorld } from "../src/demo";
 import { parseSave, restore, serialize } from "../src/save";
 
@@ -89,21 +96,30 @@ describe("the kingdom's gem treasury", () => {
     });
   });
 
-  it("exchanges 10,000 gold once and never allows insufficient funds, a repeated order or negative gems", () => {
+  it("rejects a retired gold-for-gems order without charging or crediting either currency", () => {
     const s = newGame(start);
-    expect(order(s, "exchange")).toBeTruthy();
-    expect(s.gems.balance).toBe(10);
     s.resources.gold = 10_000;
-    const preview = offerFor(s, "exchange", start);
-    expect(s.resources.gold).toBe(10_000);
-    expect(purchase(s, preview, start)).toBeNull();
-    expect(s.resources.gold).toBe(0);
-    expect(s.gems.balance).toBe(55);
-    s.resources.gold = 50_000;
-    const again = restore(serialize(s), start + DAY_MS).state;
-    const before = again.resources.gold;
-    expect(purchase(again, preview, start + DAY_MS)).toBeTruthy();
-    expect(again.resources.gold).toBe(before);
+    const before = serialize(s);
+    const stale = {
+      id: "exchange",
+      cost: "gold",
+      price: 10_000,
+      gain: "gems",
+      quantity: 45,
+      count: 0,
+    };
+    expect(isPurchase(stale.id)).toBe(false);
+    expect(purchase(s, stale as unknown as Offer, start)).toMatch(/недоступен/);
+    expect(serialize(s)).toBe(before);
+  });
+
+  it("keeps gems already acquired in a previous version", () => {
+    const s = newGame(start);
+    s.gems.exchanged = true;
+    s.gems.balance = 55;
+    const again = restore(serialize(s), start).state;
+    expect(again.gems.balance).toBe(55);
+    expect(again.resources).toEqual(s.resources);
     again.level = 4;
     expect(order(again, "strength", start + DAY_MS)).toBeTruthy();
     expect(again.gems.balance).toBe(55);

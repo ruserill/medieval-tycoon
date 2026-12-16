@@ -11,6 +11,8 @@ import {
   getTile,
   LANDMARKS,
   classicValley,
+  newGame,
+  reveal,
   prepareGround,
   restoreLandmark,
   stats,
@@ -41,6 +43,38 @@ function valley() {
 }
 
 describe("permanent deposits and production sites", () => {
+  it("opens the first mine at level five for 8,000 and earns 100 per cycle", () => {
+    const s = newGame(0, 7);
+    s.level = 4;
+    s.resources.gold = 15000;
+    const at = (x: number, y: number) => getTile(s, x, y)!;
+    for (const [x, y] of [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [0, 4],
+      [2, 4],
+      [3, 4],
+      [4, 4],
+    ]) {
+      const t = at(x, y);
+      while (!t.revealed) expect(reveal(s, t)).toBeNull();
+    }
+    const vein = at(4, 4);
+    expect(vein.terrain).toBe("vein");
+    expect(buildRoad(s, at(0, 0), at(0, 4)).error).toBeNull();
+    expect(buildRoad(s, at(1, 4), at(3, 4)).error).toBeNull();
+    expect(build(s, vein, "mine")).toMatch(/уровне 5/);
+    s.level = 5;
+    const before = s.resources.gold;
+    const income = stats(s).income.gold;
+    expect(build(s, vein, "mine")).toBeNull();
+    expect(s.resources.gold).toBe(before - 8000);
+    const loaded = parseSave(serialize(s))!;
+    expect(stats(loaded).income.gold).toBe(income + 100);
+    expect(stats(loaded).sources.mines.gold).toBe(100);
+  });
+
   it.each(LANDMARKS)(
     "keeps the unique %s before and after restoration",
     (building) => {
@@ -161,7 +195,7 @@ describe("permanent deposits and production sites", () => {
       expect(repairRoad(s, mine)?.error).toBeNull();
       expect(deposit.terrain).toBe("vein");
       expect(mine.building).toBe("mine");
-      expect(stats(s).sources.mines.gold).toBe(165);
+      expect(stats(s).sources.mines.gold).toBe(100);
       expect(parseSave(serialize(s))).toEqual(s);
     },
   );

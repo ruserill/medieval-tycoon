@@ -31,7 +31,6 @@ import {
   type Tile,
 } from "../src/game";
 import { demoWorld } from "../src/demo";
-import { commission, runExpedition, SCOUT_SECONDS } from "../src/expedition";
 import { buildRoad, planRoad } from "../src/roads";
 import { parseSave, restore, serialize } from "../src/save";
 import { atlasFrame } from "../src/atlas";
@@ -114,18 +113,13 @@ describe("world charts", () => {
     expect(tile(saved, 25, -3).work).toBe(1);
     saved.resources.gold = 10_000;
     saved.level = 3;
-    expect(commission(saved, 5000, tile(saved, 25, -3))).toBeNull();
     const again = parseSave(serialize(saved))!;
-    expect(tileById(again, again.expedition!.target!)).toBe(
-      tile(again, 25, -3),
-    );
-    const report = runExpedition(again, SCOUT_SECONDS * 30);
-    expect(report).toMatchObject({
-      status: "Цель достигнута.",
-      cells: 1,
-      spent: 2000,
-    });
-    expect(again.expedition).toBeUndefined();
+    const dest = tile(again, 25, -3);
+    expect(tileById(again, tileIndex(25, -3))).toBe(dest);
+    const steps = exploration(again, dest).left;
+    for (let i = 0; i < steps; i++) expect(reveal(again, dest)).toBeNull();
+    expect(dest.revealed).toBe(true);
+    expect(again.resources.gold).toBe(8000);
     expect(
       buildRoad(again, tile(again, 24, -3), tile(again, 25, -3)).error,
     ).toBeNull();

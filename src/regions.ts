@@ -31,7 +31,7 @@ export const CHUNKS = Array.from({ length: across ** 2 }, (_, id) => {
 export type Chunk = (typeof CHUNKS)[number];
 
 // Dense arrays stay small when only a few charts are loaded. The offset is
-// local to a run. Persistent references (town quarters, scouting destinations)
+// local to a run. Persistent references to settlement quarters
 // use stable tile IDs instead, regardless of the order of exploration.
 export interface Chart {
   chunks: Record<number, number>;

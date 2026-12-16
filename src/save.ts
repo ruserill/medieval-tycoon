@@ -55,7 +55,6 @@ import {
 } from "./game.ts";
 
 import { saveTerrain, unpackTerrain } from "./chart-save.ts";
-import { EXPEDITION_LEVEL, runExpedition } from "./expedition.ts";
 
 // The original slot stays readable until the player explicitly starts over.
 export const SAVE_KEY = "quiet-valley.v1";
@@ -350,16 +349,8 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       if (data.showLandTotal !== true) return null;
       s.showLandTotal = true;
     }
-    if (data.expedition !== undefined) {
-      const { budget, target } = data.expedition;
-      if (
-        s.level < EXPEDITION_LEVEL ||
-        !integer(budget, 1, Number.MAX_SAFE_INTEGER) ||
-        (target !== undefined && !tileById(s, target))
-      )
-        return null;
-      s.expedition = target === undefined ? { budget } : { budget, target };
-    }
+    // Retired expedition orders were spending limits, never prepaid deposits.
+    // Ignore them on load so an old save cannot spend or mint any gold.
     for (const r of RESOURCE_KEYS) {
       const n = data.resources?.[r];
       if (!Number.isFinite(n) || n < 0 || n > capacity(s, r)) return null;
@@ -510,14 +501,11 @@ export function restore(raw: string | null, now = Date.now(), seed?: number) {
     ? Math.min(OFFLINE_CAP, Math.max(0, (now - state.lastSaved) / 1000))
     : 0;
   const offline = advance(state, seconds, true);
-  // Pay for work after the idle income, without backdating newly connected towns.
-  const survey = runExpedition(state, seconds);
   state.lastSaved = now;
   return {
     state,
     offline,
     seconds,
-    survey,
     invalid: !!raw && !saved,
     needsBackup: saved?.needsBackup ?? false,
     blocked: saved?.blocked ?? [],

@@ -5,7 +5,6 @@ import {
   MATERIAL_NAME,
   LEVEL_CAP,
   LEVEL_PRICES,
-  LEVEL_NAMES,
   CRAFTS,
   FORESTS,
   forCrafts,
@@ -28,7 +27,6 @@ import {
   DECORATIONS,
   discoverSite,
   tileSlot,
-  tileById,
   extendWorld,
   type State,
   type Tile,
@@ -51,6 +49,7 @@ import {
   CLAY_PER_HILL,
   DISCOVERY_GOLD,
   FIRST_TASK_TAPS,
+  MINE_INCOME,
   FOOD_DECAY,
   IMPROVEMENTS,
   type Improvement,
@@ -196,8 +195,7 @@ export const BUILDINGS: Record<
   },
   mine: {
     name: "Золотая шахта",
-    description:
-      "На золотой жиле у дороги. Базовый доход — 165 золота за 9 секунд.",
+    description: `На золотой жиле у дороги. Базовый доход — ${MINE_INCOME} золота за ${TICK_SECONDS} секунд.`,
   },
   farm: {
     name: "Пшеничная ферма",
@@ -645,11 +643,6 @@ export function reveal(s: State, t: Tile): string | null {
     cells.length === 1 && t.building === "village" ? townCells(s, t) : cells,
   );
   surveySettlements(s, cells);
-  // A personally restored tile (including another village quarter) can
-  // finish a scouting order before the next departure.
-  const target = s.expedition?.target;
-  if (target !== undefined && tileById(s, target)?.revealed)
-    delete s.expedition;
   return null;
 }
 

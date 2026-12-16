@@ -69,26 +69,26 @@ test("the eastern frontier appears only after the last tap and survives an atlas
   expect((await read(page)).resources.gold).toBe(paid.resources.gold);
 });
 
-test("gem exchange, cancellation and five ranks persist with no duplicate reward after midnight", async ({
+test("the treasury excludes gold-to-gem orders, keeps five ranks and pays each daily gift once", async ({
   page,
 }) => {
   const s = newGame(now);
   s.level = 4;
-  s.gems.balance = 625;
+  s.gems.balance = 670;
   s.resources.gold = 10_000;
   await start(page, serialize(s));
 
   await page.locator("#gems-card").click();
   await expect(page.locator("[data-reward=daily]")).toBeDisabled();
-  const swap = page.locator("[data-order=exchange]");
-  await swap.click();
-  await page.locator("#cancel-order").click();
-  expect((await read(page)).resources.gold).toBe(10_000);
-  await swap.click();
-  await page.locator("#confirm-order").click();
-  await expect(swap).toHaveCount(0);
-  expect((await read(page)).resources.gold).toBe(0);
+  await expect(page.locator("[data-order=exchange]")).toHaveCount(0);
+  await expect(page.locator("#modal-body")).not.toContainText(
+    "Купеческий обмен",
+  );
   const rank = page.locator("[data-order=strength]");
+  await rank.click();
+  await page.locator("#cancel-order").click();
+  expect((await read(page)).gems.balance).toBe(670);
+  expect((await read(page)).resources.gold).toBe(10_000);
   for (const [index, cost] of [90, 110, 130, 160, 180].entries()) {
     await expect(rank).toHaveText(String(cost));
     await rank.click();
@@ -114,7 +114,7 @@ test("gem exchange, cancellation and five ranks persist with no duplicate reward
   expect((await read(page)).gems).toMatchObject({
     balance: 10,
     rank: 5,
-    exchanged: true,
+    exchanged: false,
   });
   await page.locator("#modal-close").click();
   await page.locator("#resources-toggle").click();

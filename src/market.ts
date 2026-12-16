@@ -15,30 +15,25 @@ import {
   FOOD_WAIT_MS,
   GEM_STRENGTH_LEVEL,
   GEM_STRENGTH_STEP,
-  MARKET_GOLD,
-  MARKET_GEMS,
   TRADE_LOTS,
   startGemDay,
   tradeLimit,
   type Trade,
 } from "./gems.ts";
 
-export type Purchase = "strength" | "exchange" | Trade;
-export type Currency = "gems" | keyof Resources;
+export type Purchase = "strength" | Trade;
 export interface Offer {
   id: Purchase;
   price: number;
-  cost: Currency;
-  gain: Currency | "strength";
+  cost: "gems";
+  gain: keyof Resources | "strength";
   quantity: number;
   count: number;
   error?: string;
 }
 
 export function isPurchase(id: string): id is Purchase {
-  return (
-    id === "strength" || id === "exchange" || Object.hasOwn(TRADE_LOTS, id)
-  );
+  return id === "strength" || Object.hasOwn(TRADE_LOTS, id);
 }
 
 export function offerFor(
@@ -48,24 +43,6 @@ export function offerFor(
   rates?: Resources,
 ): Offer {
   const w = s.gems;
-  if (id === "exchange") {
-    const error = w.exchanged
-      ? "Уже обменяли"
-      : s.resources.gold < MARKET_GOLD
-        ? "Мало золота"
-        : !Number.isSafeInteger(w.balance + MARKET_GEMS)
-          ? "Казна полна"
-          : undefined;
-    return {
-      id,
-      cost: "gold",
-      price: MARKET_GOLD,
-      gain: "gems",
-      quantity: MARKET_GEMS,
-      count: Number(w.exchanged),
-      error,
-    };
-  }
   if (id === "strength") {
     const price = GEM_STRENGTH_PRICES[w.rank];
     const error = s.powerTrial
@@ -126,13 +103,9 @@ export function purchase(s: State, shown: Offer, now: number): string | null {
     count !== shown.count
   )
     return "Условия изменились. Проверьте сумму ещё раз.";
-  if (cost === "gems") s.gems.balance -= price;
-  else s.resources[cost] -= price;
+  s.gems.balance -= price;
   if (gain === "strength") s.gems.rank++;
-  else if (gain === "gems") {
-    s.gems.balance += quantity;
-    s.gems.exchanged = true;
-  } else {
+  else {
     s.resources[gain] = roundStock(s.resources[gain] + quantity);
     if (id === "food") s.gems.foodReady = now + FOOD_WAIT_MS;
     else if (id === "gold" || id === "chest" || id === "wood") s.gems[id]++;

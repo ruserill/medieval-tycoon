@@ -195,7 +195,8 @@ describe("production and village occupations", () => {
       orchard: { food: 2 },
       windmill: { food: 2, gold: 16 },
       chapel: { gold: 24 },
-      upgrades: { gold: 82.5 },
+      mines: { gold: 100 },
+      upgrades: { gold: 50 },
       specialties: { gold: 145 * 0.25 },
       ledger: { gold: 59 },
     });
