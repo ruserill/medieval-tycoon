@@ -1,3 +1,4 @@
+import { newWallet, readWallet, startGemDay } from "./gems.ts";
 import {
   type State,
   type Tile,
@@ -20,6 +21,14 @@ import {
   plotWork,
   LEVEL_NAMES,
   MAP_SIZE,
+  WORLD_SIZE,
+  WORLD_CELLS,
+  CHUNKS,
+  HOME_CHUNK,
+  tileById,
+  tileSlot,
+  extendWorld,
+  addChunk,
   newGame,
   seedValley,
   isTownCentre,
@@ -38,6 +47,7 @@ import {
   tileIndex,
 } from "./game.ts";
 
+import { saveTerrain, unpackTerrain } from "./chart-save.ts";
 import { EXPEDITION_LEVEL, runExpedition } from "./expedition.ts";
 
 // The original slot stays readable until the player explicitly starts over.
@@ -76,13 +86,20 @@ const integer = (n: number, min: number, max: number) =>
 
 // Undiscovered tiles are deterministic. Do not write thousands of identical records on each tap.
 export function serialize(s: State) {
-  const { powerTrial: _trial, ...campaign } = s;
+  const { powerTrial: _trial, chunks, tiles: _tiles, ...campaign } = s;
+  const ids = Object.keys(chunks)
+    .map(Number)
+    .filter((id) => id !== HOME_CHUNK)
+    .sort((a, b) => chunks[a] - chunks[b]);
   return JSON.stringify({
     ...campaign,
-    mapSize: MAP_SIZE,
+    mapSize: ids.length ? WORLD_SIZE : MAP_SIZE,
+    ...(ids.length ? { chunks: ids } : {}),
     landRules: "hp",
-    towns: townLots(s),
-    tiles: s.tiles.filter((t) => t.revealed || t.work),
+    // Outer lots regenerate exactly. The starting chart may contain
+    // rotated yards migrated from an older kingdom.
+    towns: townLots(s, true),
+    ...saveTerrain(s),
   });
 }
 
@@ -186,33 +203,56 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
 }
 
 // Decode and validate the original footprint before touching any plot.
-export function decodeSave(raw: string): State | null {
+export function decodeSave(raw: string, upgradeTime?: number): State | null {
   try {
     const data = JSON.parse(raw);
     if (!data || ![1, 2].includes(data.version) || !Array.isArray(data.tiles))
       return null;
     const legacy = data.version === 1;
     if (data.landRules !== undefined && data.landRules !== "hp") return null;
-    const sparse = !legacy && data.mapSize === MAP_SIZE;
+    const world = !legacy && data.mapSize === WORLD_SIZE;
+    const sparse = world || (!legacy && data.mapSize === MAP_SIZE);
+    if (!world && data.chunks !== undefined && sparse) return null;
+    if (data.mapSize !== undefined && !sparse && !legacy) return null;
     const oldSize = 2 * OLD_RADIUS + 1;
-    if (
-      sparse
-        ? data.tiles.length > MAP_SIZE ** 2
-        : data.tiles.length !== (legacy ? oldSize ** 2 : MAP_SIZE ** 2)
-    )
+    const limit = legacy ? oldSize ** 2 : world ? WORLD_CELLS : MAP_SIZE ** 2;
+    if (sparse ? data.tiles.length > limit : data.tiles.length !== limit)
       return null;
     if (
       !integer(data.level, 1, legacy ? 4 : LEVEL_NAMES.length) ||
       !Number.isFinite(data.lastSaved) ||
       data.lastSaved < 0 ||
-      !integer(data.explored, 0, legacy ? oldSize ** 2 : MAP_SIZE ** 2)
+      !integer(data.explored, 0, limit)
     )
       return null;
 
     const s = seedValley(data.lastSaved);
     if (data.towns !== undefined && (!sparse || !applyTownLots(s, data.towns)))
       return null;
+    if (world) {
+      if (
+        data.landRules !== "hp" ||
+        !Array.isArray(data.chunks) ||
+        data.chunks.length < 1 ||
+        data.chunks.length >= CHUNKS.length ||
+        new Set(data.chunks).size !== data.chunks.length ||
+        data.chunks.some(
+          (id: number) =>
+            !integer(id, 0, CHUNKS.length - 1) || id === HOME_CHUNK,
+        )
+      )
+        return null;
+      for (const id of data.chunks) if (!addChunk(s, id)) return null;
+    }
+    if (!world && (data.grid !== undefined || data.palette !== undefined))
+      return null;
+    if (!unpackTerrain(s, data)) return null;
     s.level = data.level;
+    if (data.gems !== undefined) {
+      const gems = readWallet(data.gems, s.level);
+      if (!gems) return null;
+      s.gems = gems;
+    } else if (upgradeTime !== undefined) s.gems = newWallet(upgradeTime);
     if (data.banner !== undefined) {
       if (
         typeof data.banner !== "string" ||
@@ -234,7 +274,7 @@ export function decodeSave(raw: string): State | null {
       if (
         s.level < EXPEDITION_LEVEL ||
         !integer(budget, 1, Number.MAX_SAFE_INTEGER) ||
-        (target !== undefined && !integer(target, 0, s.tiles.length - 1))
+        (target !== undefined && !tileById(s, target))
       )
         return null;
       s.expedition = target === undefined ? { budget } : { budget, target };
@@ -301,7 +341,7 @@ export function decodeSave(raw: string): State | null {
       if (seen.has(i)) return null;
       seen.add(i);
       if (sparse && !t.revealed && !t.work) return null;
-      if (t.revealed || t.work) s.tiles[i] = t;
+      if (t.revealed || t.work) s.tiles[tileSlot(s, t.x, t.y)] = t;
     }
     if (!seen.has(tileIndex(0, 0))) return null;
     for (const t of s.tiles) {
@@ -341,8 +381,8 @@ export function decodeSave(raw: string): State | null {
   }
 }
 
-function loadKingdom(raw: string) {
-  const state = decodeSave(raw);
+function loadKingdom(raw: string, upgradeTime?: number) {
+  const state = decodeSave(raw, upgradeTime);
   if (!state) return null;
   const uncovered = uncoverHiddenSites(state);
   // The first release of 2×2 towns saved partially migrated maps. Never
@@ -361,8 +401,11 @@ export function parseSave(raw: string) {
 }
 
 export function restore(raw: string | null, now = Date.now()) {
-  const saved = raw ? loadKingdom(raw) : null;
+  const saved = raw ? loadKingdom(raw, now) : null;
   const state = saved?.state ?? newGame(now);
+  // A kingdom can already have reached the rim before charts existed.
+  if (saved) extendWorld(state, state.tiles);
+  startGemDay(state, now);
   const seconds = saved
     ? Math.min(OFFLINE_CAP, Math.max(0, (now - state.lastSaved) / 1000))
     : 0;

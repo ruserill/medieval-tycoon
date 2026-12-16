@@ -10,6 +10,9 @@ import {
 } from "./drawing";
 import { countryTextures } from "./countryside-art";
 import { makeRuins } from "./ruins";
+import { paintFigures, pixelKit, ruinedHut } from "./pixel-sprites";
+import { paintLandTextures, paintMist } from "./pixel-terrain";
+export { drawTerrainDetails, drawRoad } from "./pixel-terrain";
 
 export const TILE_HALF_WIDTH = 48;
 export const TILE_HALF_HEIGHT = 24;
@@ -29,11 +32,18 @@ const footings: Record<string, Point> = {
   vein: [77, 136],
   mine: [77, 136],
   tower: [77, 136],
+  "tower-scout": [77, 136],
   forest: [80, 146],
   meadow: [80, 148],
   pines: [80, 140],
 };
 export function placeObject(image: Phaser.GameObjects.Image, texture: string) {
+  if (texture === "forest" || texture === "pines") {
+    const variant =
+      ((Math.imul(image.x, 73856093) ^ Math.imul(image.y, 19349663)) >>> 0) % 3;
+    const frame = texture + "-" + variant;
+    if (variant && image.scene.textures.exists(frame)) image.setTexture(frame);
+  }
   const manor = texture.startsWith("manor");
   const [x, y] = footings[manor ? "manor" : texture] ?? [80, 140];
   return image
@@ -354,77 +364,9 @@ function fence(c: Ctx, x: number, y: number, length: number) {
   );
 }
 
-// One bank of mist covers multiple tiles. Keep the texture small on mobile GPUs.
-function mist(c: Ctx, width: number, height: number) {
-  let seed = 41;
-  const random = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  c.save();
-  c.translate(width / 2, height / 2);
-  const w = width / 2,
-    h = height / 2;
-  poly(
-    c,
-    [
-      [-w, 0],
-      [0, -h],
-      [w, 0],
-      [0, h],
-    ],
-    "#778b9c",
-  );
-  c.clip();
-  const cloud = (x: number, y: number, r: number, color: string) => {
-    c.save();
-    c.translate(x, y);
-    c.scale(1, 0.53);
-    const glow = c.createRadialGradient(0, 0, 0, 0, 0, r);
-    glow.addColorStop(0, color + "cb");
-    glow.addColorStop(0.52, color + "69");
-    glow.addColorStop(1, color + "00");
-    c.fillStyle = glow;
-    c.fillRect(-r, -r, 2 * r, 2 * r);
-    c.restore();
-  };
-  for (let row = -h; row < h + 40; row += 32) {
-    for (let col = -w; col < w + 60; col += 68) {
-      const x = col + random() * 58,
-        y = row + random() * 31;
-      if (Math.abs(x) / w + Math.abs(y) / h > 1.4) continue;
-      const r = 43 + random() * 43;
-      cloud(x + 9, y + 10, r * 1.2, "#394d68");
-      cloud(x, y, r, "#91a5b8");
-      cloud(x - r * 0.42, y - 3, r * 0.58, "#cad8df");
-      cloud(x + 7, y - 10, r * 0.53, "#e1e9ed");
-    }
-  }
-  // Thin, wind-stretched wisps pick out the light against the denser fog.
-  for (let i = 0; i < (width * height) / 3300; i++) {
-    const x = (random() - random()) * w;
-    const y = (2 * random() - 1) * (1 - Math.abs(x) / w) * h;
-    const length = 28 + random() * 72;
-    c.save();
-    c.translate(x, y);
-    c.scale(length / 100, 0.5 + random() * 0.7);
-    const haze = c.createLinearGradient(0, -13, 0, 3);
-    haze.addColorStop(0, "#eff8ffd4");
-    haze.addColorStop(1, "#e3f2ff00");
-    c.fillStyle = haze;
-    c.beginPath();
-    c.moveTo(-50, 2);
-    c.bezierCurveTo(-40, 0, -33, -8, -20, -5);
-    c.bezierCurveTo(-9, -15, 7, -13, 15, -5);
-    c.bezierCurveTo(25, -7, 33, 0, 50, 0);
-    c.quadraticCurveTo(0, 8, -50, 2);
-    c.fill();
-    c.restore();
-  }
-  c.restore();
-}
-
 export function makeTextures(scene: Phaser.Scene) {
+  const draw = pixelKit(scene);
+  if (draw) paintFigures(scene, draw, footings, LEVEL_NAMES.length);
   function texture(
     name: string,
     width: number,
@@ -432,6 +374,8 @@ export function makeTextures(scene: Phaser.Scene) {
     draw: (c: Ctx) => void,
     resolution = 2,
   ) {
+    // If the sheets are unavailable, the original procedural figures still work.
+    if (scene.textures.exists(name)) return;
     const tex = scene.textures.createCanvas(
       name,
       width * resolution,
@@ -441,88 +385,11 @@ export function makeTextures(scene: Phaser.Scene) {
     c.scale(resolution, resolution);
     draw(c);
     tex.refresh();
+    if (resolution === 1 && name !== "mist")
+      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
-  for (let variation = 0; variation < 4; variation++) {
-    texture(`grass${variation}`, 100, 58, (c) => {
-      poly(
-        c,
-        [
-          [2, 26],
-          [50, 50],
-          [98, 26],
-          [98, 33],
-          [50, 57],
-          [2, 33],
-        ],
-        "#8b9b6b",
-      );
-      poly(
-        c,
-        [
-          [2, 26],
-          [50, 2],
-          [98, 26],
-          [50, 50],
-        ],
-        ["#a6c478", "#b9d483", "#9fbe74", "#b3cd7d"][variation],
-        "#cbd5a87a",
-      );
-      shadeEdges(c, "#425d2c60");
-      for (let i = 0; i < 13; i++) {
-        const x = 20 + ((i * 19 + variation * 7) % 60);
-        const y = 16 + ((i * 7 + variation) % 21);
-        if (Math.abs(x - 50) / 48 + Math.abs(y - 26) / 24 < 0.85) {
-          line(
-            c,
-            [
-              [x, y],
-              [x - 1, y - 2],
-            ],
-            "#758e5d55",
-            1,
-          );
-          if (i % 4 === 0) ellipse(c, x + 2, y, 1.2, 0.8, "#e9e3ac");
-        }
-      }
-    });
-  }
-  texture("water", 100, 58, (c) => {
-    poly(
-      c,
-      [
-        [2, 26],
-        [50, 2],
-        [98, 26],
-        [50, 50],
-      ],
-      "#88b9b5",
-      "#aed0c4",
-    );
-    shadeEdges(c, "#2a526952");
-    for (let i = 0; i < 8; i++)
-      line(
-        c,
-        [
-          [24 + i * 4, 16 + i * 3],
-          [36 + i * 4, 16 + i * 3],
-        ],
-        "#d0e6d280",
-        1,
-      );
-    poly(
-      c,
-      [
-        [2, 26],
-        [50, 50],
-        [98, 26],
-        [98, 32],
-        [50, 56],
-        [2, 32],
-      ],
-      "#6e9c98",
-    );
-  });
-  texture("fogShade", 100, 58, (c) => shadeEdges(c, "#263e5a43"));
+  paintLandTextures(texture);
+  texture("fogShade", 100, 58, (c) => shadeEdges(c, "#364e7534"));
   const shade = scene.textures
     .get("fogShade")
     .getSourceImage() as HTMLCanvasElement;
@@ -531,7 +398,7 @@ export function makeTextures(scene: Phaser.Scene) {
     FOG_WIDTH,
     FOG_HEIGHT,
     (c) => {
-      mist(c, FOG_WIDTH, FOG_HEIGHT);
+      paintMist(c, FOG_WIDTH, FOG_HEIGHT);
       for (let a = 0; a < FOG_BLOCK; a++) {
         for (let b = 0; b < FOG_BLOCK; b++) {
           const x = FOG_WIDTH / 2 + (a - b) * TILE_HALF_WIDTH;
@@ -546,17 +413,54 @@ export function makeTextures(scene: Phaser.Scene) {
               [x, y + 24],
               [x - 48, y],
             ],
-            "#3d536c58",
-            1.15,
+            "#415b854f",
+            1,
           );
         }
       }
     },
     1,
   );
-  makeRuins(texture);
-  countryTextures(texture);
-  texture("fog", 96, 48, (c) => mist(c, 96, 48));
+  makeRuins(
+    (name, w, h, paint) => texture(name, w, h, paint, 1),
+    draw && ((c) => ruinedHut(c, draw)),
+  );
+  countryTextures((name, w, h, paint) =>
+    texture(name, w, h, paint, w === 100 ? 1 : 2),
+  );
+  texture(
+    "fog",
+    96,
+    48,
+    (c) => {
+      const fog = scene.textures
+        .get("mist")
+        .getSourceImage() as HTMLCanvasElement;
+      poly(
+        c,
+        [
+          [0, 24],
+          [48, 0],
+          [96, 24],
+          [48, 48],
+        ],
+        "#bfdaee",
+      );
+      c.clip();
+      c.drawImage(
+        fog,
+        FOG_WIDTH / 2 - 48,
+        FOG_HEIGHT / 2 - 48,
+        96,
+        48,
+        0,
+        0,
+        96,
+        48,
+      );
+    },
+    1,
+  );
   texture("forest", 160, 170, (c) => {
     tree(c, 62, 139, 0.85, 1);
     pine(c, 89, 134, 1);
@@ -812,140 +716,81 @@ export function makeTextures(scene: Phaser.Scene) {
       }
     });
   }
-  texture("road", 100, 58, (c) => {
-    const grass = scene.textures
-      .get("grass0")
-      .getSourceImage() as HTMLCanvasElement;
-    c.drawImage(grass, 0, 0, 100, 58);
-    poly(
-      c,
-      [
-        [18, 18],
-        [34, 10],
-        [82, 34],
-        [66, 42],
-      ],
-      "#d8c79c",
-    );
-    for (const [x, y] of [
-      [37, 21],
-      [59, 27],
-      [64, 34],
-    ])
-      ellipse(c, x, y, 1.9, 1, "#ad9c72");
-  });
   for (const axis of ["x", "y"]) {
     // The inspector uses the complete bridge. On the map the front rail
     // and deck straddle the travellers in the display list.
     for (const layer of ["", "-deck", "-rail"])
-      texture("bridge-" + axis + layer, 100, 80, (c) => {
-        c.translate(50, 40);
-        if (axis === "y") c.scale(-1, 1);
-        // The centre line runs from one tile midpoint to the opposite one.
-        const point = (u: number, v: number, h = 0): Point => [
-          24 * u - 11 * v,
-          12 * u + 5.5 * v - h,
-        ];
-        if (layer !== "-rail") {
-          poly(
-            c,
-            [
-              point(-1, -1, -5),
-              point(1, -1, -5),
-              point(1, 1, -5),
-              point(-1, 1, -5),
-            ],
-            "#28465864",
-          );
-          for (const side of [-1, 1]) {
-            line(c, [point(-1, side, -1), point(1, side, -1)], "#57361f", 5);
-            for (const u of [-0.9, 0, 0.9])
-              line(c, [point(u, side, -4), point(u, side, 5)], "#805033", 4);
-          }
-          for (let i = 0; i < 10; i++) {
-            const u = (i - 5) / 5;
+      texture(
+        "bridge-" + axis + layer,
+        100,
+        80,
+        (c) => {
+          c.translate(50, 40);
+          if (axis === "y") c.scale(-1, 1);
+          // The centre line runs from one tile midpoint to the opposite one.
+          const point = (u: number, v: number, h = 0): Point => [
+            24 * u - 11 * v,
+            12 * u + 5.5 * v - h,
+          ];
+          if (layer !== "-rail") {
             poly(
               c,
               [
-                point(u, -1, 2),
-                point(u + 0.19, -1, 2),
-                point(u + 0.19, 1, 2),
-                point(u, 1, 2),
+                point(-1, -1, -5),
+                point(1, -1, -5),
+                point(1, 1, -5),
+                point(-1, 1, -5),
               ],
-              ["#d3995a", "#ecc283", "#ddaa70"][i % 3],
-              "#875332",
+              "#28465864",
+            );
+            for (const side of [-1, 1]) {
+              line(c, [point(-1, side, -1), point(1, side, -1)], "#542b22", 5);
+              for (const u of [-0.9, 0, 0.9])
+                line(c, [point(u, side, -4), point(u, side, 5)], "#7e3824", 4);
+            }
+            for (let i = 0; i < 10; i++) {
+              const u = (i - 5) / 5;
+              poly(
+                c,
+                [
+                  point(u, -1, 2),
+                  point(u + 0.19, -1, 2),
+                  point(u + 0.19, 1, 2),
+                  point(u, 1, 2),
+                ],
+                ["#de883d", "#ffc867", "#ed9e4c"][i % 3],
+                "#74371e",
+              );
+            }
+          }
+          for (const side of [-1, 1]) {
+            if (
+              (layer === "-rail" && side === -1) ||
+              (layer === "-deck" && side === 1)
+            )
+              continue;
+            for (const u of [-0.92, 0, 0.92]) {
+              line(c, [point(u, side, 1), point(u, side, 11)], "#763821", 4);
+              const [x, y] = point(u, side, 11);
+              ellipse(c, x, y, 2.4, 1.4, "#ffdc8d");
+            }
+            line(
+              c,
+              [point(-0.98, side, 8), point(0.98, side, 8)],
+              "#5f3221",
+              3,
+            );
+            line(
+              c,
+              [point(-0.98, side, 9.3), point(0.98, side, 9.3)],
+              "#ffb952",
+              1.3,
             );
           }
-        }
-        for (const side of [-1, 1]) {
-          if (
-            (layer === "-rail" && side === -1) ||
-            (layer === "-deck" && side === 1)
-          )
-            continue;
-          for (const u of [-0.92, 0, 0.92]) {
-            line(c, [point(u, side, 1), point(u, side, 11)], "#825233", 4);
-            const [x, y] = point(u, side, 11);
-            ellipse(c, x, y, 2.4, 1.4, "#ffe2a1");
-          }
-          line(c, [point(-0.98, side, 8), point(0.98, side, 8)], "#724327", 3);
-          line(
-            c,
-            [point(-0.98, side, 9.3), point(0.98, side, 9.3)],
-            "#edbf7f",
-            1.3,
-          );
-        }
-      });
-  }
-  texture("field", 100, 58, (c) => {
-    // Match the exact ground origin of the 96×48 grid. Leave a grassy border
-    // and a narrow strip of soil between rows so all seven plots stay distinct.
-    const point = (row: number, col: number): Point => [
-      50 + (row - col) * 4.2,
-      5 + (row + col) * 2.1,
-    ];
-    poly(
-      c,
-      [
-        [50, 4],
-        [94, 26],
-        [50, 48],
-        [6, 26],
-      ],
-      "#986036",
-      "#875b34",
-    );
-    for (let i = 0; i < 10; i++) {
-      poly(
-        c,
-        [point(i, 0), point(i + 0.9, 0), point(i + 0.9, 10), point(i, 10)],
-        i % 2 ? "#c88432" : "#dda446",
+        },
+        1,
       );
-    }
-    const colors = ["#ffde6e", "#ffe794", "#ffd35a", "#ffe079"];
-    for (let band = 0; band <= 18; band++) {
-      for (let i = 0; i < 10; i++) {
-        const j = band - i;
-        if (j < 0 || j > 9) continue;
-        const [x, y] = point(i + 0.58, j + 0.52);
-        const seed = (i * 17 + j * 7 + i * j * 5) % 11;
-        const tip = [x + 0.4 + seed * 0.1, y - 3.6 - seed * 0.15] as Point;
-        line(c, [[x, y], tip], "#edb444", 1.3);
-        line(
-          c,
-          [
-            [x - 1.6, y - 3],
-            [x, y - 1.4],
-            [x + 2.2, y - 3.3],
-          ],
-          "#ffd966",
-          0.9,
-        );
-        ellipse(c, tip[0], tip[1], 1.1, 1.8, colors[seed % 4]);
-      }
-    }
-  });
+  }
   texture("farm", 160, 170, (c) => {
     // Timber-framed barn, loft, hay and wattle fence.
     yard(c, "farm", 53, "#c7ae70");

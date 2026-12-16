@@ -1,6 +1,9 @@
 import Phaser from "phaser";
+import { paintAtlas, atlasFrame } from "./atlas";
 import {
   makeTextures,
+  drawRoad,
+  drawTerrainDetails,
   placeObject,
   FOG_BLOCK,
   FOG_WIDTH,
@@ -22,15 +25,13 @@ import {
   isTownCentre,
   isRoute,
   roadAccess,
-  routeLink,
   LEVEL_NAMES,
   type Tile,
   canReveal,
   getTile,
   isConnected,
-  MAP_MIN,
-  MAP_MAX,
-  MAP_SIZE,
+  charted,
+  WORLD_RADIUS,
   stats,
   visibleRuins,
   ruinRadius,
@@ -76,6 +77,31 @@ function diamond(t: Pick<Tile, "x" | "y">, scale = 1) {
   ];
 }
 
+// The corner of the world can cost tens of millions. Keep the complete
+// quote in the inspector and a short, readable label on the diamond.
+function priceText(gold: number) {
+  if (gold < 100_000) return String(gold);
+  const unit = gold >= 1_000_000 ? 1_000_000 : 1000;
+  const n = gold / unit;
+  return (
+    n.toLocaleString("ru-RU", { maximumFractionDigits: n >= 100 ? 0 : 1 }) +
+    (unit === 1000 ? "к" : "М")
+  );
+}
+
+function scenery(state: State) {
+  const { roads, fields } = stats(state);
+  return {
+    state,
+    roads,
+    fields,
+    ruins: visibleRuins(state, roads),
+    people: journeys(state),
+    deliveries: deliveries(state, roads),
+    towers: state.tiles.filter((t) => t.building === "tower"),
+  };
+}
+
 function footprint(s: State, t: Tile) {
   return t.revealed && isSettlement(t) && townCells(s, t).length === 4
     ? diamond(townMidpoint(s, t), 2)
@@ -86,6 +112,7 @@ export class ValleyScene extends Phaser.Scene {
   private world?: Phaser.GameObjects.Container;
   private ruins = new Map<Tile, RuinSight>();
   private highlight?: Phaser.GameObjects.Graphics;
+  private landscape?: ReturnType<typeof scenery>;
   private preview?: Phaser.GameObjects.Graphics;
   private plan?: RoadPlan;
   private tool: "inspect" | Buildable = "inspect";
@@ -119,11 +146,18 @@ export class ValleyScene extends Phaser.Scene {
   private pinching = false;
   private pinchDistance = 0;
   private ready = false;
-  private lastView?: { x: number; y: number; zoom: number };
+  private lastView?: { x: number; y: number; zoom: number; still: boolean };
   private normalZoom = 1;
   private manualZoom = false;
   private overview = false;
-  public zoomChanged?: (zoom: number, overview: boolean) => void;
+  private globalAtlas = false;
+  private atlasTexture?: Phaser.Textures.CanvasTexture;
+  public zoomChanged?: (
+    zoom: number,
+    overview: boolean,
+    global?: boolean,
+  ) => void;
+  public outsideAtlas?: () => void;
 
   constructor(
     private state: () => State,
@@ -137,16 +171,35 @@ export class ValleyScene extends Phaser.Scene {
     super("valley");
   }
 
+  preload() {
+    this.load.image("valley-sprites", "/art/valley.png");
+    this.load.image("settlement-sprites", "/art/settlements.png");
+  }
+
+  private startingZoom() {
+    if (this.initialView?.zoom) return this.initialView.zoom;
+    const narrow = this.scale.width < 600;
+    if (!this.initialView && this.state().explored === 4) {
+      // Keep all eight neighbouring plots reachable on the smallest screens.
+      return narrow
+        ? Math.min(1.05, Math.floor((this.scale.width - 16) / 2.88) / 100)
+        : 1.6;
+    }
+    return narrow ? 0.92 : 1.15;
+  }
+
   create() {
     makeTextures(this);
     this.world = this.add.container();
     this.cameras.main.setBackgroundColor("#e8eddf");
-    this.normalZoom =
-      this.initialView?.zoom ?? (this.scale.width < 600 ? 0.92 : 1.15);
+    this.normalZoom = this.startingZoom();
     this.cameras.main.setZoom(this.normalZoom);
     this.zoomChanged?.(this.normalZoom, false);
     const center = position(this.initialView?.center ?? { x: 0, y: 0 });
     this.cameras.main.centerOn(center.x, center.y - 15);
+    // Pointer events can arrive before Phaser presents the first frame.
+    // The camera transform must already include the opening zoom.
+    this.cameras.main.preRender();
     this.input.addPointer(1);
     this.input.on(
       "pointerdown",
@@ -242,7 +295,8 @@ export class ValleyScene extends Phaser.Scene {
             const p = position(tile);
             this.cameras.main.centerOn(p.x, p.y);
             this.select(tile);
-          } else if (tile) this.select(tile, !objects[0]?.getData("discovery"));
+          } else if (this.overview) this.outsideAtlas?.();
+          else if (tile) this.select(tile, !objects[0]?.getData("discovery"));
           else this.gestureStarted?.();
         }
         this.down = undefined;
@@ -259,9 +313,7 @@ export class ValleyScene extends Phaser.Scene {
     );
     this.scale.on("resize", () => {
       this.lastView = undefined;
-      if (!this.manualZoom)
-        this.normalZoom =
-          this.initialView?.zoom ?? (this.scale.width < 600 ? 0.92 : 1.15);
+      if (!this.manualZoom) this.normalZoom = this.startingZoom();
       if (this.overview) this.fitMap();
       else {
         this.cameras.main.setZoom(this.normalZoom);
@@ -424,19 +476,32 @@ export class ValleyScene extends Phaser.Scene {
   public toggleOverview() {
     if (!this.ready) return;
     if (this.overview) this.center();
-    else this.fitMap();
+    else {
+      this.globalAtlas = false;
+      this.fitMap();
+    }
+  }
+  public toggleAtlasScale() {
+    if (!this.overview) return;
+    this.globalAtlas = !this.globalAtlas;
+    this.fitMap();
   }
   private fitMap() {
+    this.stopHold();
     this.gestureStarted?.();
     const cam = this.cameras.main;
     this.overview = true;
+    const frame = atlasFrame(this.state(), this.globalAtlas);
     const zoom = Math.min(
-      (cam.width - 24) / (MAP_SIZE * 2 * W),
-      Math.max(80, cam.height - 155) / (MAP_SIZE * 2 * H),
+      (cam.width - 24) / (frame.span * W),
+      Math.max(80, cam.height - 155) / (frame.span * H),
     );
+    const p = position(frame);
     cam.setZoom(zoom);
-    cam.centerOn(0, (MAP_MAX + MAP_MIN) * H);
-    this.zoomChanged?.(zoom, true);
+    cam.centerOn(p.x, p.y);
+    cam.preRender();
+    this.lastView = undefined;
+    this.zoomChanged?.(zoom, true, this.globalAtlas);
   }
   public zoomBy(factor: number) {
     if (this.ready) this.setZoom(this.cameras.main.zoom * factor);
@@ -450,6 +515,7 @@ export class ValleyScene extends Phaser.Scene {
     this.overview = false;
     this.cameras.main.setZoom(this.normalZoom);
     this.clampCamera();
+    this.cameras.main.preRender();
     this.zoomChanged?.(this.normalZoom, false);
   }
   private clampCamera() {
@@ -457,9 +523,23 @@ export class ValleyScene extends Phaser.Scene {
     // Clamp the center in tile space so every corner is reachable without losing the map.
     const a = (cam.scrollX + cam.width / 2) / W;
     const b = (cam.scrollY + cam.height / 2) / H;
-    const x = Phaser.Math.Clamp((a + b) / 2, MAP_MIN, MAP_MAX);
-    const y = Phaser.Math.Clamp((b - a) / 2, MAP_MIN, MAP_MAX);
-    cam.centerOn((x - y) * W, (x + y) * H);
+    const x = (a + b) / 2,
+      y = (b - a) / 2;
+    let closest = Infinity,
+      px = 0,
+      py = 0;
+    for (const c of charted(this.state())) {
+      const u = Phaser.Math.Clamp(x, c.left, c.right),
+        v = Phaser.Math.Clamp(y, c.top, c.bottom);
+      const distance = (u - x) ** 2 + (v - y) ** 2;
+      if (distance === 0) return;
+      if (distance < closest) {
+        closest = distance;
+        px = u;
+        py = v;
+      }
+    }
+    cam.centerOn((px - py) * W, (px + py) * H);
   }
   update(_time: number, delta: number) {
     if (!this.reducedMotion.matches) {
@@ -469,11 +549,12 @@ export class ValleyScene extends Phaser.Scene {
     const cam = this.cameras.main;
     if (
       !this.lastView ||
+      this.lastView.still !== this.reducedMotion.matches ||
       this.lastView.zoom !== cam.zoom ||
       Math.abs(cam.scrollX - this.lastView.x) > W * 3 ||
       Math.abs(cam.scrollY - this.lastView.y) > H * 5
     )
-      this.redraw();
+      this.redraw(undefined, true);
     else if (!this.reducedMotion.matches) this.movePeople();
   }
   private movePeople() {
@@ -524,7 +605,7 @@ export class ValleyScene extends Phaser.Scene {
     else this.world!.add(sprite);
     return sprite;
   }
-  public redraw(restored?: Tile) {
+  public redraw(restored?: Tile, cameraOnly = false) {
     if (!this.ready || !this.world) return;
     this.world.removeAll(true);
     this.preview = undefined;
@@ -533,33 +614,105 @@ export class ValleyScene extends Phaser.Scene {
     this.carts = [];
     this.sails = [];
     const s = this.state();
-    const { roads, fields } = stats(s);
+    // A pan or zoom changes the viewport only. Reuse the road graph,
+    // scouts' sightings and complete journeys until an action alters the map.
+    if (!cameraOnly || this.landscape?.state !== s) this.landscape = scenery(s);
+    const {
+      roads,
+      fields,
+      ruins,
+      people,
+      deliveries: deliveriesHere,
+      towers,
+    } = this.landscape;
     const previous = this.ruins;
-    this.ruins = visibleRuins(s, roads);
+    this.ruins = ruins;
     const animate = restored && !this.overview && !this.reducedMotion.matches;
     const cam = this.cameras.main;
-    this.lastView = { x: cam.scrollX, y: cam.scrollY, zoom: cam.zoom };
+    this.lastView = {
+      x: cam.scrollX,
+      y: cam.scrollY,
+      zoom: cam.zoom,
+      still: this.reducedMotion.matches,
+    };
     const cx = cam.scrollX + cam.width / 2;
     const cy = cam.scrollY + cam.height / 2;
     const visible = (x: number, y: number, w: number, h: number) =>
       Math.abs(x - cx) <= cam.width / (2 * cam.zoom) + w + W * 3 &&
       Math.abs(y - cy) <= cam.height / (2 * cam.zoom) + h + H * 5;
-    // The closed map is a set of mist blocks with the grid baked in.
-    // Only restored land and ruins in the camera's view need individual objects.
-    for (let x = MAP_MIN; x <= MAP_MAX; x += FOG_BLOCK) {
-      for (let y = MAP_MIN; y <= MAP_MAX; y += FOG_BLOCK) {
-        const px = (x - y) * W,
-          py = (x + y + FOG_BLOCK - 1) * H;
-        if (visible(px, py, FOG_WIDTH / 2, FOG_HEIGHT / 2))
-          this.world.add(this.add.image(px, py, "mist"));
+    if (this.overview) {
+      this.plan = undefined;
+      this.highlight = undefined;
+      this.objects = undefined;
+      const frame = atlasFrame(s, this.globalAtlas);
+      const canvas = (this.atlasTexture ??= this.textures.createCanvas(
+        "kingdom-atlas",
+        1844,
+        922,
+      )!);
+      paintAtlas(
+        canvas.context,
+        s,
+        this.globalAtlas,
+        this.ruins,
+        fields,
+        cam.zoom,
+      );
+      canvas.refresh();
+      const p = position(frame);
+      this.world.add(
+        this.add
+          .image(p.x, p.y, canvas)
+          .setDisplaySize(frame.span * W, frame.span * H),
+      );
+      return;
+    }
+    // Project the padded camera into cell space. Only visit intersecting
+    // chunks, even if a save spans every corner of the world.
+    const centerX = (cx / W + cy / H) / 2,
+      centerY = (cy / H - cx / W) / 2;
+    const reach =
+      Math.ceil(
+        cam.width / (4 * cam.zoom * W) + cam.height / (4 * cam.zoom * H),
+      ) + 9;
+    const sorted: Tile[] = [];
+    for (const c of charted(s)) {
+      const left = Math.max(c.left, Math.floor(centerX) - reach);
+      const right = Math.min(c.right, Math.ceil(centerX) + reach);
+      const top = Math.max(c.top, Math.floor(centerY) - reach);
+      const bottom = Math.min(c.bottom, Math.ceil(centerY) + reach);
+      if (left > right || top > bottom) continue;
+      for (let x = c.left; x <= c.right; x += FOG_BLOCK) {
+        for (let y = c.top; y <= c.bottom; y += FOG_BLOCK) {
+          const px = (x - y) * W,
+            py = (x + y + FOG_BLOCK - 1) * H;
+          if (!visible(px, py, FOG_WIDTH / 2, FOG_HEIGHT / 2)) continue;
+          if (x + FOG_BLOCK <= c.right + 1 && y + FOG_BLOCK <= c.bottom + 1) {
+            this.world.add(this.add.image(px, py, "mist"));
+          } else {
+            // The outside strips are only five or six cells wide.
+            for (let a = x; a <= Math.min(x + FOG_BLOCK - 1, c.right); a++)
+              for (let b = y; b <= Math.min(y + FOG_BLOCK - 1, c.bottom); b++) {
+                const fog = this.add
+                  .image((a - b) * W, (a + b) * H, "fog")
+                  .setDisplaySize(2 * W, 2 * H);
+                this.world.add(fog);
+              }
+          }
+        }
+      }
+      for (let y = top; y <= bottom; y++) {
+        for (let x = left; x <= right; x++) {
+          const t = getTile(s, x, y)!;
+          if (
+            (t.revealed || this.ruins.has(t)) &&
+            visible((x - y) * W, (x + y) * H, 85, 155)
+          )
+            sorted.push(t);
+        }
       }
     }
-    const sorted = s.tiles
-      .filter((t) => {
-        const { x, y } = position(t);
-        return visible(x, y, 70, 145) && (t.revealed || this.ruins.has(t));
-      })
-      .sort((a, b) => a.x + a.y - b.x - b.y || a.x - b.x);
+    sorted.sort((a, b) => a.x + a.y - b.x - b.y || a.x - b.x);
     const radius = ruinRadius(s);
     const previewRuin = (t: Tile, suffix: string) => {
       const depth = this.ruins.get(t)!;
@@ -624,6 +777,7 @@ export class ValleyScene extends Phaser.Scene {
             .setOrigin(0.5, 26 / 58),
         );
     }
+    drawTerrainDetails(this, this.world, s, sorted);
     // Draw the grid after all terrain so the next row cannot cover its edges.
     const frontier =
       this.tool === "road" ? [] : sorted.filter((t) => canReveal(s, t));
@@ -650,32 +804,16 @@ export class ValleyScene extends Phaser.Scene {
             .image(p.x, p.y, "bridge-" + t.bridgeAxis + "-deck")
             .setDisplaySize(100, 80),
         );
-      }
-      if (t.building === "road" || isSettlement(t)) {
-        paths.lineStyle(15, 0xd8c79c, 1);
-        paths.fillStyle(0xd8c79c);
-        paths.fillEllipse(p.x, p.y, 26, 13);
-        for (const [dx, dy] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ]) {
-          const n = getTile(s, t.x + dx, t.y + dy);
-          if (n?.revealed && n.building && routeLink(t, n)) {
-            const np = position(n);
-            paths.lineBetween(p.x, p.y, (p.x + np.x) / 2, (p.y + np.y) / 2);
-          }
-        }
-        paths.fillStyle(0xab9d7c, 0.5);
-        paths.fillEllipse(p.x + 3, p.y + 2, 3, 2);
+      } else {
+        drawRoad(this, this.world, s, t);
         if (t.building === "road" && !isConnected(s, t, roads)) {
           paths.lineStyle(2, 0xa15034, 0.95).strokeEllipse(p.x, p.y, 25, 12);
         }
       }
     }
-    for (const t of fields)
-      if (fertile(s, t)) {
+    this.world.bringToTop(paths);
+    for (const t of sorted)
+      if (fields.has(t) && fertile(s, t)) {
         const p = position(t);
         if (visible(p.x, p.y, 60, 45))
           paths
@@ -757,6 +895,12 @@ export class ValleyScene extends Phaser.Scene {
       if (t.terrain === "forest" && !t.building && regionAt(t) === "pines")
         texture = "pines";
       if (t.ruined) texture = "ruined-" + t.building;
+      if (
+        texture === "tower" &&
+        s.improvements.scouts &&
+        this.textures.exists("tower-scout")
+      )
+        texture = "tower-scout";
       const mill =
         t.building === "windmill" &&
         !t.ruined &&
@@ -799,20 +943,21 @@ export class ValleyScene extends Phaser.Scene {
       }
     }
     objects.sort("depth");
-    if (this.overview) {
-      this.plan = undefined;
-      this.drawSelection();
-      return;
-    }
-    this.people = journeys(s).map((trip) => {
-      const sprite = this.add
-        .image(0, 0, `person-${trip.outfit}-0`)
-        .setDisplaySize(12, 16.8)
-        .setOrigin(0.5, 25 / 28);
-      objects.add(sprite);
-      return { sprite, trip };
-    });
-    const trips = deliveries(s, roads).filter((trip) =>
+    this.people = people
+      .filter((trip) =>
+        trip.path.some((t) =>
+          visible((t.x - t.y) * W, (t.x + t.y) * H, W, H * 2),
+        ),
+      )
+      .map((trip) => {
+        const sprite = this.add
+          .image(0, 0, `person-${trip.outfit}-0`)
+          .setDisplaySize(12, 16.8)
+          .setOrigin(0.5, 25 / 28);
+        objects.add(sprite);
+        return { sprite, trip };
+      });
+    const trips = deliveriesHere.filter((trip) =>
       trip.path.some((t) => {
         const p = position(t);
         return visible(p.x, p.y, W, H * 2);
@@ -868,7 +1013,7 @@ export class ValleyScene extends Phaser.Scene {
       const x = badge.x,
         y = badge.y + (courtyard ? 18 : 0);
       const { cost, left, remaining } = exploration(s, t);
-      const digits = String(s.showLandTotal ? remaining : cost.gold);
+      const digits = priceText(s.showLandTotal ? remaining : cost.gold);
       const width = 24 + Math.min(4, digits.length) * 8;
       const cy = y - (hub.work || left > 1 ? 3 : 0);
       badges
@@ -906,6 +1051,15 @@ export class ValleyScene extends Phaser.Scene {
       const { x, y } = position(townMidpoint(s, t));
       const wide = townCells(s, t).length === 4;
       const main = t.building === "manor";
+      // In landscape mode on short phones the introductory quest already
+      // shows this meter above the manor.
+      if (
+        main &&
+        s.level === 1 &&
+        this.scale.height < 500 &&
+        window.innerWidth <= 760
+      )
+        continue;
       const connected = isConnected(s, t, roads);
       const rank = main ? s.level : (t.rank ?? 1);
       // When the usual label would cover a neighbour or its price, pin a
@@ -914,11 +1068,9 @@ export class ValleyScene extends Phaser.Scene {
         y -
         (wide
           ? main
-            ? rank < 5
-              ? rank < 3
-                ? 102
-                : 124
-              : 122 + (rank - 5) * 7
+            ? rank >= 8
+              ? 110
+              : 102
             : rank === 1
               ? 83
               : 91
@@ -975,8 +1127,7 @@ export class ValleyScene extends Phaser.Scene {
     }
     if (this.tool !== "road") {
       const marked = new Set<Tile>();
-      for (const tower of s.tiles) {
-        if (tower.building !== "tower") continue;
+      for (const tower of towers) {
         const to = towerDiscovery(s, tower, roads);
         if (!to || marked.has(to)) continue;
         marked.add(to);
@@ -1083,7 +1234,7 @@ export class ValleyScene extends Phaser.Scene {
     // The last tap can use fewer points. A partial tap does not redraw the map.
     if (land)
       bar.price?.setText(
-        String(s.showLandTotal ? land.remaining : land.cost.gold),
+        priceText(s.showLandTotal ? land.remaining : land.cost.gold),
       );
     const total = land?.total ?? (main ? FIRST_TASK_TAPS : villageNeed(s, t));
     const done = t.revealed ? (t.taps ?? 0) : (t.work ?? 0);
@@ -1166,15 +1317,15 @@ export class ValleyScene extends Phaser.Scene {
       const s = this.state();
       const { active, extra } = towerPreview(s, t);
       const r = towerRadius(s);
-      const left = Math.max(MAP_MIN, t.x - r),
-        right = Math.min(MAP_MAX, t.x + r);
-      const top = Math.max(MAP_MIN, t.y - r),
-        bottom = Math.min(MAP_MAX, t.y + r);
+      const left = Math.max(-WORLD_RADIUS, t.x - r),
+        right = Math.min(WORLD_RADIUS, t.x + r);
+      const top = Math.max(-WORLD_RADIUS, t.y - r),
+        bottom = Math.min(WORLD_RADIUS, t.y + r);
       const outer = [
-        diamond(getTile(s, left, top)!)[0],
-        diamond(getTile(s, right, top)!)[1],
-        diamond(getTile(s, right, bottom)!)[2],
-        diamond(getTile(s, left, bottom)!)[3],
+        diamond({ x: left, y: top })[0],
+        diamond({ x: right, y: top })[1],
+        diamond({ x: right, y: bottom })[2],
+        diamond({ x: left, y: bottom })[3],
       ];
       const color = active ? 0xffd679 : 0xe3edf5;
       g.fillStyle(color, t.building ? 0.09 : 0.22);

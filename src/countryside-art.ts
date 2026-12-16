@@ -221,36 +221,31 @@ export function countryTextures(
         [50, 48],
         [6, 26],
       ],
-      "#53943765",
+      "#49883b52",
     );
-    for (let i = 0; i < 17; i++) {
-      const x = 15 + ((i * 29) % 70),
-        y = 10 + ((i * 13) % 31);
-      if (Math.abs(x - 50) + 2 * Math.abs(y - 26) > 39) continue;
-      line(
-        c,
-        [
-          [x, y],
-          [x - 3, y - 4],
-        ],
-        "#4c8528",
-        1.3,
-      );
-      line(
-        c,
-        [
-          [x, y],
-          [x + 2, y - 4],
-        ],
-        "#5b903d",
-        1.4,
-      );
-      ellipse(c, x + 2, y - 4, 1.45, 1.45, i % 2 ? "#fff1c1" : "#fec43c");
+    for (const [x, y] of [
+      [22, 25],
+      [31, 22],
+      [59, 34],
+      [67, 31],
+      [72, 27],
+    ]) {
+      c.fillStyle = "#5c922e";
+      c.fillRect(x - 2, y - 2, 3, 3);
+      c.fillRect(x + 2, y - 4, 2, 4);
+      c.fillStyle = "#a5d643";
+      c.fillRect(x - 2, y - 3, 1, 3);
+      c.fillRect(x + 1, y - 2, 2, 2);
+      c.fillStyle = "#fff6d5";
+      c.fillRect(x, y - 5, 3, 3);
+      c.fillRect(x - 1, y - 4, 5, 1);
+      c.fillStyle = "#ffab27";
+      c.fillRect(x + 1, y - 4, 1, 1);
     }
   });
   for (const [region, fill] of [
-    ["pines", "#277c6257"],
-    ["highlands", "#db984456"],
+    ["pines", "#277c6248"],
+    ["highlands", "#db984448"],
   ]) {
     texture("region-" + region, 100, 58, (c) => {
       poly(

@@ -8,6 +8,7 @@ import {
 } from "./town-parts";
 import { hamlet } from "./hamlet";
 import type Phaser from "phaser";
+import { pixelKit, paintCapital, paintVillage, nearest } from "./pixel-sprites";
 import { type Ctx, type Point, ellipse, line, poly } from "./drawing";
 import { type State, type Tile, BANNERS, townCentre } from "./world";
 
@@ -15,6 +16,11 @@ export const TOWN_WIDTH = 204,
   TOWN_HEIGHT = 194,
   TOWN_GROUND = 142;
 export function capitalArt(c: Ctx, level: number, colour: string) {
+  if (level < 10) {
+    hamlet(c, level);
+    flag(c, -9, -41, colour, 1.08);
+    return;
+  }
   // The paths painted on the terrain already run between all four cells.
   // Leave their eight street ends open as real entrances to this yard.
   const walls = level >= 7;
@@ -110,25 +116,31 @@ export function capitalArt(c: Ctx, level: number, colour: string) {
     }
   }
 }
-// Draw at double resolution and cache only the ranks and flags in use.
+// Cache only the ranks, occupations and flags that are actually in use.
 export function townTexture(scene: Phaser.Scene, s: State, t: Tile) {
   const centre = townCentre(s, t);
   const capital = centre.building === "manor";
   const level = capital ? s.level : centre.revealed ? (centre.rank ?? 1) : 0;
-  const name = `town-${centre.building}-${level}-${capital ? s.banner : "yard"}`;
+  const name = `town-${centre.building}-${level}-${capital ? s.banner : (centre.specialty ?? "yard")}`;
   if (!scene.textures.exists(name)) {
+    const draw = pixelKit(scene);
+    const resolution = draw ? 1 : 2;
     const tex = scene.textures.createCanvas(
       name,
-      TOWN_WIDTH * 2,
-      TOWN_HEIGHT * 2,
+      TOWN_WIDTH * resolution,
+      TOWN_HEIGHT * resolution,
     )!;
     const c = tex.context;
-    c.scale(2, 2);
+    c.scale(resolution, resolution);
     c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
     const colour = BANNERS[s.banner][1];
-    if (capital) capitalArt(c, level, colour);
+    if (draw) {
+      if (capital) paintCapital(c, draw, level, colour);
+      else paintVillage(c, draw, level, centre.specialty);
+    } else if (capital) capitalArt(c, level, colour);
     else hamlet(c, level, centre.specialty);
     tex.refresh();
+    if (draw) tex.setFilter(nearest);
   }
   return name;
 }

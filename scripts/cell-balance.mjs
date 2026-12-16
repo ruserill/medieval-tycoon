@@ -42,7 +42,7 @@ const unit = landPointPrice(0);
 const powers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const rings = Object.groupBy(projects, distance);
 console.log(
-  "Карта %d × %d. Прочность и полная цена каждого вида местности при ставке %d золота за очко. Деревня 2×2 учитывается один раз.",
+  "Начальный участок %d × %d. Прочность и полная цена каждого вида местности при ставке %d золота за очко. Деревня 2×2 учитывается один раз.",
   MAP_SIZE,
   MAP_SIZE,
   unit,
@@ -205,7 +205,7 @@ assert.equal(
   estimates.reduce((n, t) => n + t.remaining, 0),
 );
 assert.equal(full.explored, MAP_SIZE ** 2);
-const deposits = veins(full);
+const deposits = ordered.filter((t) => t.terrain === "vein");
 assert.equal(deposits.length, veins(original).length);
 assert.equal(
   ordered.filter((t) => t.ruined).length,
@@ -222,7 +222,7 @@ const info = stats(full);
 assert.equal(info.villages, villages.length);
 assert.deepEqual(parseSave(serialize(full)), full);
 console.log(
-  "Проверка полностью открытой карты при силе 9 на уровне %d",
+  "Проверка полностью открытого начального участка при силе 9 на уровне %d",
   full.level,
 );
 console.table([

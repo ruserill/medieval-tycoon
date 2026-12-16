@@ -2,6 +2,16 @@ import Phaser from "phaser";
 import { townTexture } from "./town-art";
 import { stageLabel, PLANS } from "./hamlet";
 import "./style.css";
+import "./treasury.css";
+import { GEM_LEVEL, startGemDay, rewardReady, gemDay, DAY_MS } from "./gems";
+import {
+  purchase,
+  claimGems,
+  isPurchase,
+  offerFor,
+  type Offer,
+} from "./market";
+import { treasuryPanel, type TreasuryView } from "./treasury-ui";
 import { ValleyScene } from "./scene";
 import { ruinTexture } from "./ruins";
 import { demoFor } from "./demo";
@@ -39,7 +49,11 @@ import {
   townCells,
   isConnected,
   LEVEL_NAMES,
-  MAP_SIZE,
+  WORLD_SIZE,
+  WORLD_CELLS,
+  CHUNKS,
+  CHART_MARGIN,
+  chartBounds,
   manorArt,
   RESOURCE_KEYS,
   towerRadius,
@@ -145,6 +159,9 @@ let lastTick = Date.now();
 let lastSave = 0;
 let hiddenSince = document.hidden ? lastTick : null;
 let toastTimer: ReturnType<typeof setTimeout>;
+let treasury: TreasuryView = "treasury";
+let pendingOrder: Offer | undefined;
+let treasuryMessage = "";
 let panel:
   | "build"
   | "improve"
@@ -155,6 +172,7 @@ let panel:
   | "specialty"
   | "workshop"
   | "strength"
+  | "gems"
   | keyof typeof resourceNames
   | undefined;
 
@@ -172,6 +190,7 @@ $("#app").innerHTML = `
     </div>
     <div class="income-meter" role="progressbar" aria-label="До следующего дохода" aria-valuemin="0" aria-valuemax="9"><i></i></div>
     <div class="header-actions">
+      <button id="gems-card" hidden title="Королевская казна">${resourceImage("gems")}<span><strong id="gems"></strong><small>Гемы</small></span></button>
       <button id="strength-card" title="Сила клика">${resourceImage("strength")}<span><strong id="strength"></strong><small>Сила</small></span></button>
       <button id="help" class="icon-button" aria-label="Как играть">${icon("help")}</button><button id="settings" class="icon-button" aria-label="Настройки и сохранение">${icon("settings")}</button>
     </div>
@@ -196,10 +215,14 @@ $("#app").innerHTML = `
       <p class="quiet-note">${icon("leaf")} Большие истории растут<br>из маленьких начинаний.</p>
     </aside>
     <section class="world" aria-label="Карта Тихой долины">
-      <div class="world-caption"><span id="map-info"></span>${demo ? `<a id="exit-demo" href="/">Выйти из демо ${icon("arrow")}</a>` : ""} <button id="overview" aria-pressed="false" aria-label="Вся карта">${icon("compass")} <span>Вся карта</span> · ${MAP_SIZE}×${MAP_SIZE}</button></div>
+      <div class="world-caption"><span id="map-info"></span>${demo ? `<a id="exit-demo" href="/">Выйти из демо ${icon("arrow")}</a>` : ""} <button id="overview" aria-pressed="false" aria-label="Вся карта">${icon("compass")} <span>Вся карта</span> · ${WORLD_SIZE}×${WORLD_SIZE}</button></div>
       <div id="route-guide"><span id="route-info" aria-live="polite"></span><button id="road-remove" class="icon-button" aria-label="Убрать дорогу" title="Убрать дорогу" hidden>${icon("remove")}</button><button id="cancel-road" class="icon-button" aria-label="Отменить дорогу">${icon("close")}</button></div>
       <div id="game" tabindex="0" role="application" aria-keyshortcuts="Space Enter Escape" aria-label="Карта. Стрелки выбирают клетку, Enter выполняет действие. Пробел собирает золото. Escape отменяет строительство."></div>
-      <div class="overview-help">Нажмите на участок, чтобы приблизить его</div><div class="map-instructions">Нажимайте на поселения для сбора золота</div>
+      <div class="overview-help">
+        <div class="atlas-tools"><span id="chart-size"></span>
+          <button type="button" id="atlas-scale" aria-pressed="false"></button></div>
+        <span id="atlas-hint"></span>
+      </div><div class="map-instructions">Нажимайте на поселения для сбора золота</div>
       <div class="map-controls"><button id="zoom-out" class="icon-button" aria-label="Отдалить карту">${icon("minus")}</button><span id="zoom">115%</span><button id="zoom-in" class="icon-button" aria-label="Приблизить карту">${icon("plus")}</button><i></i><button id="center" class="icon-button" aria-label="Вернуться к поместью">${icon("focus")}</button></div>
     </section>
     <aside class="inspector" aria-label="Выбранная клетка">
@@ -299,7 +322,23 @@ const game = new Phaser.Game({
   audio: { noAudio: true },
   input: { activePointers: 2 },
 });
-scene.zoomChanged = (n, overview) => {
+scene.outsideAtlas = () =>
+  toast("Этот край ещё скрыт. Продвигайтесь к границе своих земель.");
+scene.zoomChanged = (n, overview, global = false) => {
+  if (overview) {
+    // When the atlas is opened right after discovering a chart, the
+    // updated dimensions replace the short announcement over its controls.
+    $("#toast").classList.remove("visible");
+    const { left, right, top, bottom } = chartBounds(state);
+    $("#chart-size").textContent = global
+      ? `Участки · ${Object.keys(state.chunks).length} из ${CHUNKS.length}`
+      : `На карте · ${right - left + 1}×${bottom - top + 1}`;
+    $("#atlas-scale").textContent = global ? "К своим землям" : "Весь мир";
+    $("#atlas-scale").setAttribute("aria-pressed", String(global));
+    $("#atlas-hint").textContent = global
+      ? `До границы осталось ${CHART_MARGIN} клеток или меньше — соседний участок появится сам.`
+      : "Нажмите на участок, чтобы приблизить его";
+  }
   $(".game-layout").classList.toggle("overview", overview);
   $("#overview").setAttribute("aria-pressed", String(overview));
   $("#overview span").textContent = overview ? "К поместью" : "Вся карта";
@@ -336,8 +375,17 @@ function save() {
 }
 function tick() {
   const now = Date.now();
-  const elapsed = (now - lastTick) / 1000;
-  if (hiddenSince === null) advance(state, elapsed);
+  // Split a visible interval at midnight. An unclaimed reward belongs
+  // to its day, and the passive offline catch-up never adds active ticks.
+  if (gemDay(now) > state.gems.day) {
+    const midnight = gemDay(now) * DAY_MS;
+    if (hiddenSince === null && lastTick < midnight)
+      advance(state, (midnight - lastTick) / 1000);
+    startGemDay(state, now);
+    lastTick = Math.max(lastTick, midnight);
+    treasuryMessage = "";
+  }
+  if (hiddenSince === null) advance(state, (now - lastTick) / 1000);
   lastTick = now;
 }
 function changed(message = "", restoredTile?: Tile) {
@@ -356,6 +404,7 @@ function fail(message: string) {
 }
 function explore(t: Tile) {
   tick();
+  const before = state.tiles.length;
   const error = reveal(state, t);
   if (error) return fail(error);
   if (!t.revealed) {
@@ -372,6 +421,8 @@ function explore(t: Tile) {
       : "Подведите дорогу";
     changed(`Деревня · +${number(DISCOVERY_GOLD)} золота · ${connection}`, t);
   } else changed("", t);
+  if (state.tiles.length > before)
+    toast("Карта расширилась. Соседние земли теперь видны под туманом.");
 }
 function gather(t: Tile) {
   disarmTap();
@@ -717,12 +768,23 @@ function compact(n: number) {
     : (Math.floor(n / 100) / 10).toLocaleString("ru-RU") + "к";
 }
 function render() {
+  $(".game-layout").classList.toggle("first-steps", !demo && state.level === 1);
   const info = stats(state);
   const { percent } = info.supply;
   const effect = $("#food-effect");
   effect.hidden = !percent;
   effect.textContent = percentLabel(percent);
   effect.classList.toggle("shortage", percent < 0);
+  const gems = $("#gems-card");
+  gems.hidden = state.level < GEM_LEVEL || !!state.powerTrial;
+  const ready = rewardReady(state, "daily") || rewardReady(state, "active");
+  gems.classList.toggle("reward-ready", ready);
+  $("#gems").textContent = compact(state.gems.balance);
+  gems.title =
+    "Гемы · " +
+    number(state.gems.balance) +
+    (ready ? " · Забрать награду" : " · Королевская казна");
+  gems.setAttribute("aria-label", gems.title);
   $("#strength").textContent = String(strength(state));
   $("#strength-card").setAttribute(
     "aria-label",
@@ -765,7 +827,7 @@ function render() {
     ).join(""),
   );
   $("#map-info").textContent =
-    `Земли  ${number(state.explored)} / ${number(MAP_SIZE ** 2)}`;
+    `Земли  ${number(state.explored)} / ${number(WORLD_CELLS)}`;
   for (const id of ["road", "forest"] as const) {
     const button = $<HTMLButtonElement>(`[data-tool="${id}"]`);
     button.disabled = state.level < UNLOCK[id];
@@ -881,6 +943,12 @@ function selectedArt(t: Tile) {
     return townTexture(scene, state, t);
   if (t.building === "manor") return manorArt(state);
   if (t.ruined) return "ruined-" + t.building;
+  if (
+    t.building === "tower" &&
+    state.improvements.scouts &&
+    scene.textures?.exists("tower-scout")
+  )
+    return "tower-scout";
   if (t.building === "bridge") return "bridge-" + t.bridgeAxis;
   if (t.building) return t.building;
   if (t.terrain === "forest" && regionAt(t) === "pines") return "pines";
@@ -1035,6 +1103,7 @@ $("#help").addEventListener("click", () =>
   modal(`<span class="dialog-emblem">${icon("leaf")}</span><div class="eyebrow">ТИХАЯ ДОЛИНА</div><h2>Как играть</h2>
   <ol><li><strong>Соберите золото.</strong> Нажмите 40 раз на поместье. В летописи появится кнопка бесплатного повышения уровня. Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота за нажатие. Пробел собирает золото с выбранной подключённой деревни или с поместья.</li>
   <li><strong>Восстановите земли.</strong> Обзор от границы — ${sightRange(state)}. В «Улучшениях» изучите картографию, чтобы видеть дальше. Радиус дозорной башни — ${towerRadius(state)}. Дальние клетки можно осмотреть бесплатно. Исследовать можно соседние клетки с ценой. Чем дальше от поместья, тем больше очков нужно для открытия. Лес и река могут потребовать больше работы, чем луг. За очко вы платите 100 золота, с каждым рангом «Землемеров» на 2 меньше. С 5-го уровня покупайте силу в «Артели разведчиков». Удерживайте клетку или кнопку, чтобы повторять действие. Разведка остановится при открытии или нехватке золота. За последний шаг вы платите только по остатку. Нажмите на руку вверху, чтобы увидеть расчёт и выбрать, что показывать на карте — цену нажатия или весь остаток.</li>
+  <li><strong>Собирайте гемы.</strong> С 3-го уровня нажмите на самоцвет вверху. Забирайте награды за вход и за активность. С 4-го уровня каждый ранг самоцветной кирки добавляет 5 к силе клика. За золото можно один раз получить 45 гемов.</li>
   <li><strong>Найдите соседей.</strong> На новой карте у поселения четыре клетки с общим уровнем. За восстановление всей деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню. Для дороги с поворотом выберите один из двух путей. На разорванной дороге выберите «Восстановить связь», чтобы увидеть цену ремонта. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. На открытой реке появится мост. Второе нажатие по той же свободной клетке строит один участок. Для отмены нажмите × или Esc. Подключённая деревня даёт 35 жителей и доход.</li>
   <li><strong>Развивайте долину.</strong> Нажатие на подключённую деревню добавляет к её развитию столько очков, сколько у вас силы клика. Когда шкала заполнится, повысьте уровень деревни в карточке. В летописи каждое нажатие считается один раз. Со 2-го уровня деревни выберите занятие жителей. Хлебопашцы и лесники помогают соседним хозяйствам, торговцы приносят больше золота.</li>
   <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. На речном лугу с цветами урожай вдвое выше. Ферму, лесопилку и шахту можно улучшить дважды. Общий участок приносит доход один раз по лучшей выработке. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
@@ -1056,7 +1125,7 @@ $("#settings").addEventListener("click", () => {
     return;
   }
   modal(
-    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Карта ${MAP_SIZE}×${MAP_SIZE}. Открыто земель — ${state.explored}.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?gallery=towns">Альбом посёлков · эскизы до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
+    `<div class="eyebrow">ВАША ИСТОРИЯ</div><h2>Сохранение и настройки</h2>${sound}<p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label">Загрузить сохранение<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?gallery=towns">Альбом посёлков · эскизы до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p>`,
   );
   function download(data: string, filename: string) {
     const url = URL.createObjectURL(
@@ -1080,7 +1149,7 @@ $("#settings").addEventListener("click", () => {
   $("#import").addEventListener("change", async (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    if (file.size > 1_000_000) {
+    if (file.size > 5_000_000) {
       toast("Файл слишком большой для сохранения этой игры.");
       return;
     }
@@ -1139,6 +1208,14 @@ function resetTools() {
   setTool("inspect");
 }
 function menuContent() {
+  if (panel === "gems")
+    return treasuryPanel(
+      state,
+      treasury,
+      pendingOrder,
+      treasuryMessage,
+      Date.now(),
+    );
   if (panel === "specialty") return specialtyPanel(state, selected);
   if (panel === "workshop") return workshopPanel(state, selected);
   if (panel === "strength") return strengthPanel(state, selected);
@@ -1155,6 +1232,12 @@ function menuContent() {
 }
 let lastMenu = "";
 function showMenu(menu: NonNullable<typeof panel>) {
+  if (menu === "gems") {
+    tick();
+    treasury = "treasury";
+    pendingOrder = undefined;
+    treasuryMessage = "";
+  }
   modal("");
   panel = menu;
   lastMenu = "";
@@ -1165,11 +1248,22 @@ function updateMenu() {
   const html = menuContent();
   if (html !== lastMenu) {
     lastMenu = html;
+    const focused = document.activeElement as HTMLElement | null;
+    const gemFocus =
+      panel === "gems"
+        ? ["data-treasury", "data-order", "data-reward"].find((a) =>
+            focused?.hasAttribute(a),
+          )
+        : undefined;
     const old = document.activeElement?.getAttribute("data-improve");
     const preset = document.activeElement?.getAttribute("data-food");
     const trial = document.activeElement?.getAttribute("data-trial");
     $("#modal-body").innerHTML = html;
     fillArt();
+    if (gemFocus)
+      $(`[${gemFocus}="${focused?.getAttribute(gemFocus)}"]`)?.focus({
+        preventScroll: true,
+      });
     if (old)
       $<HTMLButtonElement>(`[data-improve="${old}"]`)?.focus({
         preventScroll: true,
@@ -1242,6 +1336,47 @@ $("#modal-body").addEventListener("change", (e) => {
 $("#modal-body").addEventListener("click", (e) => {
   const button = (e.target as Element).closest("button");
   if (!button || button.disabled) return;
+  if (button.hasAttribute("data-open-gems")) return showMenu("gems");
+  if (panel === "gems") {
+    tick();
+    const now = lastTick;
+    const { treasury: tab, order, reward } = button.dataset;
+    treasuryMessage = "";
+    if (tab === "treasury" || tab === "market") treasury = tab;
+    else if (reward === "daily" || reward === "active") {
+      const before = state.gems.balance;
+      const previousGold = state.resources.gold;
+      const error = claimGems(state, reward, now);
+      treasuryMessage =
+        error ??
+        `В казне +${state.gems.balance - before} гемов${reward === "active" ? " и +" + rateNumber(state.resources.gold - previousGold) + " золота" : ""}`;
+      save();
+    } else if (order && isPurchase(order)) {
+      const offer = offerFor(state, order, now);
+      if (offer.error) treasuryMessage = offer.error;
+      else pendingOrder = offer;
+    } else if (button.id === "cancel-order") pendingOrder = undefined;
+    else if (button.id === "confirm-order" && pendingOrder) {
+      const error = purchase(state, pendingOrder, now);
+      const { gain, quantity } = pendingOrder;
+      pendingOrder = undefined;
+      treasuryMessage =
+        error ??
+        (gain === "strength"
+          ? "Сила клика выросла до " + strength(state)
+          : (gain === "gems" ? "Гемы" : resourceNames[gain]) +
+            " +" +
+            rateNumber(quantity));
+      if (!error) {
+        save();
+        scene.redraw();
+      }
+    } else return;
+    render();
+    if (pendingOrder) $("#cancel-order").focus({ preventScroll: true });
+    if (pendingOrder || treasuryMessage) $("#modal").scrollTop = 0;
+    return;
+  }
   if (button.id === "finish-trial")
     return $<HTMLDialogElement>("#modal").close();
   if (button.id === "scouts-menu") {
@@ -1341,6 +1476,7 @@ $("#modal-body").addEventListener("click", (e) => {
     else changed();
   }
 });
+$("#gems-card").addEventListener("click", () => showMenu("gems"));
 $("#strength-card").addEventListener("click", () => showMenu("strength"));
 $(".resources").addEventListener("click", (e) => {
   const id = (e.target as Element).closest("button")?.dataset.resource;
@@ -1353,6 +1489,7 @@ $(".tools").addEventListener("click", (e) => {
     setTool(id === "road" && tool === "road" ? "inspect" : (id as Tool));
 });
 $("#overview").addEventListener("click", () => scene.toggleOverview());
+$("#atlas-scale").addEventListener("click", () => scene.toggleAtlasScale());
 $("#zoom-in").addEventListener("click", () => scene.zoomBy(1.15));
 $("#zoom-out").addEventListener("click", () => scene.zoomBy(1 / 1.15));
 $("#center").addEventListener("click", () =>
@@ -1409,7 +1546,8 @@ if (demo) {
 }
 render();
 save();
-if (demo?.name === "food") showMenu("food");
+if (demo?.name === "gems") showMenu("gems");
+else if (demo?.name === "food") showMenu("food");
 else if (restored.invalid)
   toast("Не удалось прочитать сохранение. Начата новая история.");
 else if (!storageAvailable)
@@ -1430,7 +1568,7 @@ const bar = $(".income-meter i");
 function updateTime() {
   if (hiddenSince !== null) return;
   const elapsed = state.tickMs + Math.max(0, Date.now() - lastTick);
-  if (elapsed >= 1000 * TICK_SECONDS) {
+  if (elapsed >= 1000 * TICK_SECONDS || gemDay(Date.now()) > state.gems.day) {
     tick();
     render();
   }
@@ -1461,6 +1599,7 @@ document.addEventListener("visibilitychange", () => {
   } else if (!document.hidden && hiddenSince !== null) {
     lastTick = Date.now();
     const away = (lastTick - hiddenSince) / 1000;
+    if (startGemDay(state, lastTick)) treasuryMessage = "";
     advance(state, away, true);
     const survey = runExpedition(state, away);
     hiddenSince = null;

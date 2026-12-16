@@ -9,7 +9,7 @@ import {
   isLandmark,
   routeLink,
   stats,
-  tileIndex,
+  tileSlot,
 } from "./game.ts";
 
 // A bridge needs a connection at both ends, including in a reloaded save.
@@ -55,13 +55,13 @@ export function demolitionPlan(s: State, t: Tile) {
   for (const site of sites) {
     const copy = { ...site };
     remove(copy);
-    tiles[tileIndex(site.x, site.y)] = copy;
+    tiles[tileSlot(s, site.x, site.y)] = copy;
   }
   const before = stats(s);
   const after = stats({ ...s, tiles });
   return {
     bridges: sites.filter((site) => site.building === "bridge").length,
-    field: after.fields.has(tiles[tileIndex(t.x, t.y)]),
+    field: after.fields.has(tiles[tileSlot(s, t.x, t.y)]),
     disconnected: before.villages - after.villages,
     population: after.population - before.population,
     previousPopulation: before.population,

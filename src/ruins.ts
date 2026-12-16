@@ -963,6 +963,7 @@ export const hasRuinDetail = (t: Tile) => raised(ruinKind(t));
 
 export function makeRuins(
   texture: (name: string, w: number, h: number, draw: (c: Ctx) => void) => void,
+  fragment: (c: Ctx) => void = village,
 ) {
   for (const kind of Object.keys(variants) as RuinKind[]) {
     for (let v = 0; v < variants[kind]; v++) {
@@ -973,7 +974,7 @@ export function makeRuins(
         if (layer === "base") return;
         if (kind === "grass") meadow(c, v);
         else if (kind === "forest") forest(c, v);
-        else if (kind === "village") village(c);
+        else if (kind === "village") fragment(c);
         else if (kind === "water") river(c, v);
         else rocks(c, kind === "vein", v);
       };

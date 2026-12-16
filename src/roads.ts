@@ -120,17 +120,26 @@ function segments(
   if (endpointError(s, from, replace) || endpointError(s, to, replace))
     return pricePath(s, [from, to], replace);
   const path = [from];
-  const turn =
-    from.x !== to.x && from.y !== to.y
-      ? getTile(s, bend === "x" ? to.x : from.x, bend === "x" ? from.y : to.y)
-      : undefined;
+  const fog = () => ({
+    ...pricePath(s, [from]),
+    error: "Впереди туман. Сначала исследуйте весь путь.",
+  });
+  const bent = from.x !== to.x && from.y !== to.y;
+  const turn = bent
+    ? getTile(s, bend === "x" ? to.x : from.x, bend === "x" ? from.y : to.y)
+    : undefined;
+  // A pair of visited charts need not have their shared corner charted.
+  if (bent && !turn) return fog();
   for (const end of turn ? [turn, to] : [to]) {
     const start = path.at(-1)!;
     const dx = Math.sign(end.x - start.x),
       dy = Math.sign(end.y - start.y);
     const length = Math.abs(end.x - start.x) + Math.abs(end.y - start.y);
-    for (let i = 1; i <= length; i++)
-      path.push(getTile(s, start.x + dx * i, start.y + dy * i)!);
+    for (let i = 1; i <= length; i++) {
+      const tile = getTile(s, start.x + dx * i, start.y + dy * i);
+      if (!tile) return fog();
+      path.push(tile);
+    }
   }
   return pricePath(s, path, replace, turn);
 }
@@ -223,6 +232,7 @@ function repairPath(
     length: number;
     via: Tile[];
     parent?: Step;
+    sequence: number;
   };
   // Each new site has the same fee. For equally priced routes, favour
   // intact resources and finally the shorter walk.
@@ -238,13 +248,47 @@ function repairPath(
     forests: 0,
     length: 0,
     via: [origin],
+    sequence: 0,
   };
   const best = new Map<Tile, Step>([[origin, first]]);
   const queue = [first];
+  // Dijkstra's frontier can span several charts. Use a binary min-heap
+  // with the same newest-first tie break as the old stable sort and pop.
+  let sequence = 0;
+  const priority = (a: Step, b: Step) =>
+    compare(a, b) || b.sequence - a.sequence;
+  function enqueue(next: Step) {
+    let i = queue.length;
+    while (i > 0) {
+      const parent = Math.floor((i - 1) / 2);
+      if (priority(queue[parent], next) <= 0) break;
+      queue[i] = queue[parent];
+      i = parent;
+    }
+    queue[i] = next;
+  }
+  function take() {
+    const current = queue[0];
+    const last = queue.pop()!;
+    if (queue.length) {
+      let i = 0;
+      while (i * 2 + 1 < queue.length) {
+        let child = i * 2 + 1;
+        if (
+          child + 1 < queue.length &&
+          priority(queue[child + 1], queue[child]) < 0
+        )
+          child++;
+        if (priority(last, queue[child]) <= 0) break;
+        queue[i] = queue[child];
+        i = child;
+      }
+      queue[i] = last;
+    }
+    return current;
+  }
   while (queue.length) {
-    // At most a thin frontier of the 50×50 board is pending.
-    queue.sort((a, b) => compare(b, a));
-    const step = queue.pop()!;
+    const step = take();
     const a = step.tile;
     if (best.get(a) !== step) continue;
     if (roads.has(key(a.x, a.y))) {
@@ -285,6 +329,7 @@ function repairPath(
           tile: n,
           via,
           parent: step,
+          sequence: ++sequence,
           sites: step.sites + via.filter((t) => !carriesRoad(t)).length,
           hills: step.hills + Number(n.terrain === "hill"),
           forests: step.forests + Number(n.terrain === "forest"),
@@ -292,7 +337,7 @@ function repairPath(
         };
         const old = best.get(n);
         if (!old || compare(next, old) < 0) {
-          queue.push(next);
+          enqueue(next);
           best.set(n, next);
         }
         break;

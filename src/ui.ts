@@ -1,3 +1,4 @@
+import { GEM_LEVEL, GEM_STRENGTH_STEP } from "./gems.ts";
 import {
   MINE_INCOME,
   VILLAGE_POPULATION,
@@ -27,6 +28,7 @@ import {
   goalMet,
   stats,
   getTile,
+  tileById,
   townCentre,
   townCells,
   capacity,
@@ -913,7 +915,11 @@ export function strengthPanel(s: State, t: Tile) {
       ${land ? `<span class="land-total">До открытия <b>${amount(coins(land.remaining))}</b></span>` : ""}`
     : "<strong>Шкала развития деревни заполнена.</strong>";
   const trial = s.powerTrial;
-  const additions = [1, rank, 5 * (trial?.gems ?? 0)].filter(Boolean);
+  const additions = [
+    1,
+    rank,
+    GEM_STRENGTH_STEP * (trial?.gems ?? s.gems.rank),
+  ].filter(Boolean);
   const mults = [trial?.double ? 2 : 1, trial?.pass ? 1.5 : 1].filter(
     (n) => n !== 1,
   );
@@ -930,7 +936,7 @@ export function strengthPanel(s: State, t: Tile) {
     <div class="power-example">${example}</div>
     <label class="quick"><input id="land-total" type="checkbox" ${s.showLandTotal ? "checked" : ""}/> Показывать на карте остаток до открытия</label>
     <div class="menu-list">${improvementRow(s, "strength")}</div>
-    ${trial ? testPowerPanel(trial, power) : ""}`;
+    ${trial ? testPowerPanel(trial, power) : s.level >= GEM_LEVEL ? `<button class="secondary supply-link" data-open-gems>${resourceImage("gems")}Самоцветная кирка · +${s.gems.rank * GEM_STRENGTH_STEP} к силе ${icon("arrow")}</button>` : ""}`;
 }
 export const foodPresets = [0, 50, 100, 150] as const;
 export const presetStock = (normal: number, ratio: number) =>
@@ -1015,6 +1021,7 @@ export function resourcePanel(
   return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2>${number(id === "population" ? population : s.resources[id])}</h2></div></div>
     ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за 9 секунд</strong> ${id !== "gold" ? `Запас до ${number(capacity(s, id))}` : ""}</div>`}
     ${breakdown(info, id)}<p>${hints[id]}</p>
+    ${id === "gold" && !s.powerTrial ? `<button class="secondary supply-link" data-open-gems>${resourceImage("gems")}${s.gems.exchanged ? "Казна королевства" : "Обменять золото на гемы"} ${icon("arrow")}</button>` : ""}
     ${id === "gold" && s.level >= EXPEDITION_LEVEL ? `<button class="secondary" id="scouts-menu">${icon("compass")}Разведчики · ${s.expedition ? "Лимит " + number(s.expedition.budget) : "Настроить"}</button>` : ""}
     ${s.level >= UNLOCK.farm ? `<button class="secondary supply-link" data-granary>${resourceImage("food")}Запас ${number(supply.stock)} / ${number(supply.normal)} · Доход ${percentLabel(supply.percent)}${icon("arrow")}</button>` : ""}`;
 }
@@ -1090,7 +1097,8 @@ function breakdown(info: Info, id: keyof Resources | "population") {
 
 export function expeditionPanel(s: State, selected: Tile) {
   const active = s.expedition,
-    target = active?.target !== undefined ? s.tiles[active.target] : undefined;
+    target =
+      active?.target !== undefined ? tileById(s, active.target) : undefined;
   const aim = selected.revealed ? undefined : selected;
   const next = nextPlot(s, aim);
   const price = next && exploration(s, next).cost.gold;

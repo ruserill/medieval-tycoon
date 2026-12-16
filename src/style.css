@@ -3325,3 +3325,106 @@ dialog:has(.clear-buttons) p {
     align-self: center;
   }
 }
+
+/* Atlas controls stay outside the map's touch targets. */
+.overview .overview-help {
+  font-size: 12px;
+  padding: 0 8px;
+  color: #48604a;
+}
+.atlas-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 auto 6px;
+  width: fit-content;
+  padding: 4px 4px 4px 14px;
+  border-radius: 24px;
+  background: #fffdf3;
+  box-shadow: 0 2px 6px #32373925;
+  border: 1px solid #d5d4bd;
+}
+#chart-size {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+#atlas-scale {
+  pointer-events: auto;
+  font-weight: 600;
+  color: #fff5cd;
+  background: #315746;
+  border-radius: 20px;
+  padding: 8px 14px;
+}
+#atlas-scale:hover {
+  background: #416d54;
+}
+#atlas-hint {
+  display: block;
+  max-width: 420px;
+  margin: auto;
+}
+@media (max-width: 420px) {
+  #overview {
+    padding: 7px;
+    font-size: 10px;
+  }
+  .world-caption {
+    left: 10px;
+    right: 10px;
+  }
+}
+
+/* Leave the eight starting prices clear of the quest and zoom controls. */
+@media (max-width: 760px) and (max-height: 730px) {
+  .first-steps .quest-card:not(:has(#upgrade)) h2 {
+    display: none;
+  }
+  .first-steps .quest-card .progress-label {
+    margin-bottom: 3px;
+  }
+  .first-steps .quest-card p {
+    margin-bottom: 4px;
+    line-height: 1.28;
+  }
+  .first-steps .quest-card {
+    padding: 6px 9px;
+  }
+  .first-steps .quest-card:has(#upgrade) .tap-reward {
+    display: none;
+  }
+  .game-layout:not(.demo) .map-controls {
+    flex-direction: row;
+    padding: 2px;
+    top: 42px;
+  }
+  .game-layout:not(.demo) .map-controls i {
+    width: 1px;
+    height: 18px;
+    margin: 0 2px;
+  }
+  .demo-nav .secondary {
+    padding: 7px 5px;
+  }
+  .demo .journal {
+    left: 6px;
+    right: 53px;
+  }
+}
+@media (max-width: 365px) and (max-height: 730px) {
+  .game-layout:not(.demo) .map-controls #zoom {
+    position: absolute;
+    top: calc(100% + 2px);
+    right: 0;
+    background: #fcfaf2f0;
+    border-radius: 4px;
+    color: #516043;
+    font-size: 9px;
+    padding: 3px;
+  }
+}
+@media (max-width: 760px) {
+  #app:has(#gems-card:not([hidden])) #toast {
+    right: 196px;
+  }
+}

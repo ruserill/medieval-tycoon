@@ -1,5 +1,32 @@
 import type { Improvement } from "./balance.ts";
-import { TEST_BALANCE, SCOUT_RADIUS, RUIN_RADIUS } from "./balance.ts";
+import { newWallet, type Wallet } from "./gems.ts";
+import {
+  TEST_BALANCE,
+  IMPROVEMENTS,
+  SCOUT_RADIUS,
+  RUIN_RADIUS,
+} from "./balance.ts";
+import {
+  type Chart,
+  CHUNKS,
+  chunkId,
+  HOME_CHUNK,
+  inValley,
+  MAP_SIZE,
+  MAP_MIN,
+  MAP_MAX,
+  slotForIndex,
+  tileIndex,
+  tileSlot,
+  WORLD_RADIUS,
+} from "./regions.ts";
+import {
+  country,
+  outerTerrain,
+  hasOuterSite,
+  planVillages,
+} from "./frontier.ts";
+export * from "./regions.ts";
 
 export type Resource = "gold" | "wood" | "food";
 export type Resources = Record<Resource, number>;
@@ -68,7 +95,8 @@ export interface PowerTrial {
   burst: 1 | 5 | 10;
 }
 
-export interface State {
+export interface State extends Chart {
+  gems: Wallet;
   version: 2;
   resources: Resources;
   // Collected once per hill. Unlike basic resources, clay has no periodic rate.
@@ -88,18 +116,12 @@ export interface State {
   lastSaved: number;
 }
 
-// The even-sided playtest board has its manor at (0,0), one of the four central squares.
-export const MAP_SIZE = 50;
-export const MAP_MIN = -Math.floor(MAP_SIZE / 2);
-export const MAP_MAX = MAP_MIN + MAP_SIZE - 1;
 export const OLD_RADIUS = 6;
 export const key = (x: number, y: number) => `${x},${y}`;
-const inBounds = (n: number) =>
-  Number.isInteger(n) && n >= MAP_MIN && n <= MAP_MAX;
-export const tileIndex = (x: number, y: number) =>
-  (y - MAP_MIN) * MAP_SIZE + x - MAP_MIN;
 export const getTile = (s: State, x: number, y: number): Tile | undefined =>
-  inBounds(x) && inBounds(y) ? s.tiles[tileIndex(x, y)] : undefined;
+  s.tiles[tileSlot(s, x, y)];
+export const tileById = (s: State, id: number): Tile | undefined =>
+  s.tiles[slotForIndex(s, id)];
 export const directions = [
   [1, 0],
   [-1, 0],
@@ -127,6 +149,7 @@ export const REGIONS = {
   },
 } as const;
 export function regionAt({ x, y }: Pick<Tile, "x" | "y">): Region {
+  if (!inValley(x, y)) return country(x, y);
   if (x >= 10 + Math.round(1.7 * Math.sin(y / 3)) || (y > 12 && x > 0))
     return "highlands";
   if (
@@ -167,6 +190,8 @@ export function lostSite(t: Tile): Landmark | undefined {
   if (x === 3 && y === 2) return "orchard";
   if (x === 2 && y === -4) return "windmill";
   const seed = Math.abs(137 * x + 73 * y + x * y * 17);
+  if (!inValley(x, y))
+    return hasOuterSite(x, y) ? LANDMARKS[seed % 3] : undefined;
   if (distance(t) > 8 && seed % 31 === 0) return LANDMARKS[(seed / 31) % 3];
 }
 export function discoverSite(t: Tile) {
@@ -209,10 +234,12 @@ export function seedValley(now = Date.now()): State {
   }
   const s: State = {
     version: 2,
+    gems: newWallet(now),
     resources: { ...TEST_BALANCE.start },
     clay: 0,
     level: 1,
     tiles,
+    chunks: { [HOME_CHUNK]: 0 },
     explored: 1,
     settlementTaps: 0,
     banner: "amber",
@@ -256,7 +283,7 @@ export const isSettlement = (t: Tile) =>
 export const isTownCentre = (t: Tile) =>
   isSettlement(t) && t.partOf === undefined;
 export const townCentre = (s: State, t: Tile) =>
-  t.partOf === undefined ? t : s.tiles[t.partOf];
+  t.partOf === undefined ? t : tileById(s, t.partOf)!;
 
 export function townCells(s: State, t: Tile) {
   const centre = townCentre(s, t);
@@ -277,9 +304,11 @@ export function townMidpoint(s: State, t: Tile) {
 // A footprint is recorded by the centre index and the opposite corner.
 // Keep this independent of map order and future terrain generator changes.
 export type TownLot = [number, number, number];
-export function townLots(s: State): TownLot[] {
+export function townLots(s: State, homeOnly = false): TownLot[] {
   const lots: TownLot[] = [];
-  for (const n of s.tiles) {
+  const count = homeOnly ? MAP_SIZE ** 2 : s.tiles.length;
+  for (let i = 0; i < count; i++) {
+    const n = s.tiles[i];
     if (n.partOf === undefined) continue;
     const c = townCentre(s, n);
     if (c.x !== n.x && c.y !== n.y) lots.push([n.partOf, n.x - c.x, n.y - c.y]);
@@ -319,7 +348,7 @@ export function applyTownLots(s: State, lots: unknown) {
       ![1, -1].includes(dy)
     )
       return false;
-    const c = s.tiles[index];
+    const c = tileById(s, index);
     if (!c || !isTownCentre(c)) return false;
     const others = wing(s, c, dx, dy);
     if (!others.length || others.some((t) => t.building || !townLand(t)))
@@ -364,7 +393,7 @@ export function availableLot(
           !townLand(n) ||
           isGoldSite(n) ||
           lostSite(n) ||
-          (target !== undefined && s.tiles[target] === n) ||
+          (target !== undefined && tileById(s, target) === n) ||
           protectedTiles.has(n) ||
           n.planted ||
           n.fallow ||
@@ -457,11 +486,17 @@ export function uncoverHiddenSites(s: State) {
   let changed = false;
   const target = s.expedition?.target;
   for (const centre of s.tiles) {
-    if (!isTownCentre(centre) || centre.revealed || centre.work) continue;
+    if (
+      !inValley(centre.x, centre.y) ||
+      !isTownCentre(centre) ||
+      centre.revealed ||
+      centre.work
+    )
+      continue;
     const cells = townCells(s, centre);
     if (
       cells.length !== 4 ||
-      (target !== undefined && cells.includes(s.tiles[target]))
+      (target !== undefined && cells.includes(tileById(s, target)!))
     )
       continue;
     const corners = cells.slice(1);
@@ -472,13 +507,66 @@ export function uncoverHiddenSites(s: State) {
       revealed: false,
     }));
     if (!land.some((t) => isGoldSite(t) || lostSite(t))) continue;
-    for (const t of land) s.tiles[tileIndex(t.x, t.y)] = t;
+    for (const t of land) s.tiles[tileSlot(s, t.x, t.y)] = t;
     if (expandTown(s, centre)) changed = true;
     else {
-      for (const t of corners) s.tiles[tileIndex(t.x, t.y)] = t;
+      for (const t of corners) s.tiles[tileSlot(s, t.x, t.y)] = t;
     }
   }
   return changed;
+}
+
+let villagePlan: ReturnType<typeof planVillages> | undefined;
+
+// Materialise a chart once, without changing exploration, income or visibility.
+// Existing tile objects remain valid for the inspector and a road in progress.
+export function addChunk(s: State, id: number) {
+  const c = CHUNKS[id];
+  if (!Number.isInteger(id) || !c || s.chunks[id] !== undefined) return false;
+  villagePlan ??= planVillages(seedValley(0).tiles.filter(isTownCentre));
+  s.chunks[id] = s.tiles.length;
+  for (let y = c.top; y <= c.bottom; y++) {
+    for (let x = c.left; x <= c.right; x++) {
+      s.tiles.push({ x, y, terrain: outerTerrain(x, y), revealed: false });
+    }
+  }
+  for (const { x, y } of villagePlan.get(id) ?? []) {
+    const centre = getTile(s, x, y)!;
+    centre.building = "village";
+    occupy(centre, wing(s, centre, 1, 1));
+  }
+  return true;
+}
+
+// Keep one maximum tower radius in reserve, even before its research is
+// purchased. Never generate land from hovering, dragging or looking at ruins.
+export const CHART_MARGIN = SCOUT_RADIUS + IMPROVEMENTS.scouts.max;
+export function extendWorld(s: State, restored: Iterable<Tile>) {
+  let added = 0;
+  for (const t of restored) {
+    if (!t.revealed) continue;
+    const c = CHUNKS[chunkId(t.x, t.y)];
+    if (
+      t.x >= c.left + CHART_MARGIN &&
+      t.x <= c.right - CHART_MARGIN &&
+      t.y >= c.top + CHART_MARGIN &&
+      t.y <= c.bottom - CHART_MARGIN
+    )
+      continue;
+    for (const x of [
+      Math.max(-WORLD_RADIUS, t.x - CHART_MARGIN),
+      Math.min(WORLD_RADIUS, t.x + CHART_MARGIN),
+    ]) {
+      for (const y of [
+        Math.max(-WORLD_RADIUS, t.y - CHART_MARGIN),
+        Math.min(WORLD_RADIUS, t.y + CHART_MARGIN),
+      ]) {
+        const id = chunkId(x, y);
+        if (s.chunks[id] === undefined && addChunk(s, id)) added++;
+      }
+    }
+  }
+  return added;
 }
 
 export function newGame(now = Date.now()) {
@@ -603,9 +691,15 @@ export const ruinKind = (tile: Tile): RuinKind =>
 export type RuinSight = number | "tower";
 export function visibleRuins(s: State, roads = network(s), except?: Tile) {
   const ruins = new Map<Tile, RuinSight>();
-  let front = s.tiles.filter((t) => t.revealed);
+  // Iterate whichever side of the border is smaller. On a completed
+  // world there is no need to test four neighbours of 212,521 plots.
+  const dense = s.explored > s.tiles.length / 2;
+  let front = dense
+    ? s.tiles.filter((t) => canReveal(s, t))
+    : s.tiles.filter((t) => t.revealed);
+  if (dense) for (const tile of front) ruins.set(tile, 1);
   const radius = ruinRadius(s);
-  for (let step = 1; step <= radius && front.length; step++) {
+  for (let step = dense ? 2 : 1; step <= radius && front.length; step++) {
     const next: Tile[] = [];
     for (const t of front) {
       for (const [dx, dy] of directions) {

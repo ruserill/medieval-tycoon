@@ -63,7 +63,7 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await load(page);
-  const { click } = await map(page);
+  let { click } = await map(page);
   await expect(page.locator("[data-tool=road]")).toBeDisabled();
   await click(0, 0, 39);
   await expect(page.locator("#goal-progress")).toHaveAttribute(
@@ -115,6 +115,8 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
     "src",
     /^data:image/,
   );
+  // The initial close-up ends once the valley has expanded.
+  ({ click } = await map(page));
   const persisted = await saved(page);
   expect(
     persisted.tiles.find(
@@ -1830,18 +1832,44 @@ test("delivery demo moves carts over the bridge, supports reduced motion and sto
   await expect(page.locator("#tile-title")).toHaveText("Деревянный мост");
   const { click, point } = await map(page);
   const start = point(0, 0);
-  // No village travellers use this bridge. The only moving object here
-  // is the wheat cart from the farm on the far bank.
+  // No village travellers use this bridge. The blue river shimmers even
+  // without the cart. Compare warm pixels (cart, driver and timber) so
+  // a ripple can neither fake a passing cart nor fail a removed crossing.
+  const traffic = (png: Buffer) =>
+    page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const c = canvas.getContext("2d")!;
+      c.drawImage(img, 0, 0);
+      const pixels = c.getImageData(0, 0, img.width, img.height).data;
+      let mask = "";
+      for (let i = 0; i < pixels.length; i += 4)
+        mask += pixels[i] > pixels[i + 2] + 20 ? "1" : "0";
+      return mask;
+    }, png.toString("base64"));
   const strip = () =>
     page.screenshot({
       clip: { x: start.x - 45, y: start.y - 60, width: 160, height: 128 },
     });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Let Chromium present the last frame queued before the preference
+  // changed. A slower WebGL renderer can still be drawing the old bank.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
   const still = await strip();
   expect((await strip()).equals(still)).toBe(true);
+  const before = await traffic(still);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect
-    .poll(async () => !(await strip()).equals(still), {
+    .poll(async () => (await traffic(await strip())) !== before, {
       timeout: 16000,
       intervals: [150, 280, 400],
     })
@@ -1854,8 +1882,11 @@ test("delivery demo moves carts over the bridge, supports reduced motion and sto
   await expect(page.locator("#toast")).not.toHaveClass(/visible/, {
     timeout: 8000,
   });
-  const unbridged = await strip();
-  expect((await strip()).equals(unbridged)).toBe(true);
+  const unbridged = await traffic(await strip());
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(300);
+    expect((await traffic(await strip())) === unbridged).toBe(true);
+  }
   expect(await saved(page)).toEqual(save);
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,8 @@
+import { ACTIVE_TICKS, ACTIVE_TAPS } from "./gems.ts";
 import {
   build,
   distance,
+  extendWorld,
   getTile,
   newGame,
   reveal,
@@ -62,6 +64,7 @@ function countLand(s: State) {
   for (const t of s.tiles)
     if (t.partOf !== undefined) t.revealed = townCentre(s, t).revealed;
   s.explored = s.tiles.filter((t) => t.revealed).length;
+  extendWorld(s, s.tiles);
 }
 
 // A separate, disposable playtest on the normal terrain. Use the same costs,
@@ -166,7 +169,64 @@ export function demoTowns() {
   return s;
 }
 
+const frontier = [
+  { title: "Рубеж", icon: "compass", x: 20, y: 0 },
+  { title: "Ферма", icon: "farm", x: 17, y: 0 },
+  { title: "Переправа", icon: "road", x: 5, y: 0 },
+  { title: "Поместье", icon: "crown", x: 0, y: 0 },
+] as const;
+
+export function demoWorld() {
+  const s = demoValley();
+  const at = (x: number, y: number) => getTile(s, x, y)!;
+  s.improvements.strength = 10;
+  s.resources.gold = 500000;
+  s.resources.wood = 1500;
+  for (const t of s.tiles) {
+    if (t.x < 8 || t.x > 19 || Math.abs(t.y) > 3 || t.revealed) continue;
+    discoverSite(t);
+    t.revealed = true;
+  }
+  countLand(s);
+  // Bend round the gold vein at (15, 0). The last grass tile is one
+  // completed survey away from loading the neighbouring chart.
+  must(buildRoad(s, at(7, 0), at(13, 0)).error);
+  must(buildRoad(s, at(13, 0), at(13, 1)).error);
+  must(buildRoad(s, at(13, 1), at(19, 1)).error);
+  must(build(s, at(17, 0), "farm"));
+  s.resources.food = stats(s).supply.normal;
+  return s;
+}
+
 export function demoFor(name: string | null) {
+  if (name === "gems") {
+    const state = demoValley();
+    state.gems.balance = 1000;
+    state.gems.dailyTaken = false;
+    state.gems.ticks = ACTIVE_TICKS;
+    state.gems.taps = ACTIVE_TAPS - 1;
+    state.settlementTaps = ACTIVE_TAPS - 1;
+    return {
+      name,
+      title: "Казна королевства",
+      intro:
+        "В этой пробной долине у вас 1 000 гемов. Улучшите силу и загляните на рынок. Для второй награды нажмите пробел один раз, когда закроете казну.",
+      sites: routes,
+      state,
+      view: { selected: routes[0], center: routes[0], zoom: 1.2 },
+    };
+  }
+  if (name === "world") {
+    return {
+      name,
+      title: "Восточный рубеж",
+      intro:
+        "Откройте луг на отметке 20 / 0 за два нажатия. В атласе появится соседний участок 50×50. Нажмите «Весь мир», чтобы увидеть пределы королевства.",
+      sites: frontier,
+      view: { selected: frontier[0], center: { x: 18, y: 0 }, zoom: 1.15 },
+      state: demoWorld(),
+    };
+  }
   if (name === "prices" || name === "power") {
     const state = newGame();
     state.level = 5;

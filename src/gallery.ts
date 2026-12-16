@@ -44,7 +44,7 @@ $("#app").innerHTML = `
  <main>
   <div class="topline">Альбом королевства &nbsp; / &nbsp; Поселения 2 × 2</div>
   <div class="album-title"><div><h1>${title}</h1>
-   <p>${drafts ? "Десять ранних направлений. У каждого есть руины и девять уровней. Для игры выбран более скромный сельский двор." : "В игре доступны уровни 1–9. Начиная с 10-го показаны эскизы. Выберите уровень, чтобы сравнить три пути развития."}</p></div>
+   <p>${drafts ? "Десять ранних направлений. У каждого есть руины и девять уровней. Для игры выбран более скромный сельский двор." : 'Сравните три эскизных пути до 20-го уровня. <a href="/art/levels.png" target="_blank" rel="noopener">Посмотреть 18 игровых обликов для уровней 1–9 →</a>'}</p></div>
    <button id="zip">Скачать ${names.length * count} PNG ↓</button></div>
   <section class="study">
     <article><div id="hero"></div><div class="stepper"><button id="prev" aria-label="Назад">←</button><input id="level" type="range" min="0" max="${count - 1}" aria-label="Уровень поселения"/><button id="next" aria-label="Дальше">→</button></div></article>

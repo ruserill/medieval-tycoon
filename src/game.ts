@@ -1,3 +1,4 @@
+import { ACTIVE_TICKS, ACTIVE_TAPS, GEM_STRENGTH_STEP } from "./gems.ts";
 import {
   type Buildable,
   type Building,
@@ -7,7 +8,9 @@ import {
   isLandmark,
   DECORATIONS,
   discoverSite,
-  tileIndex,
+  tileSlot,
+  tileById,
+  extendWorld,
   type State,
   type Tile,
   canDemolish,
@@ -298,7 +301,7 @@ export function productionPreview(
 
 function forecast(s: State, t: Tile, changes: Partial<Tile>) {
   const tiles = s.tiles.slice();
-  tiles[tileIndex(t.x, t.y)] = { ...t, ...changes };
+  tiles[tileSlot(s, t.x, t.y)] = { ...t, ...changes };
   const before = stats(s).income,
     after = stats({ ...s, tiles }).income;
   return {
@@ -391,6 +394,7 @@ export function advance(s: State, seconds: number, offline = false): Resources {
   const ticks = Math.floor(elapsed / (1000 * TICK_SECONDS));
   s[clock] = elapsed % (1000 * TICK_SECONDS);
   if (!ticks) return gained;
+  if (!offline) s.gems.ticks = Math.min(ACTIVE_TICKS, s.gems.ticks + ticks);
   const { baseIncome, population } = stats(s);
   const factor = offline ? OFFLINE_FACTOR : 1;
   // Use the stock shown at the start of each cycle. Spoilage and harvest
@@ -427,7 +431,7 @@ const roundStock = (n: number) => Math.round(n * 10000) / 10000;
 // for a settlement tap, but only purchased ranks add to base power.
 export function strength(s: State, rank = s.improvements.strength) {
   const trial = s.powerTrial;
-  const points = 1 + rank + 5 * (trial?.gems ?? 0);
+  const points = 1 + rank + GEM_STRENGTH_STEP * (trial?.gems ?? s.gems.rank);
   return Math.round(points * (trial?.double ? 2 : 1) * (trial?.pass ? 1.5 : 1));
 }
 
@@ -450,7 +454,11 @@ export function landStrength(
 
 export function plotWork(t: Tile) {
   // Water on the valley board is a river. A hill has the ordinary base cost.
-  return landWork(distance(t), t.terrain === "water" ? "river" : t.terrain);
+  return landWork(
+    distance(t),
+    t.terrain === "water" ? "river" : t.terrain,
+    Math.max(Math.abs(t.x), Math.abs(t.y)),
+  );
 }
 
 export function exploration(s: State, t: Tile) {
@@ -507,10 +515,15 @@ export function reveal(s: State, t: Tile): string | null {
     if (cells.length === 1) expandTown(s, t, productionLand(s));
     collectGold(s, DISCOVERY_GOLD);
   }
+  extendWorld(
+    s,
+    cells.length === 1 && t.building === "village" ? townCells(s, t) : cells,
+  );
   // A personally restored tile (including another village quarter) can
   // finish a scouting order before the next departure.
   const target = s.expedition?.target;
-  if (target !== undefined && s.tiles[target].revealed) delete s.expedition;
+  if (target !== undefined && tileById(s, target)?.revealed)
+    delete s.expedition;
   return null;
 }
 
@@ -542,6 +555,7 @@ export function tapSettlement(s: State, t: Tile): string | null {
   collectGold(s, tapGold(s));
   // The chronicle counts actual presses. Only village development uses power.
   s.settlementTaps++;
+  s.gems.taps = Math.min(ACTIVE_TAPS, s.gems.taps + 1);
   const village = t.building === "village";
   const goal = village ? villageNeed(s, t) : FIRST_TASK_TAPS;
   t.taps = Math.min(goal, (t.taps ?? 0) + (village ? strength(s) : 1));
@@ -686,7 +700,10 @@ export interface Goal {
 }
 
 export function levelGoal(s: State, info = stats(s)): Goal | undefined {
-  const ranks = Object.values(s.improvements).reduce((a, b) => a + b, 0);
+  const ranks = Object.values(s.improvements).reduce(
+    (a, b) => a + b,
+    s.gems.rank,
+  );
   switch (s.level) {
     case 1:
       return {
@@ -707,7 +724,7 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         current: s.explored,
         target: 16,
         alternate: { label: "Улучшения", current: ranks, target: 6 },
-        unlock: "Дозорная башня",
+        unlock: "Дозорная башня и казна",
       };
     case 3:
       return {
@@ -717,7 +734,7 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         label: "Поселения",
         current: info.villages + 1,
         target: 4,
-        unlock: "Гильдия и быстрая стройка",
+        unlock: "Гильдия, быстрая стройка и самоцветная кирка",
       };
     case 4:
       return {

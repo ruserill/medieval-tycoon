@@ -115,7 +115,7 @@ export const landPointPrice = (discount: number) =>
   GOLD_PER_POINT - 2 * discount;
 
 // Multipliers in tenths keep half-point boundaries exact at both rounding
-// stages. The 50×50 board ends at d=50, well before the first far zone.
+// stages. The last ring in the campaign runs through the four world corners.
 const landFactors = {
   grass: 10,
   vein: 10,
@@ -129,17 +129,53 @@ const landFactors = {
 } as const;
 export type LandKind = keyof typeof landFactors;
 
-function distanceFactor(d: number) {
-  if (d <= 15) return 10;
-  if (d <= 30) return 15;
-  if (d <= 40) return 20;
-  if (d <= 50) return 30;
-  if (d <= 60) return 40;
-  throw new RangeError("Outside the supported valley distance bands");
-}
+// Inclusive upper radius, then the multiplier in tenths.
+const distanceBands = [
+  [15, 10],
+  [30, 15],
+  [40, 20],
+  [50, 30],
+  [60, 40],
+  [70, 50],
+  [80, 70],
+  [90, 100],
+  [100, 120],
+  [120, 150],
+  [140, 200],
+  [160, 250],
+  [180, 300],
+  [200, 400],
+  [220, 500],
+  [240, 700],
+  [260, 800],
+  [280, 1100],
+  [300, 1300],
+  [320, 1500],
+  [340, 2000],
+  [360, 2500],
+  [380, 3000],
+  [400, 3500],
+  [420, 4000],
+  [440, 4500],
+  [460, 6000],
+] as const;
 
-export function landWork(d: number, kind: LandKind = "grass") {
-  // 2 + (d − 4) × 0.5 = d / 2. Zone factor is 1 on this board.
-  const base = Math.max(1, Math.round((d * distanceFactor(d)) / 20));
+export function landWork(
+  d: number,
+  kind: LandKind = "grass",
+  furthestAxis = d,
+) {
+  const band = distanceBands.find(([end]) => d <= end);
+  if (!band || d < 0) throw new RangeError("Outside the world distance bands");
+  // d alone describes an axis sample. Live plots also supply max(|x|, |y|).
+  const zone =
+    furthestAxis >= 200
+      ? 13
+      : furthestAxis >= 150
+        ? 12
+        : furthestAxis >= 100
+          ? 11
+          : 10;
+  const base = Math.max(1, Math.round((d * band[1] * zone) / 200));
   return Math.round((base * landFactors[kind]) / 10);
 }

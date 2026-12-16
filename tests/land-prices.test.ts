@@ -8,6 +8,7 @@ import {
   landPointPrice,
   landWork,
   newGame,
+  MAP_SIZE,
   plotWork,
   reveal,
   revealCost,
@@ -155,6 +156,16 @@ describe("land work in saved games", () => {
     const s = demoFor("prices")!.state;
     at(s, x, y).work = done;
     const old = JSON.parse(serialize(s));
+    // The sample route reaches the rim. Its newly charted land is still
+    // empty and did not exist in the save format we are testing here.
+    expect(
+      old.tiles.every(
+        (t: { x: number; y: number }) =>
+          Math.max(Math.abs(t.x), Math.abs(t.y)) <= 25,
+      ),
+    ).toBe(true);
+    old.mapSize = MAP_SIZE;
+    delete old.chunks;
     delete old.landRules;
     return old;
   }
