@@ -686,11 +686,20 @@ test.describe("construction on touch screens", () => {
       for (let i = 0; i < 4; i++) await page.touchscreen.tap(p.x, p.y);
       await expect(page.locator("#tap-hint")).toBeHidden();
       await expect(page.locator("#modal")).toBeHidden();
-      await expect(page.locator("#do-action")).toContainText(label);
-      if (x === 1) await expect(page.locator("#do-action")).toContainText("+1 древесины");
-      await page.locator("#do-action").tap();
-      await page.locator("#clear-cancel").tap();
+      await expect(page.locator(".inspector")).toBeHidden();
       expect(await saved(page)).toEqual(before);
+      await page.touchscreen.tap(p.x, p.y);
+      await expect(page.locator("#do-action")).toContainText(label);
+      if (x === 1) {
+        await expect(page.locator("#do-action")).toContainText("+1 древесины");
+        await page.locator("#do-action").tap();
+        await expect(page.locator("#modal")).toBeHidden();
+        expect((await saved(page)).resources.wood).toBe(before.resources.wood + 1);
+      } else {
+        await page.locator("#do-action").tap();
+        await page.locator("#clear-cancel").tap();
+        expect(await saved(page)).toEqual(before);
+      }
     }
   });
 
@@ -1298,7 +1307,7 @@ test("early clearing banks wood once and only unlocks its resource row at level 
   await expect(page.locator("#wood")).toHaveText("1");
 });
 
-test("forest and rock clearing asks for confirmation, forecasts the harvest and persists after reload", async ({
+test("free cutting shows the harvest before a single press, paid rocks require confirmation and both persist", async ({
   page,
 }) => {
   const s = productiveValley();
@@ -1315,16 +1324,14 @@ test("forest and rock clearing asks for confirmation, forecasts the harvest and 
   await click(0, 2);
   await expect(page.locator("#do-action")).toContainText("Вырубить лес");
   await expect(page.locator("#do-action .clear-gain")).toHaveText("+1 древесины");
-  await page.locator("#do-action").click();
-  await expect(page.locator("#modal")).toContainText("Разово +1 древесины");
-  await expect(page.locator(".clear-yield")).toContainText("Древесина -1");
-  await expect(page.locator(".clear-yield")).toContainText("Еда +1");
-  await expect(page.locator(".clear-yield")).toContainText("Золото -1");
+  const effects = page.locator(".felling-change");
+  await expect(effects.locator('[title="Древесина"]')).toHaveText("−1");
+  await expect(effects.locator('[title="Еда"]')).toHaveText("+1");
+  await expect(effects.locator('[title="Золото"]')).toHaveText("−1");
   await page.screenshot({ path: "test-results/forest-clearing.png" });
-  await page.locator("#clear-cancel").click();
   expect(await saved(page)).toEqual(start);
   await page.locator("#do-action").click();
-  await page.locator("#clear-confirm").click();
+  await expect(page.locator("#modal")).toBeHidden();
   await expect(page.locator("#tile-title")).toHaveText("Пшеничное поле");
   await click(1, 2);
   await expect(page.locator("#do-action")).toHaveText("Убрать камни");
@@ -2114,6 +2121,8 @@ test("repeat taps confirm construction and house removal but never clear a hill 
   await expect(page.locator("#modal")).toContainText("19 000");
   await page.locator("#clear-cancel").click();
   await click(1, 2, 2);
+  await expect(page.locator(".inspector")).toBeHidden();
+  await click(1, 2);
   expect(await saved(page)).toEqual(beforeHill);
   await page.locator("#do-action").click();
   await page.locator("#clear-confirm").click();
@@ -2133,7 +2142,7 @@ test("repeat taps confirm construction and house removal but never clear a hill 
   await expect(page.locator("#do-action .clear-gain")).toHaveText("+1 древесины");
   expect(await saved(page)).toEqual(beforeForest);
   await page.locator("#do-action").click();
-  await page.locator("#clear-confirm").click();
+  await expect(page.locator("#modal")).toBeHidden();
   await expect(page.locator("#tile-title")).toHaveText("Солнечный луг");
   expect(await gold(page)).toBe(3800);
 });
@@ -2575,7 +2584,6 @@ test.describe("growing hamlets", () => {
     const { click } = await map(page);
     await click(1, 0);
     await page.locator("[data-plan=lantern]").click();
-    await click(1, 0);
     await expect(page.locator("#decoration-confirm")).toContainText("1");
     await page.locator("#decoration-confirm").click();
     await page.reload();
@@ -2882,8 +2890,6 @@ test("quick placement still asks before spending gems and inspecting a well cann
   await page.locator("#quick").check();
   await page.locator("#modal [data-plan=well]").click();
   const confirm = page.locator("#decoration-confirm");
-  await expect(confirm).toHaveCount(0);
-  await click(1, 0);
   await expect(confirm).toContainText("2");
   const sprite = page.locator('#modal .decoration-offer [data-art="well"]');
   await expect(sprite).toHaveAttribute("src", /^data:image/);
@@ -2894,7 +2900,7 @@ test("quick placement still asks before spending gems and inspecting a well cann
   await expect(cancel).toBeFocused();
   await cancel.click();
   expect((await saved(page)).gems.balance).toBe(s.gems.balance);
-  await page.locator("#do-action").click();
+  await click(1, 0);
   await confirm.click();
   await expect(page.locator("#tile-title")).toHaveText("Колодец");
   expect((await saved(page)).gems.balance).toBe(s.gems.balance - 2);
@@ -2982,11 +2988,10 @@ test("a royal mine can be chosen from a deposit, cancelled and paid for once, ev
   await page.locator("[data-plan=mine]").click();
   await page.locator("#back-to-site").click();
   await page.locator("[data-plan=royalMine]").click();
-  await page.locator("#do-action").click();
   await expect(page.locator("#decoration-confirm")).toContainText("50");
   await page.locator("#decoration-cancel").click();
   expect(await saved(page)).toEqual(before);
-  await page.locator("#do-action").click();
+  await page.locator("[data-plan=royalMine]").click();
   await page.locator("#decoration-confirm").click();
   await expect(page.locator("#tile-title")).toHaveText("Королевская шахта");
   const placed = await saved(page);
@@ -3056,7 +3061,6 @@ test("mill and mine playtests have isolated saves and show contextual details", 
   await expect(page.locator("#tile-title")).toHaveText("Королевская шахта");
   await page.locator('[data-spot="2"]').click();
   await page.locator("[data-plan=royalMine]").click();
-  await page.locator("#do-action").click();
   await page.locator("#decoration-confirm").click();
   expect(await saved(page)).toEqual(old);
 });

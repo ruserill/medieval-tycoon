@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { nearest } from "./pixel-sprites";
+import { sampleMapTexture } from "./map-detail";
 import { courtyardStyle } from "./town-art";
 import { TOWN_MOTION_FRAMES, TOWN_MOTION_MS } from "./town-motion";
 import type { State, Tile } from "./world";
@@ -86,6 +87,7 @@ export class BuildingPlayer {
         upload = false;
       }
       group.last = step;
+      sampleMapTexture(group.texture, this.scene.cameras.main.zoom);
       for (const { image, phase } of group.sprites) {
         image.setFrame(
           group.texture.get((step + phase) % TOWN_MOTION_FRAMES),

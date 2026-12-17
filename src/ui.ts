@@ -26,6 +26,7 @@ import {
   buildCost,
   restorationCost,
   restorationError,
+  area,
   productionRadius,
   timberYield,
   goldMineYield,
@@ -94,6 +95,7 @@ import {
   researchLock,
   improvementIds,
   productionPreview,
+  lumberPlan,
   housePreview,
   HOUSE,
   canDemolish,
@@ -130,6 +132,7 @@ import {
   TICK_SECONDS,
 } from "./game";
 import {
+  bridgePlans,
   endpointError,
   planRoad,
   roadVariants,
@@ -343,7 +346,7 @@ const terrainHints = {
   forest:
     "Поставьте лесопилку на соседнем лугу, чтобы добывать древесину без вырубки леса.",
   water:
-    "Мост можно провести через одну клетку воды. Выберите «Дорога» и нажмите по очереди на оба берега.",
+    "Для моста нужны два открытых берега по разные стороны одной клетки воды. Оставьте на берегах место для дороги.",
   mountain: `Снести гору можно с ${MOUNTAIN_LEVEL}-го уровня столицы. Для дороги выберите путь в обход. Башню можно ставить только на холме.`,
   hill: "С высоты видны окрестности. Здесь можно поставить дозорную башню.",
   vein: "Здесь можно построить шахту. Золотая жила защищена от сноса.",
@@ -380,6 +383,31 @@ function housePanel(s: State, t: Tile, info: Info) {
     harvest = `<small>${warning}</small>`;
   }
   return `<div class="house-yield">${result}<span>${slots}${jobs}</span>${harvest}</div>`;
+}
+
+// A free cut now happens immediately. If a producer can be affected, show
+// the change in recurring income separately from the one-time log reward.
+function fellingImpact(s: State, t: Tile, info: Info) {
+  if (
+    !info.timber.has(t) &&
+    !area(s, t, productionRadius(s, "farm")).some(
+      (n) => n.revealed && n.building === "farm",
+    )
+  )
+    return "";
+  const plan = clearancePlan(s, t);
+  if (!plan) return "";
+  const changes = (["gold", "wood", "food"] as const)
+    .map((key) => {
+      const n = plan.income[key];
+      if (!n) return "";
+      const amount = (n > 0 ? "+" : "−") + rateNumber(Math.abs(n));
+      return `<span class="${n > 0 ? "gain" : "loss"}" title="${resourceNames[key]}">${resourceImage(key, resourceNames[key])}${amount}</span>`;
+    })
+    .join("");
+  return changes
+    ? `<div class="felling-change">После рубки за ${TICK_SECONDS} сек${changes}</div>`
+    : "";
 }
 
 function lumberStorage() {
@@ -464,6 +492,47 @@ function mineComparison(s: State, t: Tile, info: Info) {
   return `${rateNumber(prior)} → ${rateNumber(next)} золота / ${TICK_SECONDS} сек`;
 }
 
+function planLine(symbol: string, text: string, warning = false) {
+  return `<span class="plan-line${warning ? " plan-warning" : ""}">${resourceImage(symbol)}<span>${text}</span></span>`;
+}
+
+function planRate(key: "gold" | "wood" | "food", value: number, prefix = "") {
+  const units = { gold: "золота", wood: "древесины", food: "еды" };
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return planLine(key, `${prefix}${sign}${rateNumber(Math.abs(value))} ${units[key]} / ${TICK_SECONDS} сек`, value < 0);
+}
+
+function houseCaption(s: State, t: Tile, info: Info) {
+  const people = planLine("population", `+${HOUSE.residents} жителя`);
+  if (!info.housing.free || !besideNetwork(s, t, info.roads)) {
+    const reason = info.housing.free ? "Без дороги дом пустует" : "Нет свободных мест";
+    return people +
+      planLine("gold", `+${HOUSE.gold}–${HOUSE.gold + HOUSE.jobBonus} золота / ${TICK_SECONDS} сек`) +
+      `<span class="plan-warning">${reason}</span>`;
+  }
+  const p = housePreview(s, t, info);
+  const delta = p.delta;
+  return people + planRate("gold", p.gold) +
+    (rateNumber(delta.gold) !== rateNumber(p.gold) ? planRate("gold", delta.gold, "В долине ") : "") +
+    (delta.food ? planRate("food", delta.food) : "") +
+    (delta.wood ? planRate("wood", delta.wood) : "");
+}
+
+function lumberCaption(s: State, t: Tile, info: Info) {
+  const p = lumberPlan(s, t, info);
+  const wood = p.delta?.wood ?? p.wood;
+  const income = p.sources.length
+    ? planRate("wood", wood, p.connected ? "" : "С дорогой ")
+    : planLine("wood", `+${number(timberYield(s))} древесины с клетки / ${TICK_SECONDS} сек`);
+  const reason = !p.sources.length ? "Рядом нет леса" :
+    !p.connected ? "Нужна дорога" : !wood ? "Лес уже учтён" : "";
+  return income +
+    (p.storage ? planLine("supplies", `Склад древесины +${number(p.storage)}`) : "") +
+    (p.delta?.food ? planRate("food", p.delta.food) : "") +
+    (p.delta?.gold ? planRate("gold", p.delta.gold, "В долине ") : "") +
+    (reason ? `<span class="plan-warning">${reason}</span>` : "");
+}
+
 function siteButton(
   s: State,
   t: Tile,
@@ -510,13 +579,11 @@ function siteButton(
           : b === "forest"
             ? `+${rateNumber(adjustedRate(FORESTS[level].income, info.supply.percent))} золота / ${TICK_SECONDS} сек`
             : b === "house"
-              ? info.housing.free
-                ? `+${HOUSE.residents} жителя у дороги`
-                : "Нет свободных мест"
+              ? houseCaption(s, t, info)
               : b === "farm"
                 ? `+${number(fieldYield(s))} еды с поля`
                 : b === "lumber"
-                  ? `Склад древесины +${number(MILL_CAPACITY)}`
+                  ? lumberCaption(s, t, info)
                   : b === "gemMine"
                     ? `+${gemYield(t)} гем. в день`
                     : isCraft(b)
@@ -582,6 +649,27 @@ export function siteMenu(s: State, t: Tile, quick: boolean) {
     <div class="site-options">${options.join("")}</div>`;
 }
 
+function bridgeOptions(s: State, plans: RoadPlan[], info: Info) {
+  const buttons = plans.map((plan) => {
+    const { axis, path, sites, price, earthworks } = plan;
+    const cost = coins(price);
+    const roads = sites.length - plan.bridges;
+    const route = `${axis.toUpperCase()} ${path[0][axis]} → ${path.at(-1)![axis]}`;
+    const changes = [
+      roads ? `Дорога × ${roads}` : "Подъезды готовы",
+      earthworks.forests ? "рубка леса" : "",
+      earthworks.hills ? "расчистка холма" : "",
+      sites.some((plot) => info.fields.has(plot)) ? "через поле" : "",
+    ].filter(Boolean);
+    return `<button type="button" class="site-option" data-bridge="${axis}" ${paymentAttrs(!!plan.error, cost)}>
+      <span class="site-art"><img data-art="bridge-${axis}" alt=""/></span>
+      <span><strong>Построить мост</strong><small>${route} · ${changes.join(" · ")}</small></span>
+      <span class="site-price">${amount(cost, s)}</span>
+    </button>`;
+  });
+  return `<div class="site-list bridge-plans"><div class="site-options">${buttons.join("")}</div></div>`;
+}
+
 export function tilePanel(
   s: State,
   t: Tile,
@@ -608,6 +696,19 @@ export function tilePanel(
     };
   }
   if (t.revealed && tool !== "road") t = townCentre(s, t);
+  if (t.revealed && !t.building && t.terrain === "water" && (tool === "inspect" || tool === "road")) {
+    const plans = bridgePlans(s, t, start);
+    if (plans.length)
+      return {
+        title: t.biome && t.biome !== "river" ? BIOME_NAME[t.biome] : terrainNames.water,
+        tag: "Переправа",
+        kicker: "ДОРОГИ И МОСТЫ",
+        description: "В цену входят мост и недостающие участки дороги. Готовые подъезды бесплатны.",
+        yieldPanel: "",
+        detail: bridgeOptions(s, plans, info),
+        actions: "",
+      };
+  }
   const connected = isConnected(s, t, info.roads);
   let title = "",
     description = "",
@@ -785,8 +886,11 @@ export function tilePanel(
       detail = `<div class="connection">${icon("road")}Нет дороги к поместью</div>`;
     } else if (main || b === "village") {
       const reserve = goldReserve(s, t);
-      yieldPanel = `<div class="gold-reserve${reserve.available ? "" : " empty"}" id="town-limit">
-        <span>${resourceImage("gold")}Клики с золотом</span>
+      let upgrade = "";
+      let specialty = "";
+      yieldPanel = `<div class="gold-reserve${reserve.available ? "" : " empty"}" id="town-limit"
+        style="--reserve:${(reserve.available / reserve.max) * 100}%" title="Клики с золотом. Запас пополняется каждые 9 секунд">
+        <span>Клики с золотом</span>
         <b>${reserve.available} / ${reserve.max}</b>
         <small>+${reserve.refill} / 9 сек</small></div>`;
       if (main) {
@@ -843,8 +947,11 @@ export function tilePanel(
         } else {
           const blocked = villageError(s, t, info);
           const full = rank >= 6;
-          if (full) detail += supplyList(s, cost, true);
-          detail += `<button id="village-upgrade" class="secondary" ${paymentAttrs(blocked, cost)}>Повысить уровень ${full ? "" : amount(cost, s)}</button>${blocked ? `<p class="hint">${blocked}</p>` : ""}`;
+          upgrade = `<button id="village-upgrade" class="primary" ${paymentAttrs(blocked, cost)}>
+            <span>Повысить уровень ${icon("arrow")} ${rank + 1}</span>
+            <span class="village-price">${amount(cost, s)}</span>
+          </button>`;
+          detail = `${blocked ? `<p class="hint">${blocked}</p>` : ""}${detail}${full ? supplyList(s, cost) : ""}`;
         }
       }
       detail =
@@ -867,7 +974,15 @@ export function tilePanel(
             `<small class="specialty-unlock">${label} с ${HEART_LEVEL}-го уровня деревни</small>` +
             detail;
         } else {
-          detail += `<button id="specialty" class="secondary">${icon(t.specialty === "food" ? "wheat" : t.specialty === "wood" ? "axe" : "coin")}${t.specialty ? SPECIALTIES[t.specialty].name : "Выбрать специализацию"}</button>`;
+          if (t.specialty) {
+            specialty = `<button id="specialty" class="secondary">${icon(t.specialty === "food" ? "wheat" : t.specialty === "wood" ? "axe" : "coin")}${SPECIALTIES[t.specialty].name}</button>`;
+          } else {
+            specialty = `<button id="specialty" class="secondary specialty-needed" aria-label="Специализация не выбрана. Выбрать специализацию бесплатно">
+              <span class="specialty-mark" aria-hidden="true">!</span>
+              <span>Выбрать специализацию<small>Бесплатно</small></span>
+              ${icon("arrow")}
+            </button>`;
+          }
           if (t.specialty === "gold") {
             description =
               "Торговцы дают +25% к доходу за 9 секунд. За клик сумма прежняя.";
@@ -886,11 +1001,12 @@ export function tilePanel(
           }
         }
       }
+      detail = upgrade + specialty + detail;
       detail += `<div class="town-record"><span>Нажатия <b>${number(recordedPresses(t))}</b></span><span>Очки <b>${number(t.taps ?? 0)}</b></span></div>`;
       action = "tap";
       label = reserve.available
-        ? `Собрать золото <span>+${number(settlementTapGold(s, t, info.villages))}${resourceImage("gold")}</span>`
-        : `Запас пуст <span>+${reserve.refill} через <time id="refill-left">${TICK_SECONDS - Math.floor(s.tickMs / 1000)}</time> сек</span>`;
+        ? `<span>Собрать золото</span> <span>${resourceImage("gold")}+${number(settlementTapGold(s, t, info.villages))}</span>`
+        : `<span>Запас пуст</span><span>+${reserve.refill} через <time id="refill-left">${TICK_SECONDS - Math.floor(s.tickMs / 1000)}</time> сек</span>`;
       if (!reserve.available)
         description =
           "Нажатия засчитываются только при сборе золота. Заряды супернажатий сохраняются.";
@@ -940,7 +1056,7 @@ export function tilePanel(
     ) {
       const repair = repairPlan(s, t, info.roads, info.fields);
       detail += repair
-        ? `<button id="repair-link" class="secondary">${icon("road")}Восстановить связь ${amount(coins(repair.price), s)}</button><p class="hint">Разрывы отмечены на карте.</p>`
+        ? `<button id="repair-link" class="secondary">${icon("road")}Восстановить связь ${amount(coins(repair.price), s)}</button><p class="hint">Красный знак исчезнет, когда восстановится связь с поместьем.</p>`
         : '<p class="hint">Откройте земли для дороги к поместью.</p>';
     }
     if ((tool === "inspect" || isRoute(t)) && canDemolish(t)) {
@@ -1013,7 +1129,13 @@ export function tilePanel(
       if (fertile(s, t)) tag = "Плодородное поле";
       if (info.plots.get(t)?.milling) tag = "Мельница ×2";
     }
-    if (fertile(s, t) && !info.fields.has(t)) {
+    if (info.dormantFields.has(t)) {
+      title = "Пшеничное поле";
+      tag = "Нет дороги";
+      description = "Урожай не поступает. Восстановите дорогу к ферме, чтобы возобновить сбор.";
+      yieldPanel = '<div class="connection">' + icon("road") + 'Нет связи с фермой · 0 еды</div>';
+    }
+    if (fertile(s, t) && !info.plantedFields.has(t)) {
       tag = "Плодородный луг";
       description =
         "У реки урожай пшеницы удваивается. Поставьте ферму на соседнем лугу.";
@@ -1037,7 +1159,7 @@ export function tilePanel(
         </div>`;
       }
     }
-    if (tool === "inspect" && info.fields.has(t)) {
+    if (tool === "inspect" && info.plantedFields.has(t)) {
       action = "demolish";
       label = demolitionLabel(t);
     } else if (tool === "inspect" && t.fallow) {
@@ -1048,6 +1170,7 @@ export function tilePanel(
     } else if (tool === "inspect" && canClear(t)) {
       action = "clear";
       label = clearLabel(t);
+      if (t.terrain === "forest") detail += fellingImpact(s, t, info);
       if (isMountain(t) && s.level < MOUNTAIN_LEVEL)
         error = `С уровня ${MOUNTAIN_LEVEL}`;
     } else if (
@@ -1137,7 +1260,7 @@ export function tilePanel(
       <small>${shared ? "Общие поля удваиваются один раз." : "Урожай ×2 · радиус " + WINDMILL_RADIUS + " клеток"}</small></div>`;
   }
   const woodReward =
-    action === "clear" && t.terrain === "forest"
+    t.terrain === "forest"
       ? `<span class="clear-gain">${resourceImage("wood")}+${WOOD_PER_FOREST} древесины</span>`
       : "";
   const actions =
@@ -1146,7 +1269,7 @@ export function tilePanel(
       : action
         ? `
     ${cost ? `<div class="build-cost"><span>${action === "reveal" ? "ЗА НАЖАТИЕ" : "ЦЕНА"}</span><div>${amount(cost, s)}</div></div>` : ""}
-    <button id="do-action" class="primary" data-action="${action}" ${paymentAttrs((action === "tap" && t.goldClicks === 0) || error, cost)}>${label}${woodReward || (action !== "tap" ? icon("arrow") : "")}</button>
+    <button id="do-action" class="primary" data-action="${action}" ${paymentAttrs((action === "tap" && t.goldClicks === 0) || error, cost)}>${label}${action === "tap" ? "" : action === "clear" && woodReward ? woodReward : icon("arrow")}</button>
     ${error ? `<p class="action-hint">${error}</p>` : ""}`
         : "";
   const clearOption =
@@ -1154,7 +1277,7 @@ export function tilePanel(
     error &&
     canClear(t) &&
     (!isMountain(t) || s.level >= MOUNTAIN_LEVEL)
-      ? `<button class="secondary" data-action="clear">${clearLabel(t)}</button>`
+      ? `<button class="secondary" data-action="clear">${clearLabel(t)}${woodReward}</button>`
       : "";
   return {
     title,
@@ -1309,7 +1432,7 @@ export function roadPanel(s: State, plan: RoadPlan, repair = false) {
   const fields = stats(s).fields;
   const wheat = sites.filter((t) => fields.has(t)).length;
   return `<div class="eyebrow">ДОРОГИ И МОСТЫ</div>
-    <h2>${repair ? "Восстановить связь?" : plan.turn ? "Выберите поворот" : removed ? "Заменить дорогой?" : "Проложить дорогу?"}</h2>
+    <h2>${repair ? "Восстановить связь?" : plan.turn ? "Выберите поворот" : removed ? "Заменить дорогой?" : plan.bridges === 1 ? "Построить мост?" : "Проложить дорогу?"}</h2>
     ${plan.turn ? turnOptions(s, plan) : ""}
     ${repair ? `<p>Путь по открытым землям. Новых участков — ${sites.length}, из них мостов — ${plan.bridges}. Действующие дороги и улицы останутся на месте.</p>` : ""}
     ${wheat ? `<p class="short">Дорога займёт пшеничные поля · ${wheat}. Урожай с них пропадёт.</p>` : ""}
@@ -1800,20 +1923,84 @@ export function resourcePanel(
 export function specialtyPanel(s: State, selected: Tile) {
   const village = townCentre(s, selected);
   const radius = specialtyRadius(village.rank);
+  const header = `<header class="system-title">
+    <img src="/icons/resources/village.png" alt="">
+    <div><small>Деревня · ур. ${village.rank ?? 1}</small><h2 id="specialty-title">Специализация</h2></div>
+  </header>`;
   if (!radius)
-    return `<h2>Специализация</h2><p>Откроется на ${HEART_LEVEL}-м уровне деревни.</p>`;
-  return `<div class="eyebrow">ДЕРЕВНЯ · УР. ${village.rank ?? 1}</div><h2>Специализация деревни</h2>
- <p>${village.specialty ? "Смена занятия стоит 500 золота." : "Первый выбор бесплатный."} Радиус помощи — ${radiusLabel(radius)} от края деревни, включая диагонали.${radius < GROVE_RADIUS ? ` С ${GROVE_LEVEL}-го уровня — ${radiusLabel(GROVE_RADIUS)}.` : ""} Одинаковые бонусы не складываются.</p>
- <div class="specialties">${(Object.keys(SPECIALTIES) as Specialty[])
-   .map((id) => {
-     const role = SPECIALTIES[id],
-       offer = specialtyOffer(s, village, id)!;
-     return `<button data-specialty="${id}" ${paymentAttrs(offer.error, offer.cost)} aria-pressed="${village.specialty === id}">
-     ${resourceImage(id)}<span><strong>${role.name}</strong><small>${role.detail}</small></span><b>${offer.error ?? (offer.cost.gold ? amount(offer.cost, s) : "Выбрать")}</b>
-     ${village.specialty !== id ? incomeChange(offer.change) || '<small class="no-benefit">Сейчас доход не изменится</small>' : ""}
-   </button>`;
-   })
-   .join("")}</div>`;
+    return `<section class="specialty-book">${header}<p>Выбор откроется на ${HEART_LEVEL}-м уровне деревни.</p></section>`;
+
+  const current = village.specialty;
+  const roles = Object.keys(SPECIALTIES) as Specialty[];
+  const connected = isConnected(s, village);
+  const choices = roles.map((id) => {
+    if (id === current && connected) {
+      // Quoting a repeat selection gives zero. For the active card, quote
+      // its actual contribution against this same village without a role.
+      // Never change the live village, even temporarily.
+      const tiles = s.tiles.slice();
+      const bare = { ...village, specialty: undefined };
+      tiles[tiles.indexOf(village)] = bare;
+      return { id, offer: specialtyOffer({ ...s, tiles }, bare, id)! };
+    }
+    return { id, offer: specialtyOffer(s, village, id)! };
+  });
+  const price = choices.find(({ id }) => id !== current)!.offer.cost;
+  const shortage = missingResources(s, price)[0];
+  const notice = !connected
+    ? "Подключите деревню к дороге"
+    : shortage
+      ? `Не хватает ${shortage.text}`
+      : current
+        ? `Смена · ${amount(price, s)}`
+        : "Первый выбор бесплатный";
+
+  function changeLine(id: Specialty, change: Resources) {
+    if (!roles.some((key) => change[key]))
+      return `<span class="trade-effect trade-idle">${resourceImage(id, resourceNames[id])}Без прибавки</span>`;
+    const order = [id, ...roles.filter((key) => key !== id)];
+    const items = order
+      .filter((key) => change[key] || key === id)
+      .map((key) => {
+        const n = change[key];
+        const sign = n > 0 ? "+" : n < 0 ? "−" : "";
+        return `<span class="trade-delta ${n < 0 ? "loss" : n > 0 ? "gain" : "neutral"}">
+          ${resourceImage(key, resourceNames[key])}${sign}${rateNumber(Math.abs(n))}
+        </span>`;
+      })
+      .join("");
+    const label = id === current ? "Сейчас" : current ? "При смене" : "Прибавка";
+    return `<span class="trade-effect"><span>${label}</span>${items}</span>`;
+  }
+
+  return `<section class="specialty-book" aria-labelledby="specialty-title">
+    ${header}
+    <div class="trade-status">
+      <strong class="${!connected || shortage ? "warning" : ""}">${notice}</strong>
+      <span>${icon("compass")}Радиус · ${radiusLabel(radius)}</span>
+    </div>
+    <div class="specialties" role="group" aria-label="Занятие жителей">
+      ${choices.map(({ id, offer }) => {
+        const active = id === current;
+        const role = SPECIALTIES[id];
+        const action = active
+          ? icon("check") + "Выбрано"
+          : !connected
+            ? "Нужна дорога"
+            : offer.cost.gold
+              ? `<span>Сменить</span>${amount(offer.cost, s)}`
+              : `Выбрать ${icon("arrow")}`;
+        return `<button type="button" data-specialty="${id}" aria-pressed="${active}" ${active ? "disabled" : paymentAttrs(offer.error, offer.cost)}>
+          <img class="trade-portrait" src="/art/specialty/${id}.png" alt="">
+          <strong>${role.name}</strong>
+          <span class="trade-description">${role.detail.replace("9 секунд", "9 сек")}</span>
+          ${changeLine(id, offer.change)}
+          <span class="trade-action">${action}</span>
+        </button>`;
+      }).join("")}
+    </div>
+    <p class="trade-rules">Бонус к доходу за ${TICK_SECONDS} сек. Радиус от края деревни, включая диагонали.${radius < GROVE_RADIUS ? ` С ${GROVE_LEVEL}-го уровня — ${radiusLabel(GROVE_RADIUS)}.` : ""} Одинаковые бонусы не складываются.</p>
+  </section>`;
 }
 
 export function workshopPanel(s: State, t: Tile) {

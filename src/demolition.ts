@@ -19,7 +19,7 @@ import {
 // parallel bridges and the road on the opposite bank remain untouched.
 function targets(s: State, t: Tile) {
   if (getTile(s, t.x, t.y) !== t || !t.revealed) return;
-  if (!t.building && stats(s).fields.has(t)) return [t];
+  if (!t.building && stats(s).plantedFields.has(t)) return [t];
   if (!canDemolish(t)) return;
   const sites = [t];
   if (isRoute(t)) {

@@ -1,9 +1,9 @@
 import type Phaser from "phaser";
 import { isMountain, type Tile } from "./world";
-import { type Ctx, type Point, ellipse } from "./drawing";
+import { type Ctx, type Point, ellipse, terrainVariant } from "./drawing";
 import { pixelBrush } from "./iso-town";
 import { nearest, pixelKit } from "./pixel-sprites";
-import { diamond, die, layer } from "./pixel-terrain";
+import { diamond, die } from "./pixel-terrain";
 
 // Body, lit rim, shaded rim, flecks of reflected light, dark flecks.
 const waters = {
@@ -812,12 +812,7 @@ export function makeBiomeTextures(scene: Phaser.Scene) {
   }
 }
 
-export function drawBiome(
-  scene: Phaser.Scene,
-  world: Phaser.GameObjects.Container,
-  t: Tile,
-  base?: Phaser.GameObjects.Image,
-) {
+export function biomeTexture(t: Tile) {
   if (!t.revealed || !t.biome) return;
   const water = t.terrain === "water";
   const name =
@@ -825,8 +820,5 @@ export function drawBiome(
       ? "coast"
       : t.biome;
   if (!Object.hasOwn(water ? waters : lands, name)) return;
-  const i = ((Math.imul(t.x, 73856093) ^ Math.imul(t.y, 19349663)) >>> 0) % 3;
-  const key = (water ? "water-" : "land-") + name + i;
-  if (base) base.setTexture(key);
-  else layer(scene, world, t, key);
+  return (water ? "water-" : "land-") + name + terrainVariant(t);
 }

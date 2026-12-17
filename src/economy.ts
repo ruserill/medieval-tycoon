@@ -181,6 +181,10 @@ export function economy(s: State) {
   const roads = network(s);
   const fields = new Set<Tile>(),
     timber = new Set<Tile>();
+  // A cut road suspends production. These sets keep the physical crops
+  // and buildings on the map independently of this tick's output.
+  const isolated = new Set<Tile>();
+  const dormantFields = new Set<Tile>();
   const plots = new Map<Tile, PlotYield>();
   const workplaces = new Set<Tile>();
   const mills = new Map<Tile, number>();
@@ -225,7 +229,16 @@ export function economy(s: State) {
       forests++;
       sources.woodland.gold += forestKind(t).income;
     }
-    if (!t.building || !isConnected(s, t, roads)) continue;
+    if (!t.building) continue;
+    if (!isConnected(s, t, roads)) {
+      if (
+        !t.ruined && t.building !== "road" && t.building !== "bridge" &&
+        !(t.building === "tower" && s.improvements.scouts)
+      ) isolated.add(t);
+      if (t.building === "farm" && !t.ruined)
+        for (const plot of productionTiles(s, t, "farm")) dormantFields.add(plot);
+      continue;
+    }
     if (isCraft(t.building)) {
       const material = CRAFTS[t.building].material;
       materialBase[material] += rates.goods[material];
@@ -287,6 +300,7 @@ export function economy(s: State) {
     const wheat = output.producer.building === "farm";
     const r: Resource = wheat ? "food" : "wood";
     (wheat ? fields : timber).add(plot);
+    if (wheat) dormantFields.delete(plot);
     (wheat ? sources.fields : sources.forests)[r] += output.base;
     sources.fertile.food += output.rich;
     sources.milling.food += output.milling;
@@ -322,6 +336,9 @@ export function economy(s: State) {
   return {
     roads,
     fields,
+    isolated,
+    dormantFields,
+    plantedFields: dormantFields.size ? new Set([...fields, ...dormantFields]) : fields,
     timber,
     plots,
     mills,

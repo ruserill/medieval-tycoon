@@ -162,6 +162,24 @@
   margin-top: 8px;
   font-size: 13px;
 }
+/* The arrow stays on the right, outside the centred label's line box. */
+#app #modal .save-files :is(#export, .import-label) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 30px;
+  line-height: 16px;
+  text-align: center;
+}
+#app #modal .save-files :is(#export, .import-label) > .icon {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  right: 9px;
+  margin: 0;
+  pointer-events: none;
+}
 #app #modal:has(.mine-comparison) .decoration-offer {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   align-items: center;

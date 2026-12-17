@@ -85,6 +85,29 @@
 #app .site-list .site-option small {
   font-size: 11px;
 }
+#app .site-option small:has(.plan-line) {
+  gap: 2px;
+}
+#app .site-option .plan-line {
+  display: grid;
+  grid-template-columns: 1.35em minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  color: #35582c;
+  font-variant-numeric: tabular-nums;
+}
+#app .site-option .plan-line .resource-symbol {
+  width: 1.35em;
+  height: 1.35em;
+  margin: 0;
+  image-rendering: pixelated;
+}
+#app .site-option .plan-warning {
+  color: #96361b;
+}
+#app .site-option:has(.plan-line) .site-price {
+  align-self: center;
+}
 #app
   .inspector:has(.meadow-plans):not(.collapsed)
   :is(.tile-art, .eyebrow, .inspector-foot) {

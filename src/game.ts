@@ -590,6 +590,20 @@ function forecast(s: State, t: Tile, changes: Partial<Tile>) {
     previewChange(s, t, changes).after.income,
   );
 }
+// A sawmill can take a field, create jobs or connect an isolated road.
+// Quote the change in the valley's totals, not the sum of all nearby trees.
+export function lumberPlan(s: State, t: Tile, info = stats(s)) {
+  const p = productionPreview(s, t, "lumber", info);
+  const storage =
+    capacity(s, "wood", info.sawmills + 1) - capacity(s, "wood", info.sawmills);
+  const delta = p.connected && p.sources.length
+    ? incomeDelta(
+        info.income,
+        previewChange(s, t, { building: "lumber", fallow: undefined }).after.income,
+      )
+    : undefined;
+  return { ...p, storage, delta };
+}
 export function housePreview(s: State, t: Tile, info = stats(s)) {
   // Occupying the last field can close a workplace, including for families
   // already living nearby. Price the whole change at the current food stock.

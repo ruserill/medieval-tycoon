@@ -198,6 +198,36 @@ export function planRoad(
   )[0];
 }
 
+// A river button quotes exactly the same road the player could draw from
+// bank to bank. An active straight road may also start further inland.
+export function bridgePlans(s: State, water: Tile, start?: Tile) {
+  const options: RoadPlan[] = [];
+  if (
+    !water.revealed ||
+    water.terrain !== "water" ||
+    water.building ||
+    getTile(s, water.x, water.y) !== water ||
+    s.level < UNLOCK.road
+  )
+    return options;
+  for (const axis of ["x", "y"] as const) {
+    const dx = axis === "x" ? 1 : 0;
+    const dy = 1 - dx;
+    const a = getTile(s, water.x - dx, water.y - dy);
+    const b = getTile(s, water.x + dx, water.y + dy);
+    if (!a?.revealed || !b?.revealed || a.terrain === "water" || b.terrain === "water")
+      continue;
+    if (start && (dx ? start.y !== water.y : start.x !== water.x)) continue;
+    const to = start && start[axis] > water[axis] ? a : b;
+    const plan = planRoad(s, start ?? a, to);
+    // Keep an affordable and an unaffordable quote equally discoverable.
+    // Blocked terrain and protected banks never offer a purchase.
+    if (plan.price && !plan.earthworks.locked && plan.bridges === 1 && plan.sites.includes(water))
+      options.push(plan);
+  }
+  return options.sort((a, b) => a.price - b.price);
+}
+
 function commit(s: State, plan: RoadPlan, hire = false) {
   if (plan.error) return plan;
   const error = prepareGround(s, plan.sites, hire);

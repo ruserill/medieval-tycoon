@@ -1,0 +1,411 @@
+/* The village has two independent actions. Keep the whole upgrade quote
+   in one button, with a second line only when the price needs it. */
+#app .inspector #tile-detail #village-upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 3px 12px;
+  min-height: 46px;
+  padding: 8px 6px 9px;
+  margin: 8px 0;
+  font: 800 15px/1.12 var(--body);
+}
+#app .inspector #village-upgrade > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+#app #village-upgrade .village-price {
+  flex-wrap: wrap;
+  gap: 2px 9px;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+#app #village-upgrade .cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+#app #village-upgrade .cost.short {color: #902e1b;}
+#app #village-upgrade .cost img {width: 18px; height: 18px;}
+#app #village-upgrade .icon {width: 17px; height: 17px; stroke-width: 2.5;}
+#app .inspector #tile-detail #specialty.specialty-needed {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 44px;
+  margin: 7px 0;
+  padding: 6px 10px 8px;
+  border-color: #9c4c18;
+  font: 800 14px/1.2 var(--body);
+  text-align: left;
+}
+#app #specialty.specialty-needed small {
+  display: block;
+  margin: 1px 0 0;
+  color: #804110;
+  font: 700 12px/1.1 var(--body);
+}
+#app #specialty .specialty-mark {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  border: 2px solid #6f3514;
+  color: #662310;
+  background: linear-gradient(#ffe786, #ffae25);
+  box-shadow: inset 0 2px #fff3c1, inset 0 -2px #e68010, 0 1px #fff4bf;
+  font: 900 18px/1 var(--body);
+}
+@media (max-width: 760px), (max-height: 640px) {
+  #app .inspector #tile-detail #specialty.specialty-needed {
+    min-height: 36px;
+    margin: 4px 0;
+    padding: 3px 7px 5px;
+    font-size: 12px;
+  }
+  #app #specialty.specialty-needed small {font-size: 11px;}
+  #app .inspector #tile-detail #village-upgrade {
+    gap: 2px 8px;
+    padding: 4px 5px 6px;
+    min-height: 36px;
+    margin: 4px 0;
+    font-size: 13px;
+  }
+  #app #village-upgrade .village-price {font-size: 12px;}
+  #app #village-upgrade .cost img {width: 15px; height: 15px;}
+}
+
+/* One row for the charge and the matching collect action, even when a
+   village can level up. The title, goal and promotion each get a full row. */
+#app #town-rank {display: none;}
+#app .game-layout .inspector:not(.collapsed) .inspector-body:has(#town-limit) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 5px;
+  & > * {grid-column: 1 / -1; min-width: 0;}
+  & #tile-yield {grid-column: 1; margin: 0;}
+  & #tile-action {
+    grid-column: 2;
+    display: flex;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  & #tile-detail, & #tile-description {order: 1; margin: 0;}
+  & #tile-description {order: 2; font-size: 13px; line-height: 1.35;}
+  & #tile-description:empty, & #tile-detail:empty {display: none;}
+  & #tile-title {margin: 0;}
+  & #do-action {
+    display: flex;
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    min-height: 46px;
+    height: 100%;
+    padding: 4px 2px 6px;
+    margin: 0;
+    text-align: center;
+    font: 800 12px/1.15 var(--body);
+    text-wrap: balance;
+    & > span {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      flex-wrap: wrap;
+      color: inherit;
+      font: inherit;
+      margin: 0;
+    }
+    &:enabled > span + span {font-size: 15px;}
+    &:disabled > span + span {font-size: 11px;}
+    & img {width: 17px; height: 17px; margin: 0;}
+  }
+  & #town-limit {
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    align-items: center;
+    align-content: center;
+    gap: 1px 5px;
+    height: 100%;
+    padding: 3px 4px 4px;
+    border: 1px solid #bd8846;
+    border-radius: 5px;
+    background: linear-gradient(#ffeebe, #f8d694);
+    color: #633414;
+    font: 700 11px/1.15 var(--body);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    & span {width: 100%;}
+    & :is(b, small) {font: inherit; margin: 0; color: inherit; white-space: nowrap;}
+    & b {font-weight: 850; color: #372316; font-size: 12px;}
+    & small {color: #375337;}
+    &.empty b {color: #96331d;}
+    &::after {
+      content: "";
+      width: 100%;
+      height: 6px;
+      margin: 1px 3px 0;
+      border-radius: 4px;
+      border: 1px solid #66391d;
+      background: linear-gradient(90deg, transparent var(--reserve), #643a23 var(--reserve)),
+        linear-gradient(#ffeb7b, #ffae16);
+      box-shadow: 0 1px #fff3cc;
+    }
+  }
+  & #tile-detail > button:first-child {margin-top: 0;}
+  & #tile-detail #specialty {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    gap: 5px;
+    margin: 5px 0 0;
+    min-height: 35px;
+    font: 800 12px/1.14 var(--body);
+    padding: 4px 6px 6px;
+  }
+  & #tile-detail #specialty.specialty-needed {
+    grid-template-columns: 22px 1fr 22px;
+    & small {color: #7d4114; font-weight: 600;}
+    & .specialty-mark {width: 21px; height: 21px; font-size: 15px;}
+    & .icon {width: 16px; height: 16px; justify-self: center;}
+  }
+  & #village-upgrade {margin-bottom: 0;}
+}
+@media (min-width: 761px) and (min-height: 531px) {
+  #app .game-layout:has(#town-limit) .world-caption {
+    right: calc(max(var(--side), 264px) + 2 * var(--gap));
+  }
+  #app .game-layout .inspector:has(#town-limit) {
+    width: max(var(--side), 264px);
+    & .tile-art {height: 105px; min-height: 0; margin: 0; padding: 0;}
+    & #tile-image {max-height: 83px; margin: 0; object-fit: contain;}
+    & .inspector-body {padding: 10px 12px;}
+    & #tile-kicker {line-height: 1.25; margin: 0;}
+    & #tile-title {font-size: clamp(20px, 1.9vw, 26px);}
+    & .tile-heading {text-align: left;}
+  }
+}
+@media (max-width: 760px), (max-height: 530px) {
+  #app .game-layout .inspector:not(.collapsed):has(#town-limit) {
+    overflow: auto;
+    & #tile-kicker {display: none;}
+    & #tile-expand[aria-expanded="false"] ~ .tile-art {display: none;}
+    @media (max-height: 530px) {
+      & .tile-art {display: none;}
+      & .inspector-body {grid-column: 1 / -1;}
+    }
+    & .inspector-body {
+      padding: 6px 10px 8px;
+      gap: 4px 6px;
+    }
+    & .tile-heading {
+      margin-bottom: 1px;
+      gap: 2px 5px;
+      align-items: center;
+      min-height: 25px;
+    }
+    & #town-rank:not([hidden]) {
+      display: inline-grid;
+      place-items: center;
+      min-width: 19px;
+      height: 18px;
+      padding-inline: 3px;
+      border-radius: 4px;
+      background: #355436;
+      color: #fff3c4;
+      font: 800 11px/1 var(--body);
+    }
+    & #compact-coordinates {white-space: nowrap;}
+    & #tile-detail #specialty.specialty-needed small {
+      display: none;
+      @media (min-width: 375px) and (min-height: 531px) {
+        display: inline;
+        margin-left: 8px;
+      }
+    }
+    & #tile-detail #specialty.specialty-needed {min-height: 33px;}
+    & #tile-detail #village-upgrade {
+      font-size: 13px;
+      padding: 4px 5px 6px;
+      line-height: 1.1;
+      gap: 2px 8px;
+    }
+    & #village-upgrade .cost img {width: 15px; height: 15px;}
+    & #village-upgrade .village-price {font-size: 12px;}
+    & #tile-detail #village-task p {margin: 2px 0;}
+    & #tile-detail #specialty:first-child {margin-top: 0;}
+    & #tile-expand[aria-expanded="false"] ~ .inspector-body {
+      & #tile-description, & .town-record, & .town-base small, & .specialty-unlock {display: none;}
+      & #tile-detail:has(.manor-benefit) {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        justify-content: space-between;
+        & .town-base, & .manor-benefit {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 6px;
+          font: 700 12px/1.15 var(--body);
+          margin: 0;
+          padding: 1px 0;
+          border: 0;
+          background: none;
+          box-shadow: none;
+        }
+        & .town-base span {display: inline-flex; gap: 3px; align-items: center;}
+        & .resource-symbol, & .icon {width: 16px; height: 16px;}
+      }
+      & #tile-detail:not(:has(.manor-benefit)) {
+        & .town-base, & .level-lines, & .goal-met, & .remaining, & .next-price,
+        & .hint, & #show-village-area, & #show-village-task {display: none;}
+        & #village-task p {display: none;}
+      }
+    }
+  }
+}
+@media (max-width: 760px) and (min-height: 531px) {
+  #app .game-layout:not(.overview) .inspector:not(.collapsed):has(#town-limit):has(#tile-expand[aria-expanded="false"]) {
+    max-height: min(45%, 208px);
+  }
+  #app .game-layout:not(.overview) .inspector:not(.collapsed):has(#town-limit) .inspector-body:has(#town-limit) {
+    padding: 5px 9px 7px;
+  }
+}
+@media (min-width: 455px) and (max-height: 530px) {
+  #app .game-layout:not(.overview) .inspector:not(.collapsed):has(#town-limit) {
+    width: clamp(255px, 36vw, 312px);
+    max-height: calc(100% - 54px);
+    & .inspector-body:has(#town-limit) {
+      padding: 4px 7px 5px;
+      gap: 3px 5px;
+      & .tile-heading {margin-bottom: 0;}
+      & #tile-yield #town-limit {min-height: 41px; padding-block: 1px 2px;}
+      & #tile-action #do-action {padding-block: 2px 4px;}
+      & #tile-title {font-size: 15px;}
+      & #tile-detail #specialty {min-height: 29px; margin-top: 3px; padding-block: 2px 4px; font-size: 11px;}
+      & #tile-detail .manor-benefit {white-space: nowrap; font-size: 11px;}
+      & #tile-detail .town-base {font-size: 11px; gap: 5px;}
+      & #tile-detail .town-base span {white-space: nowrap;}
+      & #tile-detail #specialty.specialty-needed .specialty-mark {height: 18px; width: 18px; font-size: 13px;}
+      & #town-limit {font-size: 10.5px; gap: 1px 4px; padding: 2px;}
+      & #town-limit b {font-size: 11px;}
+      & #do-action {min-height: 41px; font-size: 11px;}
+      & #tile-detail #village-upgrade {padding-block: 2px 4px; min-height: 34px; font-size: 12px;}
+      & #tile-detail #village-upgrade .icon {width: 14px; height: 14px;}
+      & #tile-detail #village-upgrade .village-price {font-size: 11px;}
+    }
+    @media (min-width: 761px) {
+      & .tile-heading {margin-right: 61px;}
+      & #tile-expand {
+        display: grid;
+        place-items: center;
+        position: absolute;
+        top: 4px;
+        right: 36px;
+        width: 27px;
+        height: 27px;
+        padding: 0;
+        z-index: 4;
+        border: 1px solid #925321;
+        border-radius: 5px;
+        color: #793b19;
+        background: #ffe4a9;
+      }
+      & #tile-expand .icon {width: 18px; height: 18px;}
+    }
+  }
+}
+
+@media (max-width: 760px) and (min-height: 531px) and (max-height: 650px) {
+  #app .game-layout:not(.overview):has(.inspector:not(.collapsed, [hidden])) .map-tools {
+    top: 45px;
+    gap: 3px;
+    & .tool {min-height: 41px;}
+    & .tool-pic {width: 21px; height: 21px;}
+  }
+  #app .game-layout:not(.overview):has(#tile-expand[aria-expanded="true"]) .map-tools {
+    grid-template-columns: repeat(2, 44px);
+  }
+  #app .game-layout:has(#tile-expand[aria-expanded="true"]) .journal:not([hidden]) {
+    left: 106px;
+    max-width: calc(100% - 115px);
+  }
+}
+
+/* Short landscape windows use separate columns for the map tools and the card. */
+@media (min-width: 455px) and (max-width: 535px) and (max-height: 530px) {
+  #app .game-layout:not(.overview) .inspector:not(.collapsed):has(#town-limit) {
+    inset: 44px 8px auto auto;
+    max-height: calc(100% - 51px);
+    width: 252px;
+    transform: none;
+  }
+  #app .game-layout:not(.overview):has(#town-limit) .journal:not([hidden]) {
+    inset: 44px auto auto 7px;
+    max-width: calc(100% - 278px);
+    max-height: calc(100% - 98px);
+  }
+  #app .game-layout:not(.overview):has(#town-limit) .map-tools {
+    grid-template-columns: repeat(4, 39px);
+    gap: 3px;
+  }
+}
+@media (max-width: 454px) and (max-height: 530px) {
+  #app .game-layout:not(.overview):has(.inspector:not(.collapsed, [hidden])) {
+    & .map-tools {
+      top: 44px;
+      bottom: auto;
+      grid-template-columns: repeat(2, 39px);
+    }
+    & .journal:not([hidden]) {
+      left: 100px;
+      max-width: calc(100% - 110px);
+      max-height: min(33%, 160px);
+    }
+    & .inspector:has(#town-limit):has(#tile-expand[aria-expanded="false"]) {
+      max-height: min(54%, 190px);
+    }
+  }
+}
+/* With less than 145px of vertical room, share the action row. */
+@media (min-width: 455px) and (max-height: 310px) {
+  #app .game-layout .inspector:not(.collapsed)
+    #tile-expand[aria-expanded="false"] ~ .inspector-body:has(#town-limit)
+    #tile-detail:has(#village-upgrade):has(#specialty) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: 4px;
+    & #village-upgrade {margin: 0;}
+    & #specialty {
+      display: flex;
+      margin: 0;
+      align-items: center;
+      justify-content: center;
+      color: transparent;
+      font-size: 0;
+      gap: 0;
+    }
+    & #specialty .icon {color: #693617;}
+    & #specialty.specialty-needed > :not(.specialty-mark) {display: none;}
+    & #specialty .specialty-mark {font-size: 16px; height: 23px; width: 23px;}
+  }
+}

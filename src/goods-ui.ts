@@ -50,8 +50,8 @@ export const resourceNames = {
   population: "Жители",
 };
 const names = { ...resourceNames, ...MATERIAL_NAME };
-export const resourceImage = (key: string) =>
-  `<img class="resource-symbol" alt="" src="/icons/${key === "population" ? "people" : key}.svg" />`;
+export const resourceImage = (key: string, alt = "") =>
+  `<img class="resource-symbol" alt="${alt}" src="/icons/${key === "population" ? "people" : key}.svg" />`;
 // Shared illuminated masthead for the resource book and its workshop pages.
 export function resourceHeading(symbol: string, label: string, value: string) {
   const size = value.length > 13 ? "long" : value.length > 9 ? "medium" : "";
@@ -171,9 +171,8 @@ function progressLines(s: State, price: Price) {
     })
     .join("");
 }
-export function supplyList(s: State, price: Price, village = false) {
-  return `<div class="level-lines">${progressLines(s, price)}</div>
- <button class="secondary supply-details" data-ledger="${village ? "village" : "manor"}">Показать расчёт</button>`;
+export function supplyList(s: State, price: Price) {
+  return `<div class="level-lines">${progressLines(s, price)}</div>`;
 }
 type Info = ReturnType<typeof stats>;
 export function laterJournal(s: State, info: Info, goal: Goal) {
@@ -188,6 +187,7 @@ export function laterJournal(s: State, info: Info, goal: Goal) {
   return `<div class="later-level">
  <div class="chapter-head"><h2>${s.level} → ${next}</h2><span>${goal.current} / ${goal.target} <small>запасов</small></span></div>
  ${supplyList(s, cost)}
+ <button class="secondary supply-details" data-ledger="manor">Показать расчёт</button>
  ${!ready && info.income.food < fieldsForStock(cost.food, foodDecay(s)) && s.resources.food < cost.food ? `<p class="field-warning">Нужен урожай от ${abbreviated(fieldsForStock(cost.food, foodDecay(s)))} за 9 сек.</p>` : ""}
  <div class="level-bonus">${resourceImage("gold")}+${number(townGold(next, true) - townGold(s.level, true))} / 9 сек ${resourceImage("population")}+${number(residents(next) - residents(s.level))}</div>
  ${goal.unlock ? `<div class="reward-row"><span>ОТКРОЕТСЯ</span><strong>${goal.unlock}</strong></div>` : ""}

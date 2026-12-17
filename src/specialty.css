@@ -1,0 +1,397 @@
+/* Crop each wide landscape to a 112×48 scene, or to a portrait on phones. */
+#app #modal[open]:has(.specialty-book) {
+  width: min(776px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  overscroll-behavior: contain;
+  scroll-padding-top: 77px;
+}
+#app #modal .specialty-book {
+  --inset: clamp(8px, 1.8vw, 14px);
+  --green-ink: #315418;
+  --brick-ink: #992b18;
+  font: 550 14px/1.26 var(--body);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+
+  .system-title {
+    min-height: 71px;
+    padding-left: 15px;
+    background:
+      linear-gradient(90deg, #391d1b 0%, #49221b77 35%, transparent 76%),
+      #371b1a url("/art/resource-dawn.svg") right center / auto 100% no-repeat;
+    box-shadow: 0 -6px #ffefcd, inset 0 0 0 1px #e5a749, 0 1px #442016;
+  }
+  .system-title img {
+    width: 44px;
+    height: 44px;
+    image-rendering: pixelated;
+  }
+  .system-title small {
+    display: block;
+    margin-bottom: 1px;
+    text-transform: uppercase;
+    color: #ffce76;
+    text-shadow: 0 2px #321515;
+    font: 780 12px/1.18 var(--body);
+    letter-spacing: .05em;
+  }
+  .system-title h2 {
+    font: 800 29px/1 var(--title);
+  }
+  .trade-status, .trade-status > *, .trade-effect, .trade-delta,
+  .trade-action, .cost {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .trade-status {
+    padding: 11px var(--inset);
+    justify-content: space-between;
+    font-size: 15px;
+    font-weight: 680;
+    color: #754324;
+  }
+  .trade-status strong {
+    color: var(--green-ink);
+    font-weight: 760;
+  }
+  .trade-status .warning {
+    color: var(--brick-ink);
+  }
+  .specialties {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    margin: 0 var(--inset);
+    gap: 12px;
+  }
+  .specialties button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto auto;
+    align-items: start;
+    justify-items: stretch;
+    padding: 0;
+    gap: 0;
+    border: 2px solid #8e542c;
+    border-radius: 6px;
+    box-shadow: 0 2px #b67a3e, inset 0 -3px #ffd483;
+    background: linear-gradient(#fff5d5 40%, #ffe1a3);
+    color: var(--ink);
+    font: inherit;
+    line-height: 1.22;
+    text-align: center;
+    min-width: 0;
+    opacity: 1;
+    filter: none;
+    text-shadow: none;
+    overflow: hidden;
+  }
+  .trade-portrait {
+    display: block;
+    width: 100%;
+    aspect-ratio: 112 / 48;
+    image-rendering: pixelated;
+    object-fit: cover;
+    border-bottom: 2px solid #8b5027;
+    box-sizing: content-box;
+  }
+  button > strong {
+    display: block;
+    margin: 10px 0 4px;
+    padding: 0 6px;
+    font: 800 clamp(18px, 3vw, 24px)/1.07 var(--title);
+    color: #522b1d;
+    text-shadow: 0 1px #fffada;
+  }
+  .trade-description {
+    display: block;
+    padding-inline: 8px;
+    font-size: clamp(12px, 1.9vw, 14px);
+    line-height: 1.25;
+    color: #704020;
+    text-wrap: pretty;
+  }
+  .trade-effect {
+    flex-wrap: wrap;
+    min-height: 32px;
+    margin: 10px 8px 0;
+    padding-top: 5px;
+    gap: 6px;
+    border-top: 1px solid #c8914f80;
+    color: #714024;
+    font-size: 12px;
+    font-weight: 620;
+  }
+  .trade-delta {
+    flex: none;
+    font-size: 16px;
+    font-weight: 780;
+    gap: 3px;
+  }
+  .gain {
+    color: var(--green-ink);
+  }
+  .loss {
+    color: var(--brick-ink);
+  }
+  .trade-effect img, .cost img {
+    width: 20px;
+    height: 20px;
+    image-rendering: pixelated;
+  }
+  .trade-action {
+    align-self: end;
+    min-height: 37px;
+    margin: 8px 9px 11px;
+    padding: 5px 8px;
+    border: 2px solid #365220;
+    border-radius: 5px;
+    box-shadow: inset 0 2px #a5c967, inset 0 -3px #34571b, 0 2px #613a24;
+    background: linear-gradient(#729c30,#447825);
+    text-shadow: 0 1px #264313;
+    color: #fff3cc;
+    font: 750 15px/1.1 var(--body);
+  }
+  .cost {
+    flex: none;
+    font: inherit;
+    color: inherit;
+    background: none;
+    padding: 0;
+    border: 0;
+  }
+  .icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    stroke-width: 2;
+  }
+  button[aria-pressed="true"] {
+    border-color: #426525;
+    background: linear-gradient(#eff7cb 40%, #cbe087);
+    box-shadow: inset 0 -3px #aec46d, 0 2px #6b7636;
+  }
+  button[aria-pressed="true"] .trade-action {
+    color: #294d15;
+    background: #e9f2b8a8;
+    box-shadow: none;
+    border: 1px solid #85a347;
+    text-shadow: none;
+  }
+  button[aria-pressed="false"]:disabled .trade-action {
+    color: #7d301d;
+    background: #efd0a0;
+    border: 1px solid #b07e47;
+    box-shadow: inset 0 2px #f7ddb3;
+    text-shadow: none;
+  }
+  button:enabled:is(:hover, :focus-visible) {
+    border-color: #425b1c;
+    background: #fff7da;
+    box-shadow: inset 0 -3px #f8d188, 0 2px #694124;
+  }
+  button:enabled:active .trade-action {
+    transform: translateY(1px);
+    box-shadow: inset 0 2px #38571d;
+  }
+  .trade-rules, > p {
+    margin: 12px var(--inset) var(--inset);
+    text-align: center;
+    font: 540 13px/1.32 var(--body);
+    color: #704020;
+    text-wrap: balance;
+  }
+}
+
+/* Narrow phones get three full-width tap targets. */
+@media (max-width: 549px) {
+  #app #modal .specialty-book {
+    --inset: clamp(5px, 1.8vw, 9px);
+    .system-title {
+      min-height: 60px;
+      padding-left: 9px;
+      background-size: 100% 100%, 100% 100%;
+      background-image: linear-gradient(90deg, #391d1b 15%, #391d1bba 62%, transparent 85%),
+        url("/art/resource-dawn.svg");
+    }
+    .system-title img {
+      width: 36px;
+      height: 36px;
+    }
+    .system-title small {
+      font-size: 11px;
+    }
+    .system-title h2 {
+      font-size: clamp(19px, 5.7vw, 25px);
+    }
+    .trade-status {
+      padding: 9px var(--inset);
+      flex-wrap: wrap;
+      font-size: clamp(11px, 3.5vw, 14px);
+    }
+    .trade-status .icon {
+      width: 15px;
+      height: 15px;
+    }
+    .specialties {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 9px;
+    }
+    .specialties button {
+      grid-template-columns: clamp(65px, 21vw, 94px) minmax(0, 1fr) auto;
+      grid-template-rows: auto 1fr auto;
+      padding: 6px;
+      gap: 4px 7px;
+      text-align: left;
+      align-items: center;
+    }
+    .trade-portrait {
+      grid-row: 1 / -1;
+      grid-column: 1;
+      aspect-ratio: 1 / 1.2;
+      border: 1px solid #784121;
+      box-sizing: border-box;
+      border-radius: 3px;
+    }
+    button > strong, .trade-description {
+      grid-column: 2 / -1;
+      padding: 0;
+      margin: 0;
+    }
+    button > strong {
+      font-size: clamp(18px, 5.3vw, 22px);
+    }
+    .trade-description {
+      font-size: clamp(11.5px, 3.3vw, 14px);
+    }
+    .trade-effect {
+      grid-column: 2;
+      justify-content: start;
+      margin: 0;
+      padding: 0;
+      gap: 4px;
+      border: none;
+      min-height: 26px;
+    }
+    .trade-idle {
+      flex-wrap: nowrap;
+      font-size: clamp(11px, 3.2vw, 14px);
+    }
+    @media (max-width: 353px) {
+      .trade-status .icon, .trade-idle img {
+        display: none;
+      }
+    }
+    .trade-effect > span:first-child,
+    .trade-action:has(.cost) > span:first-child {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .trade-delta {
+      font-size: clamp(12px, 3.6vw, 16px);
+    }
+    .trade-action {
+      grid-column: 3;
+      margin: 0;
+      padding: 4px 6px;
+      min-height: 29px;
+      gap: 3px;
+      font-size: clamp(11px, 3.3vw, 14px);
+    }
+    .trade-effect img, .cost img {
+      width: 17px;
+      height: 17px;
+    }
+    .trade-action .icon {
+      width: 14px;
+      height: 14px;
+    }
+    .trade-rules {
+      text-align: left;
+      font-size: clamp(11.5px, 3.2vw, 14px);
+    }
+  }
+}
+
+/* Keep the three choices side by side when browser chrome leaves <320px. */
+@media (min-width: 550px) and (max-height: 475px) {
+  #app #modal[open]:has(.specialty-book) {
+    max-height: calc(100dvh - 16px);
+    width: min(765px, calc(100vw - 18px));
+  }
+  #app #modal .specialty-book {
+    --inset: 6px;
+    .system-title {
+      min-height: 43px;
+      padding: 3px 44px 3px 8px;
+    }
+    .system-title img {
+      width: 30px;
+      height: 30px;
+    }
+    .system-title > div {
+      display: flex;
+      flex-direction: row-reverse;
+      gap: 10px;
+      align-items: center;
+    }
+    .system-title h2 {
+      font-size: 20px;
+    }
+    .system-title small {
+      margin: 0;
+      font-size: 10px;
+    }
+    .trade-status {
+      padding: 5px var(--inset);
+      font-size: 12px;
+    }
+    .specialties {
+      gap: 7px;
+    }
+    .trade-portrait {
+      height: 52px;
+      aspect-ratio: auto;
+    }
+    button > strong {
+      margin: 4px 0 2px;
+      font-size: 17px;
+    }
+    .trade-description {
+      padding-inline: 4px;
+      font-size: 11px;
+      line-height: 1.14;
+    }
+    .trade-effect {
+      padding-top: 2px;
+      min-height: 23px;
+      margin-top: 3px;
+      font-size: 11px;
+    }
+    .trade-delta {
+      font-size: 13px;
+    }
+    .trade-effect img, .cost img {
+      width: 16px;
+      height: 16px;
+    }
+    .trade-action {
+      min-height: 25px;
+      font-size: 12px;
+      padding: 2px;
+      margin: 4px 6px 6px;
+    }
+    .trade-rules {
+      margin-block: 5px 3px;
+      font-size: 11px;
+      line-height: 1.15;
+    }
+  }
+}

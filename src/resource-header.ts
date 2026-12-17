@@ -59,7 +59,7 @@ export function resourceHeader() {
       <span><strong id="gems"></strong><small id="gem-note">Казна</small></span>
       <b id="gift-ready" aria-hidden="true" hidden></b>
    </button>
-   <button class="resource gold" data-resource="gold" aria-haspopup="dialog">${resourceImage("gold")}
+   <button id="gold-card" class="resource gold" data-resource="gold" aria-haspopup="dialog">${resourceImage("gold")}
     <span><strong id="gold"></strong><small id="gold-rate"></small></span>
    </button>
    <button id="quick-strength" aria-haspopup="dialog">
@@ -175,14 +175,9 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     options[next].focus();
   });
 
-  // Reading innerWidth after mutating the HUD can force a synchronous layout
-  // for each press. Only change compact formatting at the actual breakpoint.
-  const wide = window.matchMedia("(min-width: 951px)");
-  let threshold = wide.matches ? 1_000_000 : 100_000;
-  wide.addEventListener("change", (event) => {
-    threshold = event.matches ? 1_000_000 : 100_000;
-  });
-  const compact = (n: number) => (n < threshold ? number(n) : abbreviated(n));
+  // Six digits fit in portrait too. Keep precision stable through rotation
+  // without measuring layout or waiting for the next game tick.
+  const compact = (n: number) => n < 1_000_000 ? number(n) : abbreviated(n);
   const elements = new Map(
     Array.from(
       resources.querySelectorAll<HTMLElement>("[id]"),

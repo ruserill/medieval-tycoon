@@ -41,11 +41,6 @@
   font-size: clamp(18px, 5.55vw, 30px);
   letter-spacing: -0.02em;
 }
-#app #modal .import-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
 #app #modal .import-label:focus-within {
   outline: 3px solid #066763;
   outline-offset: 2px;
@@ -539,14 +534,11 @@
     right: 8px;
     top: 45px;
     bottom: auto;
-    width: var(--wing);
+    width: clamp(228px, 34vw, 255px);
     max-height: calc(100% - 54px);
   }
   #app .game-layout .inspector-body {
     padding: 8px;
-  }
-  #app .game-layout .inspector-body h2 {
-    padding-right: 24px;
   }
   #app .game-layout .inspector #tile-action {
     flex-wrap: wrap;

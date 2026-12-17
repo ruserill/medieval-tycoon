@@ -188,11 +188,10 @@ test("a plot offers both unlocked woods, paid once, and one two-second harvest r
   await expect(page.locator("#tile-title")).toHaveText("Густой лес");
   expect((await saved(page)).resources.gold).toBe(gold - 8500);
   await expect(page.locator("#do-action")).toContainText("+1 древесины");
-  await page.locator("#do-action").tap();
-  await expect(page.locator(".clear-award")).toContainText("+1 древесины");
   // Start measuring at the tap, before any WebGL work or driver round trips.
   await page.clock.pauseAt(now + 1);
-  await page.locator("#clear-confirm").tap();
+  await page.locator("#do-action").tap();
+  await expect(page.locator("#modal")).toBeHidden();
   await expect(page.locator(".timber-gain")).toHaveText("+1 древесины");
   await expect(page.locator("#toast.visible")).toHaveCount(0);
   expect((await saved(page)).resources.wood).toBe(wood + 1);

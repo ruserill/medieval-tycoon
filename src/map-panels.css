@@ -166,7 +166,7 @@
     place-items: center;
     position: absolute;
     top: 4px;
-    right: 36px;
+    right: 68px;
     width: 28px;
     height: 27px;
     padding: 0;
@@ -196,6 +196,9 @@
     .game-layout:not(.demo, .overview)
     .inspector:not(.collapsed):has(#tile-expand[aria-expanded="true"]) {
     max-height: min(53%, 305px);
+    @media (min-width: 536px) and (max-height: 530px) {
+      max-height: calc(100% - 54px);
+    }
     overflow: auto;
   }
   #app
@@ -238,23 +241,25 @@
       margin: 2px 0 5px;
       padding: 2px 5px;
     }
-    &:has(#tile-yield .forest-income) {
-      display: grid;
-      grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-      gap: 5px;
-    }
-    &:has(.forest-income) #tile-title {
-      margin: 0;
-      grid-column: 1;
-      font-size: 16px;
-    }
-    &:has(.forest-income) #tile-yield {
-      grid-column: 2;
-      margin-right: 60px;
-      align-self: center;
-    }
-    &:has(.forest-income) :is(#tile-action, #tile-detail, #tap-hint) {
-      grid-column: 1 / -1;
+    @media (min-width: 375px) and (min-height: 531px) {
+      &:has(#tile-yield .forest-income) {
+        display: grid;
+        grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+        gap: 5px;
+      }
+      &:has(.forest-income) #tile-title {
+        margin: 0;
+        grid-column: 1;
+        font-size: 16px;
+      }
+      &:has(.forest-income) #tile-yield {
+        grid-column: 2;
+        margin-right: 92px;
+        align-self: center;
+      }
+      &:has(.forest-income) :is(#tile-action, #tile-detail, #tap-hint) {
+        grid-column: 1 / -1;
+      }
     }
     & #tile-yield .forest-income {
       width: fit-content;
@@ -315,7 +320,7 @@
   }
   #app .game-layout .inspector .tile-heading #tile-title {
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
     margin: 0;
   }
   #app .inspector.collapsed .tile-heading {
@@ -330,16 +335,21 @@
 }
 @media (max-width: 760px) {
   #app .game-layout:not(.demo) .inspector:not(.collapsed) .tile-heading {
-    margin-right: 60px;
+    margin-right: 92px;
     min-height: 24px;
   }
   #app .game-layout:not(.demo) .inspector:not(.collapsed) .tile-heading #tile-title {
     min-height: 0;
     margin: 0;
   }
-  #app .game-layout:not(.demo) #tile-expand[aria-expanded="false"] ~ .inspector-body:has(.forest-income) .tile-heading {
-    margin: 0;
-    grid-column: 1;
+  #app .game-layout .inspector:not(.collapsed) #tile-kicker {
+    margin-right: 92px;
+  }
+  @media (min-width: 375px) and (min-height: 531px) {
+    #app .game-layout:not(.demo) #tile-expand[aria-expanded="false"] ~ .inspector-body:has(.forest-income) .tile-heading {
+      margin: 0;
+      grid-column: 1;
+    }
   }
 }
 @media (max-width: 760px) and (min-height: 531px) {
@@ -349,6 +359,7 @@
 }
 
 #app .game-layout .journal .quest-card.navigation-only > :not(.demo-nav),
+#app .game-layout .inspector[hidden],
 #app .game-layout .journal[hidden],
 #app .game-layout .journal .quest-card[hidden] {
   display: none !important;
@@ -368,87 +379,6 @@
 }
 #app .town-record b {color:#452516;}
 
-#app #town-limit {
- display:flex;
- flex-wrap:wrap;
- align-items:center;
- justify-content:space-between;
- gap:3px 6px;
- margin:7px 0;
- padding:6px 8px;
- border:1px solid #c0894e;
- border-radius:6px;
- background:#f7dca3;
- color:#623814;
- font:600 13px/1.2 var(--body);
- font-variant-numeric:tabular-nums;
-}
-#app #town-limit span {display:flex;align-items:center;gap:4px;}
-#app #town-limit :is(b, small) {font-size:inherit;color:inherit;white-space:nowrap;margin:0;}
-#app #town-limit b {font-weight:800;}
-#app #town-limit img {width:19px;height:19px;margin:0;}
-#app #town-limit.empty b {color:#96331d;}
-@media (max-width:760px),(max-height:640px) {
-  #app #town-limit {font-size:11.5px;line-height:1.15;padding:2px 6px;margin:3px 0;}
-  #app #town-limit img {width:15px;height:15px;}
-  #app .town-record {padding-top:3px;line-height:1.18;}
-}
-
-/* Keep collect and upgrade together in the short mobile village card. */
-@media (max-width: 760px) {
-  #app .game-layout .inspector:not(.collapsed):has(#village-upgrade):has(#tile-expand[aria-expanded="false"]),
-  #app .demo .inspector:not(.collapsed):has(#village-upgrade) {
-    max-height: min(40%, 204px);
-    overflow: auto;
-  }
-  #app .demo .inspector:not(.collapsed):has(#village-upgrade) .inspector-body {
-    padding: 6px 10px;
-  }
-  #app .demo .inspector-body:has(#village-upgrade),
-  #app #tile-expand[aria-expanded="false"] ~ .inspector-body:has(#village-upgrade) {
-    & .specialty-unlock, & .town-record {
-      display: none;
-    }
-    & #tile-detail #village-upgrade {
-      margin: 3px 0;
-    }
-    & #tile-detail .town-base {
-      margin: 2px 0;
-    }
-    & #tile-action button.primary {
-      min-height: 34px;
-      padding: 4px 6px;
-    }
-  }
-}
-
-/* The active balance and its button stay together in a short inspector.
-   The explanation and lifetime record remain scrollable beneath the pair. */
-@media (max-height:800px), (max-width:1219px) {
-  #app .game-layout:not(.overview) .inspector:not(.collapsed)
-    .inspector-body:has(.manor-benefit) {
-    display:flex;
-    flex-direction:column;
-    align-items:stretch;
-    & > * {flex-shrink:0;}
-    & #tile-description, & #tile-detail {order:2;}
-    & #tile-action {margin:0 0 5px;}
-    & #tile-action #do-action {margin-top:0;}
-  }
-}
-@media (min-width:536px) and (max-height:530px),
-    (min-width:761px) and (max-width:1219px) {
-  #app #town-limit {
-    font-size:12px;
-    padding:4px 6px;
-    margin:4px 0;
-  }
-  #app #town-limit span {
-    width:100%;
-    justify-content:center;
-  }
-}
-
 /* Remove the old second reservation for floating controls in landscape. */
 @media (min-width:536px) and (max-width:760px) and (max-height:530px) {
   #app .game-layout .inspector:not(.collapsed) .tile-heading #tile-title {
@@ -456,52 +386,8 @@
     font-size:14px;
     line-height:1.12;
   }
-  #app .game-layout .inspector:not(.collapsed) .tile-heading {
-    margin-right:53px;
-    min-height:23px;
-  }
   #app .game-layout.demo .inspector:not(.collapsed) .tile-heading {
-    margin-right:28px;
-  }
-  #app .game-layout:not(.overview) .inspector:not(.collapsed) .inspector-body:has(.manor-benefit) {
-    padding:5px 6px;
-    & #town-limit {
-      font-size:11px;
-      padding:2px 3px;
-      margin-block:2px 4px;
-    }
-    & #tile-action #do-action {
-      font-size:11px;
-      padding:4px 3px;
-      min-height:32px;
-    }
-    & #do-action img {width:14px; height:14px;}
-  }
-}
-@media (min-width:480px) and (max-width:535px) and (max-height:530px) {
-  #app .game-layout:not(.overview) .inspector:not(.collapsed) .inspector-body:has(.manor-benefit) {
-    display:grid;
-    grid-template-columns:minmax(0,1fr) minmax(130px, 33%);
-    column-gap:5px;
-    padding:3px 7px;
-    & .tile-heading {margin-right:0; margin-bottom:0;}
-    & #tile-yield {grid-column:1;}
-    & #town-limit {margin:1px 0; font-size:10.5px; gap:2px;}
-    & #tile-action {
-      grid-row:1 / 3;
-      grid-column:2;
-      margin:0 50px 0 0;
-      align-self:center;
-    }
-    & #tile-action #do-action {
-      padding:4px;
-      white-space:normal;
-      font-size:11px;
-      flex-wrap:wrap;
-      gap:2px;
-    }
-    & #do-action img {width:13px;height:13px;}
-    & #tile-detail, & #tile-description {grid-column:1 / -1;}
+    margin-right:57px;
   }
 }
 
@@ -591,5 +477,54 @@
     left: 8px;
     max-width: min(45%, 280px);
     transform: none;
+  }
+}
+
+/* Close is independent of the compact card's fold and details controls. */
+#app #deselect {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  z-index: 5;
+  top: 4px;
+  right: 4px;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  color: #fff1be;
+  border: 1px solid #612111;
+  border-radius: 5px;
+  background: linear-gradient(#cb552c, #8b241a);
+  box-shadow: inset 0 2px #ef9456, inset 0 -2px #741914, 0 1px #461910;
+}
+#app #deselect .icon {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+#app #deselect:hover { filter: brightness(1.13); }
+@media (min-width: 761px) and (min-height: 531px) {
+  #app .game-layout .inspector > .section-label {
+    padding-right: 39px;
+    min-height: 37px;
+  }
+}
+@media (min-width: 761px) and (max-height: 530px) {
+  #app .game-layout .inspector .tile-heading {
+    margin-right: 30px;
+    min-height: 25px;
+  }
+}
+@media (max-width: 760px) {
+  #app .game-layout #collapse-inspector {
+    right: 36px;
+    width: 27px;
+    height: 27px;
+  }
+  #app .game-layout.demo .inspector:not(.collapsed) .tile-heading {
+    margin-right: 58px;
+  }
+  #app .game-layout .inspector.collapsed .inspector-body {
+    padding-right: 67px;
   }
 }
