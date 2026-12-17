@@ -9,7 +9,7 @@ function describe({ x, y, revealed, ...pattern }: Tile): Pattern {
 }
 export function saveTerrain(s: State) {
   if (s.explored <= 6000)
-    return { tiles: s.tiles.filter((t) => t.revealed || t.work) };
+    return { tiles: s.tiles.filter((t) => t.revealed || t.work || t.find) };
 
   const tiles: Tile[] = [];
   const palette: Pattern[] = [];
@@ -17,14 +17,14 @@ export function saveTerrain(s: State) {
   const grid = new Array<number>(s.tiles.length).fill(0);
   for (let i = 0; i < s.tiles.length; i++) {
     const t = s.tiles[i];
-    if (!t.revealed && !t.work) continue;
-    if (t.work || isSettlement(t)) {
+    if (!t.revealed && !t.work && !t.find) continue;
+    if (!t.revealed || t.work || isSettlement(t)) {
       tiles.push(t);
       continue;
     }
     // Most restored cells carry only terrain. Don't build and stringify
     // hundreds of thousands of identical objects on every settlement tap.
-    const simple = !t.building && !t.fallow && !t.planted && !t.forestLevel;
+    const simple = !t.building && !t.find && !t.fallow && !t.planted && !t.forestLevel;
     const pattern = simple ? undefined : describe(t);
     const key = pattern ? JSON.stringify(pattern) : t.terrain;
     let id = ids.get(key);
@@ -61,6 +61,7 @@ export function unpackTerrain(
         (k) =>
           ![
             "terrain",
+            "find",
             "building",
             "bridgeAxis",
             "tier",

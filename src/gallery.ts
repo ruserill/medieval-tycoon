@@ -1,5 +1,5 @@
-import "@fontsource-variable/golos-text";
-import "@fontsource-variable/podkova";
+import "./type.css";
+import { GAME_FONT } from "./type";
 import "./gallery.css";
 import { hamlet, PLANS, ROLE_LABELS, stageLabel } from "./hamlet";
 import { DESIGNS, STAGES, villageArt } from "./village-art";
@@ -26,7 +26,7 @@ function illustration(plan: number, level: number, scale = 2, cargo = role) {
   const h = drafts ? 194 : 144;
   canvas.width = 204 * scale;
   canvas.height = h * scale;
-  const ctx = canvas.getContext("2d")!;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   ctx.scale(scale, scale);
   ctx.translate(102, h - 52);
   if (drafts) villageArt(ctx, plan, level, BANNERS.amber[1]);
@@ -46,7 +46,7 @@ $("#app").innerHTML = `
  <main>
   <div class="topline">Альбом королевства &nbsp; / &nbsp; Поселения 2 × 2</div>
   <div class="album-title"><div><h1>${title}</h1>
-   <p>${drafts ? "Десять ранних направлений. У каждого есть руины и девять уровней. Для игры выбран более скромный сельский двор." : 'Сравните три эскизных пути до 20-го уровня. <a href="?demo=art&level=9">Сравнить деревню и столицу в игре →</a> · <a href="/art/courtyard/settlements-1-11.zip" download>Скачать 22 игровых спрайта</a>'}</p></div>
+   <p>${drafts ? "Десять ранних направлений. У каждого есть руины и девять уровней. Для игры выбран более скромный сельский двор." : 'Сравните три эскизных пути до 20-го уровня. <a href="?gallery=stone&amp;level=12">Деревня и замок, уровни 12–23 →</a> · <a href="?demo=art&level=9">Сравнить деревню и столицу в игре →</a> · <a href="/art/courtyard/settlements-1-11.zip" download>Скачать 22 игровых спрайта</a>'}</p></div>
    <button id="zip">Скачать ${names.length * count} PNG ↓</button></div>
   <section class="study">
     <article><div id="hero"></div><div class="stepper"><button id="prev" aria-label="Назад">←</button><input id="level" type="range" min="0" max="${count - 1}" aria-label="Уровень поселения"/><button id="next" aria-label="Дальше">→</button></div></article>
@@ -214,7 +214,7 @@ function progressionSheet(plan: number, cargo: Specialty) {
     height = 1232;
   page.width = width * 2;
   page.height = height * 2;
-  const c = page.getContext("2d")!;
+  const c = page.getContext("2d", { willReadFrequently: true })!;
   c.scale(2, 2);
   const ink = "#304f3a",
     gold = "#987036",
@@ -230,7 +230,7 @@ function progressionSheet(plan: number, cargo: Specialty) {
     max = width,
   ) {
     c.fillStyle = colour;
-    c.font = font;
+    c.font = `${font} ${GAME_FONT}`;
     c.textAlign = align;
     c.fillText(value, x, y, max);
   }
@@ -242,15 +242,15 @@ function progressionSheet(plan: number, cargo: Specialty) {
     "ТИХАЯ ДОЛИНА      /      ПОСЕЛЕНИЯ  2 × 2",
     54,
     48,
-    "bold 17px sans-serif",
+    "bold 17px",
     "#dfc384",
   );
-  text(names[plan], 52, 116, "56px Georgia, serif", paper);
+  text(names[plan], 52, 116, "56px", paper);
   text(
     ROLE_LABELS[cargo],
     width - 53,
     72,
-    "36px Georgia, serif",
+    "36px",
     paper,
     "right",
   );
@@ -258,7 +258,7 @@ function progressionSheet(plan: number, cargo: Specialty) {
     "Уровни 1–20   ·   Вариант " + num(plan + 1),
     width - 54,
     113,
-    "20px sans-serif",
+    "20px",
     "#d9e3ca",
     "right",
   );
@@ -275,7 +275,7 @@ function progressionSheet(plan: number, cargo: Specialty) {
       c.fillStyle = edge;
       c.fillRect(left + 12, top, 264, 1);
     }
-    text(num(i + 1), left + 16, top + 36, "bold 21px Georgia, serif", gold);
+    text(num(i + 1), left + 16, top + 36, "bold 21px", gold);
     c.save();
     c.translate(left + 144, top + 121);
     c.scale(1.34, 1.34);
@@ -285,7 +285,7 @@ function progressionSheet(plan: number, cargo: Specialty) {
       stageLabel(i + 1, PLANS[plan], cargo),
       left + 144,
       top + 220,
-      "19px sans-serif",
+      "19px",
       ink,
       "center",
       260,
@@ -297,14 +297,14 @@ function progressionSheet(plan: number, cargo: Specialty) {
     "Эскизы развития деревни. Игровые дворы можно сравнить на пробной карте.",
     54,
     height - 27,
-    "17px sans-serif",
+    "17px",
     ink,
   );
   text(
     "Тихая долина",
     width - 53,
     height - 27,
-    "italic 22px Georgia,serif",
+    "22px",
     gold,
     "right",
   );
@@ -314,6 +314,7 @@ if (!drafts)
   $("#sheet").onclick = async () => {
     const plan = chosen,
       cargo = role;
+    await document.fonts.load(`bold 17px ${GAME_FONT}`);
     download(
       await png(progressionSheet(plan, cargo)),
       `quiet-valley-${num(plan + 1)}-${cargo}-1-20.png`,

@@ -44,18 +44,25 @@ test("the entire first ring appears only after the last tap at the eastern edge 
   expect(paid.resources.gold).toBe(s.resources.gold - 1500);
   expect(paid.chunks).toHaveLength(8);
   expect(paid.explored).toBe(s.explored + 1);
-  await page.locator("#overview").click();
+  await expect(page.locator("#overview")).toBeHidden();
+  await page.locator("#resources-toggle").click();
+  await page.locator("#land-count").click();
+  await expect(page.locator("#resources-list")).toBeHidden();
   await expect(page.locator("#chart-size")).toContainText("150×150");
   await page.locator("#atlas-scale").click();
   await expect(page.locator("#chart-size")).toContainText("9 из 121");
   // The uncharted corner cannot be selected in the world view.
   const box = (await game.boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.76, box.y + box.height / 2);
-  await expect(page.locator("#overview")).toHaveAttribute(
+  await expect(page.locator("#land-count")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(page.locator("#toast")).toContainText("скрыт");
+  const warning = (await page.locator("#toast").boundingBox())!;
+  expect(warning.y + warning.height).toBeLessThan(
+    (await page.locator(".atlas-tools").boundingBox())!.y,
+  );
   await page.locator("#overview").click();
   await page.reload();
   await expect(page.locator("#tile-image")).toHaveAttribute(
@@ -213,7 +220,9 @@ test.describe("phone controls", () => {
     await expect(page.locator("#coordinates")).toHaveText("X 20 · Y 0");
     await page.locator("#do-action").tap();
     await page.locator("#do-action").tap();
-    await page.locator("#overview").tap();
+    await expect(page.locator("#overview")).toBeHidden();
+    await page.locator("#resources-toggle").tap();
+    await page.locator("#land-count").tap();
     await expect(page.locator("#chart-size")).toContainText("150×150");
     await page.locator("#atlas-scale").tap();
     await expect(page.locator("#chart-size")).toContainText("9 из 121");

@@ -1,3 +1,4 @@
+import { STONE_END } from "./stone-town";
 import {
   cottage,
   flag,
@@ -108,11 +109,11 @@ const craftMilestones = CRAFT_KEYS.map((craft) => CRAFTS[craft].unlock).sort(
   (a, b) => b - a,
 );
 
-// Chapter one and the early farmstead have a new drawing every level.
+// Farmsteads and limestone towns have a new drawing every level.
 // Later, each new architectural style and craft shares its texture until
 // the next visible milestone. The actual level still drives the interface.
 export function townStage(level: number) {
-  if (level <= 20 || level === MAX_LEVEL) return level;
+  if (level <= STONE_END || level === MAX_LEVEL) return level;
   const step = level < 100 ? 10 : 20;
   const decade = Math.floor(level / step) * step;
   for (const milestone of craftMilestones) {
@@ -131,10 +132,9 @@ export function setTownLook(preview: string | null) {
 export function courtyardStyle(s: State, t: Tile) {
   const centre = townCentre(s, t);
   const capital = centre.building === "manor";
-  const level = townStage(
-    capital ? s.level : centre.revealed ? (centre.rank ?? 1) : 0,
-  );
-  const alternate = look !== "current" && level > 0 && level <= 11;
+  const rank = capital ? s.level : centre.revealed ? (centre.rank ?? 1) : 0;
+  const level = townStage(rank);
+  const alternate = look !== "current" && rank > 0 && rank <= STONE_END;
   return {
     centre,
     capital,

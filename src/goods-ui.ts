@@ -165,7 +165,7 @@ function progressLines(s: State, price: Price) {
       const full = `${names[r]} · ${number(value)} из ${number(target)}`;
       return `<div class="supply-good ${enough ? "met" : ""}" title="${full}" aria-label="${full}">
    ${resourceImage(r)}<strong>${names[r]}</strong>
-   <span>${enough ? "✓" : abbreviated(value) + " / "}${abbreviated(target)}</span>
+   <span>${enough ? "" : abbreviated(value) + " / "}${abbreviated(target)}</span>
    <i style="--have:${Math.min(100, (100 * value) / target)}%"></i>
   </div>`;
     })
@@ -235,7 +235,7 @@ export function ledgerPanel(
           )[r];
       const eta =
         r === "food"
-          ? harvestsToStock(v, rates.food, need, foodDecay(s))
+          ? harvestsToStock(v, rates.food, need, foodDecay(s), s)
           : null;
       const hint =
         r === "food" && missing && eta === null

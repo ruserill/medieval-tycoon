@@ -1,5 +1,4 @@
-import "@fontsource-variable/golos-text";
-import "@fontsource-variable/podkova";
+import "./type.css";
 import "./restart.css";
 import { startOver } from "./save";
 import { BANNERS, MAP_SIZE, WORLD_SIZE } from "./world";

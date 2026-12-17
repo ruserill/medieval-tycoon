@@ -37,6 +37,7 @@
   image-rendering: pixelated;
   border: 2px solid #6e331c;
   box-shadow:
+    0 -6px #ffefcd,
     inset 0 0 0 1px #e5a749,
     0 1px #442016;
 }

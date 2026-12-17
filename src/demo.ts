@@ -13,7 +13,7 @@ import {
   extendWorld,
   getTile,
   classicValley as newGame,
-  newGame as campaign,
+  startingTerrain as campaign,
   reveal,
   stats,
   townCentre,
@@ -22,6 +22,7 @@ import {
   villageNeed,
   type State,
 } from "./game.ts";
+import { newJournal, type Find } from "./find-data.ts";
 import { buildRoad } from "./roads.ts";
 
 const landmarks = [
@@ -365,6 +366,42 @@ export function demoFor(name: string | null, atLevel = 0) {
         zoom: 1.25,
         fitWidth: 560,
       },
+    };
+  }
+  if (name === "finds") {
+    const state = demoTowns();
+    state.level = 11;
+    state.resources.gold = 1250000;
+    state.finds = newJournal();
+    state.gems.balance = 200;
+    const mark = (x:number,y:number,find:Find,hidden=false) => {
+      const t = getTile(state,x,y)!;
+      t.find = find;
+      t.revealed = !hidden;
+    };
+    mark(3,4,"ruin-large");
+    mark(4,2,"ruin-medium");
+    mark(1,3,"ruin-small");
+    mark(2,5,"rubble");
+    mark(-1,-2,"monument");
+    mark(-3,3,"abandoned");
+    mark(5,1,"wreck-boat");
+    mark(6,3,"wreck-ship");
+    mark(7,1,"wreck-cart");
+    mark(-1,5,"wreck-caravan");
+    mark(4,5,"chest",true);
+    mark(-2,6,"chest-rare",true);
+    countLand(state);
+    const sites = [
+      { title: "Руины", icon: "house", x: 3, y: 4 },
+      { title: "Сундук", icon: "coin", x: 4, y: 5 },
+      { title: "Корабль", icon: "compass", x: 6, y: 3 },
+      { title: "Шахта", icon: "axe", x: -3, y: 3 },
+    ];
+    return {
+      name, state, sites, title:"Находки долины",
+      intro:"Разберите руины, исследуйте сундук и почините шахту. Эта карта не меняет вашу партию.",
+      view: {selected:sites[0], center:{x:3,y:3},zoom:1,fitWidth:340},
     };
   }
   if (name === "mines") {

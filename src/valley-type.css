@@ -288,7 +288,7 @@
   #app :is(#toast, #toast.visible),
   #app:has(#gems-card:not([hidden])) #toast {
     top: auto;
-    bottom: var(--above-card, min(41dvh, 286px));
+    bottom: min(41dvh, 286px);
     left: 50%;
     right: auto;
     width: max-content;

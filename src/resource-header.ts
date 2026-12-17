@@ -1,3 +1,4 @@
+import { bonusGold } from "./reward-data.ts";
 import {
   MATERIAL_NAME,
   MATERIALS,
@@ -33,6 +34,7 @@ import {
 type ResourcePanel =
   | keyof typeof resourceNames
   | Material
+  | "lands"
   | "gems"
   | "strength"
   | "clay";
@@ -80,9 +82,9 @@ export function resourceHeader() {
         <strong id="population"></strong>${resourceImage("population")}</button>
       <button id="strength-card" data-resource="strength" aria-haspopup="dialog"><span class="goods-name">Сила клика</span>
         <strong id="strength"></strong>${resourceImage("strength")}</button>
-      <div id="land-count"><span class="goods-name">Земли</span>
+      <button id="land-count" type="button" data-resource="lands" aria-pressed="false" aria-controls="game" title="Обзор земель"><span class="goods-name">Земли</span>
         <strong><span id="land-value"></span><span class="limit"> / ${number(WORLD_CELLS)}</span></strong>
-        <img alt="" src="/icons/tools/inspect.svg"></div>
+        <img alt="" src="/icons/tools/inspect.svg"></button>
      </div>
    </div>
  </div>`;
@@ -236,7 +238,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     );
     for (const id of ["gold", "food", "wood"] as const) {
       const n = state.resources[id];
-      const gain = rate(info.income[id]);
+      const gain = rate(id==="gold"?bonusGold(state,info.income.gold):info.income[id]);
       const button = el(id).closest("button")!;
       button.hidden =
         (id === "food" && state.level < UNLOCK.farm) ||

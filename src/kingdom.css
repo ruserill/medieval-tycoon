@@ -1,7 +1,5 @@
 /* Game chrome uses the same dark outlines and stepped highlights as the map. */
 :root {
-  --title: "Podkova Variable", Georgia, serif;
-  --body: "Golos Text Variable", "Segoe UI", sans-serif;
   --ink: #49281a;
   --muted: #71502f;
   --line: #cba268;

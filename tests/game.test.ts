@@ -423,11 +423,11 @@ describe("income and saving", () => {
     expect(again.state).toEqual(result.state);
     expect(restore(serialize(s), 500).offline.gold).toBe(0);
   });
-  it("preserves separate clocks for active and idle time", () => {
+  it("keeps the active fraction and discards short absences below four cycles", () => {
     const s = newGame(0);
     advance(s, 8);
     advance(s, 8, true);
-    expect(advance(s, 1, true).gold).toBe(13);
+    expect(advance(s, 1, true).gold).toBe(0);
     expect(advance(s, 1).gold).toBe(130);
     expect(advance(s, 8, true).gold).toBe(0);
   });

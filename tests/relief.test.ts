@@ -11,6 +11,7 @@ import {
   isMountain,
   landStrength,
   newGame,
+  startingTerrain,
   plotWork,
   prepareGround,
   stats,
@@ -26,7 +27,7 @@ import { demolish } from "../src/demolition.ts";
 // Keep the generator and four-cell sites intact. A chain of roads on a
 // prepared site lets the construction and save logic run on an actual peak.
 function hillside() {
-  const s = newGame(0, 7);
+  const s = startingTerrain(0, 7);
   const mountain = s.tiles.find(
     (t) =>
       isMountain(t) &&

@@ -150,6 +150,17 @@
 .supply-good.met {
   color: #356b32;
 }
+.supply-good.met span::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.32em;
+  margin-right: 0.25em;
+  vertical-align: 0.2em;
+  transform: rotate(-45deg);
+  border-left: 2px solid;
+  border-bottom: 2px solid;
+}
 .supply-good span {
   font-weight: bold;
   text-align: right;

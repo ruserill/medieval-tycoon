@@ -8,6 +8,7 @@ import { setTownLook, townTexture, courtyardStyle } from "./town-art";
 import { courtyardTexture } from "./courtyard";
 import { courtyardRoads } from "./pixel-terrain";
 
+import "./type.css";
 import "./style.css";
 import "./treasury.css";
 import { startLevelOffer, claimPack, shopOffers } from "./store";
@@ -19,8 +20,6 @@ import {
 } from "./store-ui";
 import { isPack, nextOffer } from "./store-catalog";
 import "./goods.css";
-import "@fontsource-variable/podkova";
-import "@fontsource-variable/golos-text";
 import "./kingdom.css";
 import "./resource-header.css";
 import "./valley-hud.css";
@@ -29,6 +28,29 @@ import { flagTexture } from "./heraldry";
 import "./sites.css";
 import "./level-up.css";
 import "./homecoming.css";
+import "./finds.css";
+import "./find-cabinet.css";
+import {
+  findCabinet,
+  showTimers,
+  skipDialog,
+  watchDialog,
+  watchResult,
+} from "./find-cabinet";
+import {
+  type RewardQuote,
+  refreshMerchant,
+  rewardQuote,
+  finishReward,
+  buySkips,
+  declineMerchant,
+  returnBonus,
+  slotName,
+} from "./rewards";
+import { isReward, SKIP_PACKS, merchantPower } from "./reward-data";
+import { findSprite, isSalvage } from "./find-data";
+import { salvage, type FindReceipt } from "./finds";
+import { findNotice } from "./find-ui";
 import { homecoming, RETURN_NOTICE_SECONDS, type Receipt } from "./homecoming";
 import "./study-icons.css";
 import "./map-panels.css";
@@ -157,7 +179,7 @@ import {
   BACKUP_KEY,
   activeSaveKey,
   restore,
-  settleOffline,
+  settleReturn,
   serialize,
   campaignWriter,
 } from "./save";
@@ -212,19 +234,19 @@ const demo = demoFor(query.get("demo"), Number(query.get("level")));
 const artTrial = demo?.name === "art";
 let townLook = setTownLook(query.get("look"));
 let saveKey: string | undefined;
-let raw: string | null = null,
+let lastSnapshot: string | null = null,
   storageAvailable = true;
 try {
   if (!demo) {
     saveKey = activeSaveKey(localStorage);
-    raw = localStorage.getItem(saveKey);
+    lastSnapshot = localStorage.getItem(saveKey);
   }
 } catch {
   storageAvailable = false;
 }
 // A demo already owns a complete map. Don't generate a second, discarded
 // campaign or run offline recovery in the background.
-const restored = demo ? undefined : restore(raw);
+const restored = demo ? undefined : restore(lastSnapshot);
 let state: State = demo?.state ?? restored!.state;
 const testStore = demo?.name === "shop";
 const shopGroup = testStore ? query.get("group") : null;
@@ -242,9 +264,9 @@ let previousMap: string | null = null;
 if (!demo && storageAvailable) {
   try {
     previousMap = localStorage.getItem(BACKUP_KEY);
-    if (raw && restored?.needsBackup && !previousMap) {
-      localStorage.setItem(BACKUP_KEY, raw);
-      previousMap = raw;
+    if (lastSnapshot && restored?.needsBackup && !previousMap) {
+      localStorage.setItem(BACKUP_KEY, lastSnapshot);
+      previousMap = lastSnapshot;
     }
   } catch {
     /* The current game can still be exported if local storage is full. */
@@ -265,6 +287,10 @@ let lastSave = 0;
 let hiddenSince = document.hidden ? lastTick : null;
 let toastTimer: ReturnType<typeof setTimeout>;
 let currentMaterial: Material = "stone";
+let findPage = 0;
+let pendingWatch: RewardQuote | undefined;
+let watchBack: "rewards" | "return" | "map" = "map";
+let findSecond = -1;
 let treasury: TreasuryView = "treasury";
 let pendingOrder: Offer | undefined;
 let pendingStudy:
@@ -273,6 +299,8 @@ let pendingStudy:
 let treasuryMessage = "";
 let panel:
   | "stats"
+  | "finds"
+  | "rewards"
   | "site"
   | "improve"
   | "clear"
@@ -301,7 +329,7 @@ $("#app").innerHTML = `
       <button id="help" class="icon-button" aria-label="Как играть"><img class="icon" src="/icons/help.svg" alt="" /></button>
     </div>
   </header>
-  <main class="game-layout ${demo ? "demo" : ""} ${artTrial ? "art-trial" : ""}">
+  <main class="game-layout ${demo ? "demo" : ""} ${artTrial ? "art-trial" : ""}${demo?.name === "finds" ? " demo-finds" : ""}">
     <aside class="journal"${demo ? "" : " hidden"}>
       <div class="chronicle-art"><img alt="" src="/art/chronicle.png"/><span id="level-name">Поместье</span></div>
       <div class="kingdom-card"><span id="level-caption"></span><div class="level-dots" id="level-dots"></div></div>
@@ -329,7 +357,7 @@ $("#app").innerHTML = `
       <div class="world-caption">${demo ? `<a id="exit-demo" href="/">Выйти из демо ${icon("arrow")}</a>` : ""}
         <button type="button" id="charge-action" aria-pressed="false" hidden>${chargeIcon}<span>×5</span><strong></strong></button>
         <div class="map-controls" role="group" aria-label="Масштаб карты" hidden><button id="zoom-out" class="icon-button" aria-label="Отдалить карту">${icon("minus")}</button><span id="zoom">80%</span><button id="zoom-in" class="icon-button" aria-label="Приблизить карту">${icon("plus")}</button><i></i><button id="center" class="icon-button" aria-label="Вернуться к поместью">${icon("focus")}</button></div>
-        <button id="overview" aria-pressed="false" aria-label="Вся карта">${icon("compass")} <span>Вся карта</span> · ${WORLD_SIZE}×${WORLD_SIZE}</button></div>
+        <button type="button" id="overview" hidden>${icon("compass")} <span>К поместью</span></button></div>
       <nav class="map-tools" aria-label="Инструменты карты">
         ${(
           [
@@ -349,9 +377,12 @@ $("#app").innerHTML = `
           <strong>${name}</strong><small>${tip}</small></button>`,
           )
           .join("")}
+        <button type="button" class="finds-button" id="open-finds" aria-label="Находки и награды" hidden>
+          <img alt="" src="/art/finds/chest.png"><b>Находки</b>
+        </button>
       </nav>
       <div id="route-guide"><span id="route-info" aria-live="polite"></span><button id="road-remove" class="icon-button" aria-label="Убрать дорогу" title="Убрать дорогу" hidden>${icon("remove")}</button><button id="cancel-road" class="icon-button" aria-label="Отменить дорогу">${icon("close")}</button></div>
-      <div id="game" tabindex="0" role="application" aria-keyshortcuts="Space Enter Escape + - 0" aria-label="Карта. Стрелки выбирают клетку, Enter выполняет действие. Пробел собирает золото. Плюс и минус меняют масштаб. Ноль возвращает к поместью. Escape отменяет строительство или снимает выделение."></div>
+      <div id="game" tabindex="0" role="application" aria-keyshortcuts="Space Enter Escape + - 0" aria-label="Карта. Стрелки выбирают клетку, Enter выполняет действие. Пробел собирает золото в выбранном поселении или делает один шаг разведки закрытой клетки. Плюс и минус меняют масштаб. Ноль возвращает к поместью. Escape отменяет строительство или снимает выделение."></div>
       <div class="overview-help">
         <div class="atlas-tools"><span id="chart-size"></span>
           <button type="button" id="atlas-scale" aria-pressed="false"></button></div>
@@ -421,7 +452,7 @@ const scene = new ValleyScene(
     if (!same) {
       $("#tile-expand").setAttribute("aria-expanded", "false");
       $(".inspector").scrollTop = 0;
-      $("#toast").classList.remove("visible");
+      hideToast();
     }
     selected = t;
     if (t.building !== "manor" || !t.revealed) showJournal(false);
@@ -539,7 +570,7 @@ scene.zoomChanged = (n, overview, global = false) => {
     showJournal(false);
     // When the atlas is opened right after discovering a chart, the
     // updated dimensions replace the short announcement over its controls.
-    $("#toast").classList.remove("visible");
+    hideToast();
     const { left, right, top, bottom } = chartBounds(state);
     $("#chart-size").textContent = global
       ? `Участки · ${Object.keys(state.chunks).length} из ${CHUNKS.length}`
@@ -553,37 +584,78 @@ scene.zoomChanged = (n, overview, global = false) => {
       : "Нажмите на участок, чтобы приблизить его";
   }
   $(".game-layout").classList.toggle("overview", overview);
-  $("#overview").setAttribute("aria-pressed", String(overview));
-  $("#overview span").textContent = overview ? "К поместью" : "Вся карта";
-  $("#overview").setAttribute("aria-label", $("#overview span").textContent!);
+  $("#overview").hidden = !overview;
+  $("#land-count").setAttribute("aria-pressed", String(overview));
   $("#zoom").textContent = `${Math.round(n * 100)}%`;
 };
 
-function toast(message: string) {
-  $("#toast").textContent = message;
-  $("#toast").classList.add("visible");
-  if (matchMedia("(max-width:760px) and (min-height:531px)").matches) {
-    const card = $(".inspector").getBoundingClientRect();
-    const top = card.height
-      ? card.top
-      : $(".bottom-bar").getBoundingClientRect().top;
-    $("#toast").style.setProperty(
-      "--above-card",
-      Math.round(innerHeight - top + 8) + "px",
-    );
+// The card can change height after a reward, e.g. switching from a boat to
+// a chest. Follow its actual bounds only while a notice is on screen.
+const notice = $("#toast");
+const noticeObserver = new ResizeObserver(positionNotice);
+function positionNotice() {
+  const card = $(".inspector").getBoundingClientRect();
+  const atlas = $(".overview-help").getBoundingClientRect();
+  const tools = $(".map-tools").getBoundingClientRect();
+  let edge = $(".bottom-bar").getBoundingClientRect().top;
+  let left = 0, right = innerWidth;
+  if (atlas.height) edge = atlas.top;
+  else if (card.height) {
+    if (card.left < innerWidth / 2) edge = card.top;
+    else right = card.left;
   }
+  if (tools.height && tools.bottom > edge - 84) {
+    if (right - tools.right >= 224 || tools.height > tools.width)
+      left = tools.right;
+    else edge = Math.min(edge, tools.top);
+  }
+  notice.style.maxWidth = Math.min(right - left - 20, 420) + "px";
+  const margin = notice.offsetWidth / 2 + 10;
+  notice.style.left = Math.max(left + margin, Math.min(innerWidth / 2, right - margin)) + "px";
+  notice.style.bottom = Math.ceil(innerHeight - edge + 10) + "px";
+}
+function hideToast() {
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $("#toast").classList.remove("visible"), 4500);
+  notice.classList.remove("visible");
+  noticeObserver.disconnect();
+}
+function showNotice(duration: number) {
+  clearTimeout(toastTimer);
+  for (const selector of [".inspector", ".map-tools", ".overview-help", ".bottom-bar"])
+    noticeObserver.observe($(selector));
+  notice.classList.add("visible");
+  positionNotice();
+  toastTimer = setTimeout(hideToast, duration);
+}
+function toast(message: string) {
+  notice.classList.remove("find-notice");
+  notice.textContent = message;
+  showNotice(4500);
 }
 const writeCampaign = campaignWriter();
+// Another document can advance the very same campaign while this one
+// is suspended. Compare the full snapshot, since two saves can share a
+// timestamp (e.g. the return and a confirmed bonus in the same tick).
+function campaignChanged() {
+  return (
+    saveKey !== undefined &&
+    (activeSaveKey(localStorage) !== saveKey ||
+      localStorage.getItem(saveKey) !== lastSnapshot)
+  );
+}
 function save(changes: "map" | "balances" = "map") {
   lastSave = Date.now();
+  state.lastSaved = Math.max(state.lastSaved, hiddenSince ?? lastTick);
   if (demo) return;
-  state.lastSaved = hiddenSince ?? lastTick;
   try {
     if (!saveKey) throw new Error("Could not read the active game.");
-    if (activeSaveKey(localStorage) !== saveKey) return;
-    localStorage.setItem(saveKey, writeCampaign(state, changes));
+    const snapshot = writeCampaign(state, changes);
+    if (campaignChanged()) {
+      if (hiddenSince === null && document.hasFocus()) location.reload();
+      return;
+    }
+    localStorage.setItem(saveKey, snapshot);
+    lastSnapshot = snapshot;
     storageAvailable = true;
     markup(
       "#save-status",
@@ -642,11 +714,24 @@ function fail(message: string, cost?: Partial<Price>) {
   render();
   renderArt();
 }
+function announceFind(report: FindReceipt | { spawned: 1 }, t: Tile) {
+  const html = findNotice(report);
+  if (!html) return;
+  if ("id" in report && report.loot.gold)
+    scene.floating(t, "+" + number(report.loot.gold));
+  notice.innerHTML = html;
+  fillArt(notice);
+  notice.classList.add("find-notice");
+  showNotice(2600);
+}
 function explore(t: Tile) {
   tick();
   const before = state.tiles.length;
-  const active = state.chargeMode;
-  const error = reveal(state, t);
+  const active = state.chargeMode || merchantPower(state) > 1;
+  let report: FindReceipt | { spawned: 1 } | undefined;
+  const error = reveal(state, t, (r) => {
+    report = r;
+  });
   if (error)
     return fail(
       error,
@@ -667,20 +752,22 @@ function explore(t: Tile) {
       : "Подведите дорогу";
     changed(`Деревня · +${number(DISCOVERY_GOLD)} золота · ${connection}`, t);
   } else changed("", t);
+  if (report) announceFind(report, t);
   if (state.tiles.length > before)
     toast("Карта расширилась во все стороны. Новые земли под туманом.");
 }
 // Repeats from a hold and accessible button activation may have no fresh
 // pointer event to wake a map with motion disabled.
 function repaintTap(t: Tile, wasActive: boolean | undefined) {
-  if (wasActive && !state.chargeMode) scene.redraw(undefined, true);
+  if (wasActive && !state.chargeMode && merchantPower(state) === 1)
+    scene.redraw(undefined, true);
   else scene.updateMeter(t);
   game.requestFrame(0);
 }
 function gather(t: Tile) {
   disarmTap();
   tick();
-  const active = state.chargeMode;
+  const active = state.chargeMode || merchantPower(state) > 1;
   const amount = settlementTapGold(state, t, lastReport?.villages);
   const error = tapSettlement(state, t, lastReport);
   if (error) return fail(error);
@@ -890,7 +977,7 @@ function confirmClearance() {
   const error = clearTerrain(state, selected, true);
   if (error) return fail(error, gain.locked ? undefined : gain.cost);
   if (gain.wood) {
-    $("#toast").classList.remove("visible");
+    hideToast();
     changed();
     return showTimber(selected, gain.wood);
   }
@@ -1054,7 +1141,7 @@ function deselectPlot() {
   card.hidden = true;
   foldInspector(false);
   $("#tile-expand").setAttribute("aria-expanded", "false");
-  $("#toast").classList.remove("visible");
+  hideToast();
   // Empty these as well as hiding the card. Layout rules and shortcuts
   // must not see the previous actions or their production/road overlays.
   for (const id of ["#tile-action", "#tile-detail", "#tile-yield"]) markup(id, "");
@@ -1118,10 +1205,17 @@ document.addEventListener("keydown", (e) => {
   )
     return;
   e.preventDefault();
-  if (e.repeat || tool !== "inspect") return;
-  const village =
-    scene.hasSelection && selected.building === "village" && isConnected(state, selected);
-  gather(village ? selected : getTile(state, 0, 0)!);
+  if (
+    e.repeat ||
+    tool !== "inspect" ||
+    !scene.hasSelection ||
+    $(".game-layout").classList.contains("overview")
+  ) return;
+  // Closed villages are exploration targets, even when their other
+  // quarters already touch the road. Never pay from a different town.
+  if (!selected.revealed) return explore(selected);
+  if (selected.building === "manor" || selected.building === "village")
+    gather(selected);
 });
 function place(t: Tile, building: Buildable, level = planting) {
   const price = buildCost(state, building, level).gems;
@@ -1198,6 +1292,7 @@ function render(previous?: ReturnType<typeof stats>) {
   const info = (lastReport = stats(state, previous));
   renderResources(state, info);
   displayCharges();
+  refreshFinds(Date.now(), info.villages);
   $(".game-layout").classList.toggle(
     "growth",
     state.level >= 9 && (!demo || demo.name === "levels"),
@@ -1411,6 +1506,8 @@ function fillArt(root: ParentNode = document) {
   });
 }
 function selectedArt(t: Tile) {
+  if (t.find && (t.revealed || scene.sightAt(t) !== undefined))
+    return findSprite(t)!;
   if (!t.revealed) {
     if (scene.sightAt(t) === undefined) return "fog";
     if (t.building === "village" && townCells(state, t).length === 4)
@@ -1505,6 +1602,10 @@ function renderArt() {
   const forest = !!forestFamily(name);
   $(".tile-art").classList.toggle("forest-preview", forest);
   $(".tile-art").classList.toggle(
+    "river-find",
+    name === "wreck-boat" || name === "wreck-ship",
+  );
+  $(".tile-art").classList.toggle(
     "land-pedestal",
     selected.revealed &&
       !forest &&
@@ -1585,6 +1686,19 @@ $("#tile-action").addEventListener("click", (e) => {
     disarmTap();
     pickRoad(selected);
   }
+  if (action === "salvage" && isSalvage(button.dataset.salvage)) {
+    if (e.detail > 1 || tool !== "inspect") return;
+    tick();
+    const receipt = salvage(
+      state,
+      selected,
+      button.dataset.salvage,
+      stats(state).income.gold,
+    );
+    if (!receipt) return renderInspector();
+    changed();
+    return announceFind(receipt, selected);
+  }
   if (action === "tap") gather(selected);
   if (action === "reveal") explore(selected);
   if (action === "clear" && selected.terrain === "forest")
@@ -1624,6 +1738,7 @@ function planHere(b: Buildable, level?: ForestLevel) {
 $("#tile-detail").addEventListener("click", (e) => {
   const button = (e.target as Element).closest("button");
   const id = button?.id;
+  if (button?.dataset.watch === "31") return startWatch(31);
   if (id === "site-menu") return showMenu("site");
   if (button?.dataset.bridge === "x" || button?.dataset.bridge === "y")
     return requestBridge(button.dataset.bridge);
@@ -1739,10 +1854,19 @@ function modal(content: string) {
 }
 // A background interval may end during a purchase or another unfinished
 // action. Credit it immediately, then wait for the existing dialog to close.
-const pendingReturns: string[] = [];
+type ReturnNotice = { receipt: Receipt; blocked: Tile[] };
+const pendingReturns: ReturnNotice[] = [];
+let returnNotice: ReturnNotice | undefined;
 function showReturn(receipt: Receipt, blocked: Tile[] = []) {
-  pendingReturns.push(homecoming(receipt) + townNotice(blocked));
+  pendingReturns.push({ receipt, blocked });
   presentReturn();
+}
+function renderReturn(notice: ReturnNotice) {
+  returnNotice = notice;
+  const { receipt, blocked } = notice;
+  modal(
+    homecoming(receipt, !!returnBonus(state, receipt)) + townNotice(blocked),
+  );
 }
 function presentReturn() {
   if (
@@ -1751,7 +1875,7 @@ function presentReturn() {
     $<HTMLDialogElement>("#modal").open
   )
     return;
-  modal(pendingReturns.shift()!);
+  renderReturn(pendingReturns.shift()!);
 }
 function townNotice(blocked: Tile[]) {
   if (!blocked.length) return "";
@@ -1773,7 +1897,7 @@ function systemHeading(title: string, picture: string, extra = "") {
 
 $("#help").addEventListener("click", () =>
   modal(`${systemHeading("Как играть", "/art/crest.svg", "help-title")}
-  <ol><li><strong>Соберите золото.</strong> Нажмите 40 раз на поместье. В летописи появится кнопка бесплатного повышения уровня. Над поселением появится золотая полоска. У каждого поселения свой запас нажатий с золотом. Каждые ${TICK_SECONDS} сек деревня восстанавливает ${CLICK_REFILL_PERCENT.village}% полного запаса, замок — ${CLICK_REFILL_PERCENT.manor}%. После повышения запас снова полный. Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота за нажатие. В деревне ставка зависит от её собственного уровня. Пробел собирает золото с выбранной подключённой деревни или с поместья.</li>
+  <ol><li><strong>Соберите золото.</strong> Нажмите 40 раз на поместье. В летописи появится кнопка бесплатного повышения уровня. Над поселением появится золотая полоска. У каждого поселения свой запас нажатий с золотом. Каждые ${TICK_SECONDS} сек деревня восстанавливает ${CLICK_REFILL_PERCENT.village}% полного запаса, замок — ${CLICK_REFILL_PERCENT.manor}%. После повышения запас снова полный. Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота за нажатие. В деревне ставка зависит от её собственного уровня. В режиме «Земли» пробел собирает золото с выбранного поселения или делает один шаг разведки на закрытой клетке.</li>
   <li><strong>Восстановите земли.</strong> Обзор от границы — ${sightRange(state)}. В «Улучшениях» изучите картографию, чтобы видеть дальше. Радиус дозорной башни — ${towerRadius(state)}. Дальние клетки можно осмотреть бесплатно. Исследовать можно клетки, соседние с открытыми. Цены на карте можно скрыть в настройках. Чем дальше от поместья, тем больше очков нужно для открытия. Лес и река могут потребовать больше работы, чем луг. За очко вы платите 100 золота, с каждым рангом «Землемеров» на 2 меньше. С 5-го уровня покупайте силу в «Артели мастеров». Удерживайте клетку или кнопку, чтобы повторять действие. Разведка остановится при открытии или нехватке золота. За последний шаг вы платите только по остатку. Откройте «Ресурсы» и выберите «Сила клика», чтобы увидеть расчёт и выбрать, что показывать на карте — цену нажатия или весь остаток.</li>
   <li><strong>Выберите участок.</strong> Нажмите «Земли», затем открытую клетку. Прокрутите список в карточке или откройте «Построить здесь». На лугу можно посадить лес и строить дома, на холме — поставить башню. На чертеже видна цена. Для покупки за гемы остаётся один шаг — подтвердить сумму. С уровня 4 в меню есть режим быстрой стройки для нескольких участков.</li>
   <li><strong>Проверяйте запасы.</strong> Нажмите на сундук вверху. Справа от количества еды и древесины указан лимит хранения, ниже — поступление за 9 секунд. Нажмите на строку, чтобы узнать подробности.</li>
@@ -1787,11 +1911,13 @@ $("#help").addEventListener("click", () =>
   <li><strong>Подтвердите действие.</strong> Для стройки или сноса дома нажмите на клетку ещё раз или воспользуйтесь карточкой. Дорогу можно убрать и в режиме «Дорога», даже без связи с поместьем.</li>
   <li><strong>Освободите клетку.</strong> Выберите постройку, дорогу, мост или пшеничное поле в режиме «Земли». В карточке можно посмотреть последствия сноса и подтвердить его. Затраченные ресурсы не возвращаются. Поместье и деревни защищены.</li>
   <li><strong>Расчистите несколько клеток.</strong> Выберите топор «Снос» на карте. В этом режиме каждое нажатие сразу убирает доступный объект, включая ферму, дорогу и мост. Плата за работы на холме сохраняется. Чтобы выйти, нажмите на топор ещё раз, нажмите Esc или правую кнопку мыши.</li>
+  <li><strong>Исследуйте находки.</strong> В «Статистике» нажмите «Находки на карте», чтобы перейти к видимым объектам. Сундук открывается в конце разведки. У руин и обломков есть отдельная кнопка разбора с ценой и наградой. На вкладке «За просмотр» можно проверить награды без рекламы.</li>
   <li><strong>Следите за запасами.</strong> С 6-го уровня выберите «Еда» в меню «Ресурсы», чтобы увидеть норму для ваших жителей. Знак ≈ в списке показывает, сколько еды можно накопить с текущим урожаем. С 8-го уровня там же появится древесина. Каждая лесопилка даёт 500 мест для брёвен. Большой запас даёт до +10% к доходу золота и древесины. С 7-го уровня нехватка еды снижает этот доход максимум на ${TEST_BALANCE.shortagePenalty}%. Урожай и золото за клик сохраняются.</li>
+  <li><strong>Возвращайтесь за доходом.</strong> За первый час без улучшений игра учитывает 40 полных сборов урожая с порчей. Если урожая нет, еда сохраняется. Отчёт появится через минуту отсутствия. С 20 минут можно получить ещё 50% от прироста.</li>
   <li><strong>Украсьте долину.</strong> С 3-го уровня в карточке луга можно купить фонари, цветники и колодцы за гемы. Перед оплатой вы увидите цену и остаток в казне. При сносе гемы не возвращаются.</li>
   <li><strong>Ищите старые постройки.</strong> Дозорная башня отмечает интересное место. После исследования участка восстановите часовню или мельницу. Для дохода нужна дорога. Священник ходит из часовни в ближайшее поселение. Мельница удваивает урожай каждого поля в радиусе ${WINDMILL_RADIUS} клеток, даже если сама ферма находится дальше. Бонус от нескольких мельниц на одном поле учитывается один раз. Эти постройки защищены от сноса даже до восстановления.</li>
   <li><strong>Получайте доход.</strong> Нажмите на ресурс, чтобы увидеть его источники. Выплаты приходят раз в 9 секунд. Пока вас нет, поступает ${Math.round(offlineRate(state) * 100)}% дохода за первые ${offlineCap(state) / 60} мин. Если вас не было хотя бы минуту, при возвращении вы увидите отчёт о запасах.</li></ol>
-  <p class="hint">Меняйте масштаб двумя пальцами, колесом мыши или клавишами «+» и «−». На секунду под шапкой появятся кнопки масштаба и возврата к поместью. Клавиша «0» тоже возвращает к поместью. «Вся карта» позволяет переместиться без расходов. Стрелки выбирают клетку, Enter выполняет действие. Правая кнопка мыши или Esc отменяет строительство. Чтобы снять выделение, нажмите крестик в карточке или Esc в режиме «Земли». На клетке без повторного действия можно нажать ещё раз.</p>`),
+  <p class="hint">Меняйте масштаб двумя пальцами, колесом мыши или клавишами «+» и «−». На секунду под шапкой появятся кнопки масштаба и возврата к поместью. Клавиша «0» тоже возвращает к поместью. Чтобы перейти к другому участку бесплатно, нажмите «Ресурсы», затем «Земли» и выберите место на карте. Стрелки выбирают клетку, Enter выполняет действие. Правая кнопка мыши или Esc отменяет строительство. Чтобы снять выделение, нажмите крестик в карточке или Esc в режиме «Земли». На клетке без повторного действия можно нажать ещё раз.</p>`),
 );
 $("#settings").addEventListener("click", () => {
   if (tool === "clear") setTool("inspect");
@@ -1808,7 +1934,7 @@ $("#settings").addEventListener("click", () => {
     return;
   }
   modal(
-    `${systemHeading("Настройки", "/icons/settings.svg")}${preferences}<section class="save-files"><h3>Сохранение</h3><p class="map-edition">${getTile(state, 0, 0)?.biome ? "Новая карта · Долина " + state.worldSeed : "Сохранён стартовый участок прежней карты. Чтобы начать в новой долине, выберите «Начать новую историю»."}</p><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label secondary">Загрузить сохранение ${icon("arrow")}<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?demo=art&level=${Math.min(11, state.level)}">Деревня и столица · уровни 1–11</a><a class="secondary" href="?gallery=towns">Архив эскизов до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p></section>`,
+    `${systemHeading("Настройки", "/icons/settings.svg")}${preferences}<section class="save-files"><h3>Сохранение</h3><p class="map-edition">${getTile(state, 0, 0)?.biome ? "Новая карта · Долина " + state.worldSeed : "Сохранён стартовый участок прежней карты. Чтобы начать в новой долине, выберите «Начать новую историю»."}</p><p>Игра сохраняется каждые 5 секунд и после строительства. Прогресс хранится только в этом браузере. Мир ${WORLD_SIZE}×${WORLD_SIZE}. Открыто земель — ${number(state.explored)}. Когда вы подойдёте к краю участка на ${CHART_MARGIN} клеток, карта расширится.</p><button id="export" class="primary">Скачать сохранение ${icon("arrow")}</button><p class="hint">Копия сохранения пригодится при очистке данных браузера. Импорт доступен ниже.</p>${previousMap ? '<button id="backup-map" class="secondary">Скачать карту до обновления 2×2</button>' : ""}<label class="import-label secondary">Загрузить сохранение ${icon("arrow")}<input id="import" type="file" accept=".json,application/json" /></label><a class="secondary" href="?demo=art&level=${Math.min(11, state.level)}">Деревня и столица · уровни 1–11</a><a class="secondary" href="?gallery=stone&amp;level=12">Каменные поселения · уровни 12–23</a><a class="secondary" href="?gallery=towns">Архив эскизов до 20-го уровня</a><hr><a id="reset" class="danger-button" href="?new=1">Начать новую историю</a><p class="hint">После подтверждения игра удалит текущую партию и её резервную копию из этого браузера.</p></section>`,
   );
   function download(data: string, filename: string) {
     const url = URL.createObjectURL(
@@ -1931,6 +2057,8 @@ function menuContent() {
     return plan ? roadPanel(state, plan, true) : "<p>Нет доступного пути.</p>";
   }
   if (panel === "site") return siteMenu(state, selected, quick);
+  if (panel === "finds" || panel === "rewards")
+    return findCabinet(state, panel === "rewards", Date.now(), findPage);
   if (panel === "stats") return realmStats(state);
   if (panel === "improve") return improvementsMenu(state);
   return panel ? resourcePanel(state, panel, demo?.name === "food") : "";
@@ -1949,6 +2077,12 @@ function showMenu(
       menu === "planting")
   )
     setTool("inspect");
+  if (menu === "finds" || menu === "rewards") {
+    if (tool === "clear") setTool("inspect");
+    tick();
+    findPage = 0;
+    refreshFinds(lastTick, (lastReport ?? stats(state)).villages);
+  }
   if (menu === "gems") {
     tick();
     treasury = view;
@@ -1980,6 +2114,7 @@ function updateMenu() {
     const preset = document.activeElement?.getAttribute("data-food");
     const trial = document.activeElement?.getAttribute("data-trial");
     $("#modal-body").innerHTML = html;
+    if (panel === "rewards") showTimers($("#modal-body"), Date.now());
     if (panel === "gems") shopTimers($("#modal-body"), Date.now());
     fillArt();
     if (gemFocus)
@@ -2006,6 +2141,8 @@ $("#modal").addEventListener("close", () => {
     if (panel === "pave") pickedBend = undefined;
     if (panel === "site") $("#modal-body").replaceChildren();
     panel = undefined;
+    pendingWatch = undefined;
+    returnNotice = undefined;
     presentReturn();
   }
 });
@@ -2065,9 +2202,115 @@ function openSupplies(e: Event) {
 }
 $("#quest-content").addEventListener("click", openSupplies);
 $("#tile-detail").addEventListener("click", openSupplies);
+function refreshFinds(now: number, villages: number) {
+  const nav = $<HTMLButtonElement>("#open-finds");
+  if (!state.finds) {
+    nav.hidden = true;
+    return;
+  }
+  const offer = refreshMerchant(
+    state,
+    now,
+    villages,
+    state.resources.gold < 100,
+  );
+  nav.hidden =
+    state.level < 3 &&
+    !offer &&
+    !state.finds.opened &&
+    state.finds.progress < 1;
+  nav.classList.toggle("has-offer", !!offer);
+  const title = offer ? slotName(offer.id) : "Находки и награды";
+  if (nav.title !== title) nav.title = title;
+}
+$("#open-finds").addEventListener("click", () =>
+  showMenu(state.rewards?.offer ? "rewards" : "finds"),
+);
+function startWatch(id: RewardQuote["id"]) {
+  tick();
+  const q = rewardQuote(
+    state,
+    id,
+    lastTick,
+    id === 16
+      ? { receipt: returnNotice?.receipt }
+      : id === 31
+        ? { tile: selected }
+        : {},
+  );
+  if (q.error) {
+    if (id === 31) return fail(q.error);
+    if (id === 16 && returnNotice) return renderReturn(returnNotice);
+    return showMenu("rewards");
+  }
+  watchBack = id === 16 ? "return" : id === 31 ? "map" : "rewards";
+  pendingWatch = q;
+  modal(watchDialog(state, q));
+}
+function cancelWatch() {
+  pendingWatch = undefined;
+  if (watchBack === "return" && returnNotice) return renderReturn(returnNotice);
+  if (watchBack === "rewards") return showMenu("rewards");
+  $<HTMLDialogElement>("#modal").close();
+}
 $("#modal-body").addEventListener("click", (e) => {
   const button = (e.target as Element).closest("button");
   if (!button || button.disabled) return;
+  const data = button.dataset;
+  if (data.cabinet === "finds" || data.cabinet === "rewards")
+    return showMenu(data.cabinet);
+  if (panel === "finds" && data.findPage !== undefined) {
+    findPage = Math.max(0, Number(data.findPage));
+    updateMenu();
+    $("#modal").scrollTop = 0;
+    return;
+  }
+  if (panel === "finds" && data.locate) {
+    const [x, y] = data.locate.split(",").map(Number);
+    const t = getTile(state, x, y);
+    if (!t?.find || (!t.revealed && scene.sightAt(t) === undefined)) return;
+    $<HTMLDialogElement>("#modal").close();
+    setTool("inspect");
+    scene.focusOn(t);
+    return;
+  }
+  if (panel === "rewards" && data.decline !== undefined) {
+    tick();
+    if (declineMerchant(state, lastTick)) save();
+    render(lastReport);
+    return;
+  }
+  if (panel === "rewards" && data.skips && SKIP_PACKS[Number(data.skips)]) {
+    return modal(skipDialog(Number(data.skips)));
+  }
+  if (data.buySkips) {
+    tick();
+    if (buySkips(state, Number(data.buySkips))) {
+      save();
+      render(lastReport);
+    }
+    return showMenu("rewards");
+  }
+  const slot = Number(data.watch);
+  if (isReward(slot)) return startWatch(slot);
+  if (data.cancelWatch !== undefined || data.again !== undefined)
+    return cancelWatch();
+  if (data.finishOk !== undefined) {
+    $<HTMLDialogElement>("#modal").close();
+    return;
+  }
+  if (data.finish && pendingWatch) {
+    const q = pendingWatch;
+    pendingWatch = undefined;
+    tick();
+    const result = finishReward(state, q, lastTick, data.finish === "skip");
+    if (result) {
+      if (result.id === 16) returnNotice = undefined;
+      changed();
+    }
+    modal(watchResult(result));
+    return;
+  }
   if (panel === "planting" && button.dataset.plant) {
     const level = Number(button.dataset.plant) as ForestLevel;
     if (!plantableForests(state).includes(level)) return;
@@ -2354,15 +2597,27 @@ $("#modal-body").addEventListener("click", (e) => {
 });
 function displayCharges() {
   const b = $<HTMLButtonElement>("#charge-action");
-  b.hidden = !state.gems.charges || !!state.powerTrial;
+  const enhanced = state.rewards?.clicks && !state.chargeMode;
+  b.hidden = !(state.gems.charges || enhanced) || !!state.powerTrial;
   if (b.hidden) return;
-  b.setAttribute("aria-pressed", String(!!state.chargeMode));
-  b.title = `${state.chargeMode ? "Выключить" : "Включить"} супернажатия ×5 · Осталось ${number(state.gems.charges)}`;
+  b.setAttribute("aria-pressed", String(!!state.chargeMode || !!enhanced));
+  $("#charge-action span").textContent = enhanced
+    ? "×" + merchantPower(state)
+    : "×5";
+  b.title = enhanced
+    ? `Усиленных нажатий осталось ${state.rewards!.clicks}`
+    : `${state.chargeMode ? "Выключить" : "Включить"} супернажатия ×5 · Осталось ${number(state.gems.charges)}`;
   b.setAttribute("aria-label", b.title);
-  $("#charge-action strong").textContent = number(state.gems.charges);
+  $("#charge-action strong").textContent = number(
+    enhanced ? state.rewards!.clicks : state.gems.charges,
+  );
 }
 
 function switchCharges() {
+  if (!state.gems.charges && state.rewards?.clicks)
+    return toast(
+      `Сила ×${merchantPower(state)} · Осталось нажатий ${state.rewards.clicks}`,
+    );
   if (!state.gems.charges || state.powerTrial) return;
   if (state.chargeMode) delete state.chargeMode;
   else state.chargeMode = true;
@@ -2376,6 +2631,11 @@ function switchCharges() {
 }
 $("#charge-action").addEventListener("click", switchCharges);
 const renderResources = bindResourceHeader((id) => {
+  if (id === "lands") {
+    scene.toggleOverview();
+    $("#game").focus({ preventScroll: true });
+    return;
+  }
   if (MATERIALS.includes(id as Material)) {
     currentMaterial = id as Material;
     return showMenu("material");
@@ -2498,6 +2758,19 @@ let shopSecond = -1;
 const narrowScreen = matchMedia("(pointer: coarse), (max-width: 760px)");
 function updateTime() {
   if (hiddenSince !== null) return;
+  const now = Date.now();
+  if (findSecond !== Math.floor(now / 1000)) {
+    findSecond = Math.floor(now / 1000);
+    if (lastReport && gemDay(now) === state.gems.day) {
+      const old = state.rewards?.offer;
+      refreshFinds(now, lastReport.villages);
+      if (
+        panel === "rewards" &&
+        (old !== state.rewards?.offer || showTimers($("#modal-body"), now))
+      )
+        updateMenu();
+    }
+  }
   if (
     panel === "gems" &&
     $<HTMLDialogElement>("#modal").open &&
@@ -2514,7 +2787,11 @@ function updateTime() {
     }
   }
   const elapsed = state.tickMs + Math.max(0, Date.now() - lastTick);
-  if (elapsed >= 1000 * TICK_SECONDS || gemDay(Date.now()) > state.gems.day) {
+  if (
+    elapsed >= 1000 * TICK_SECONDS ||
+    gemDay(Date.now()) > state.gems.day ||
+    (state.rewards?.incomeMs && Date.now() - lastTick >= state.rewards.incomeMs)
+  ) {
     tick();
     render(lastReport);
   }
@@ -2544,7 +2821,11 @@ function updateTime() {
 updateTime();
 setInterval(updateTime, narrowScreen.matches ? 250 : 100);
 function suspendPlay() {
-  if (hiddenSince !== null) return;
+  if (hiddenSince !== null) {
+    // A failed visibilitychange write can still succeed on pagehide.
+    if (!storageAvailable && saveKey) save();
+    return;
+  }
   releaseHold();
   hideZoom();
   disarmTap();
@@ -2552,16 +2833,26 @@ function suspendPlay() {
   hiddenSince = lastTick;
   save();
 }
+function resumeCurrentRun() {
+  try {
+    if (campaignChanged()) {
+      location.reload();
+      return false;
+    }
+  } catch {
+    // Continue in memory. The save handler reports unavailable storage.
+  }
+  return true;
+}
 function resumePlay() {
-  if (document.hidden) return;
+  if (document.hidden || !resumeCurrentRun()) return;
   if (hiddenSince !== null) {
     lastTick = Date.now();
-    const away = (lastTick - hiddenSince) / 1000;
     hiddenSince = null;
     if (startGemDay(state, lastTick)) treasuryMessage = "";
-    const { receipt } = settleOffline(state, away);
-    scene.rechargeMeters();
+    const { receipt } = settleReturn(state, lastTick);
     save();
+    scene.rechargeMeters();
     render();
     if (!demo && receipt.away >= RETURN_NOTICE_SECONDS) showReturn(receipt);
   }
@@ -2572,20 +2863,10 @@ document.addEventListener("visibilitychange", () => {
   else resumePlay();
 });
 if (!demo && saveKey) {
-  // A different tab started over. Also check pages restored from the
-  // back/forward cache, which can miss storage notifications.
-  const resumeCurrentRun = () => {
-    try {
-      if (activeSaveKey(localStorage) !== saveKey) location.reload();
-    } catch {
-      // The regular save handler reports unavailable browser storage.
-    }
-  };
+  // Two visible windows can trade focus without a visibilitychange.
+  window.addEventListener("focus", resumeCurrentRun);
   window.addEventListener("storage", (e) => {
     if (e.key === ACTIVE_RUN) resumeCurrentRun();
-  });
-  window.addEventListener("pageshow", (e) => {
-    if (e.persisted) resumeCurrentRun();
   });
 }
 // Mobile browsers can deliver both this pair and visibilitychange.

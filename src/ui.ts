@@ -1,3 +1,8 @@
+import { findsLink } from "./find-cabinet.ts";
+import { bonusGold } from "./reward-data.ts";
+import { foodLoss, spoilUnits } from "./food-cycles.ts";
+import { findName } from "./find-data.ts";
+import { previewFind, salvageCard, obeliskCard } from "./find-ui.ts";
 import { villageScope } from "./town-scope.ts";
 import { mountainTexture, quarryTexture } from "./biome-art";
 import { gemYield, BIOME_NAME } from "./realms.ts";
@@ -231,13 +236,18 @@ function upgradeNeeds(s: State, cost: Resources, harvest: number) {
       harvest,
       cost.food,
       foodDecay(s),
+      s,
     );
     const needed = fieldsForStock(cost.food, foodDecay(s));
     advice +=
       `<span>В амбаре ${number(s.resources.food)} из ${cost.food}.</span> ` +
       (remaining === null
         ? `<span>Урожай ${rateNumber(harvest)} из ${needed} еды. Расширьте угодья.</span>`
-        : `<span>Урожая хватает. Урожаев до цели — ${remaining}.</span>`);
+        : `<span>Урожая хватает. Урожаев до цели — ${remaining}.${
+            remaining > 40 && harvest <= cost.food * foodDecay(s)
+              ? ` Для более быстрого сбора увеличьте урожай до ${Math.floor(cost.food * foodDecay(s)) + 1} еды за цикл.`
+              : ""
+          }</span>`);
   }
   return `<div id="upgrade-needs" role="status"><strong>Не хватает ${shortages.join(", ")}</strong>${advice}</div>`;
 }
@@ -375,7 +385,7 @@ function housePanel(s: State, t: Tile, info: Info) {
   if (p.delta.food < 0) {
     const target = upgradeCost(s).food;
     const short =
-      harvestsToStock(s.resources.food, p.harvest, target, foodDecay(s)) ===
+      harvestsToStock(s.resources.food, p.harvest, target, foodDecay(s), s) ===
       null;
     const warning = short
       ? `Урожай ${rateNumber(p.harvest)} · Для уровня нужно ${fieldsForStock(target, foodDecay(s))} еды за 9 сек`
@@ -696,7 +706,18 @@ export function tilePanel(
     };
   }
   if (t.revealed && tool !== "road") t = townCentre(s, t);
-  if (t.revealed && !t.building && t.terrain === "water" && (tool === "inspect" || tool === "road")) {
+  if (t.revealed && t.find && tool === "inspect") {
+    if (t.find === "monument") return obeliskCard();
+    const card = salvageCard(s, t, info.income.gold);
+    if (card) return card;
+  }
+  if (
+    t.revealed &&
+    !t.find &&
+    !t.building &&
+    t.terrain === "water" &&
+    (tool === "inspect" || tool === "road")
+  ) {
     const plans = bridgePlans(s, t, start);
     if (plans.length)
       return {
@@ -748,6 +769,7 @@ export function tilePanel(
     const actions = `<button id="do-action" class="primary" data-action="route" ${paymentAttrs(!!error, plan && !plan.earthworks.locked ? { gold: plan.price } : undefined)}>${button} ${plan?.price ? amount(coins(plan.price)) : icon("arrow")}</button>${error ? `<p class="action-hint">${error}</p>` : ""}`;
     return {
       title: heading,
+      yieldPanel: "",
       description:
         "Выберите две точки. Для пути с поворотом сравните два маршрута. Через одно здание проезд бесплатный. Между двумя нужна дорога. Мост строится через одну клетку воды.",
       tag: plan?.turn ? "С поворотом" : "Дороги и мосты",
@@ -767,6 +789,7 @@ export function tilePanel(
     if (sight === undefined) {
       return {
         title: "Земля в тумане",
+        yieldPanel: "",
         tag: "Густой туман",
         kicker: "РАССТОЯНИЕ " + distance(t),
         description: `Обзор от границы — ${sightRange(s)}. Расширяйте его в «Улучшениях» или постройте дозорную башню.`,
@@ -822,6 +845,14 @@ export function tilePanel(
         : sight === 1
           ? "На границе"
           : `До владений · ${sight} кл.`;
+    if (t.find) {
+      ({ title, description, yieldPanel } = previewFind(
+        s,
+        t,
+        info.income.gold,
+      ));
+      if (done) tag = "Разведка идёт";
+    }
     cost = price;
     detail =
       meter(
@@ -1147,6 +1178,13 @@ export function tilePanel(
         description = plans.length
           ? "На жиле можно построить одну шахту. Снести её нельзя."
           : `Добыча золота откроется на уровне ${UNLOCK.mine}.`;
+      }
+      if (t.find === "abandoned") {
+        title = findName(t.find);
+        description =
+          "После ремонта шахта добывает золото у дороги. Вместо ремонта можно построить новую шахту.";
+        tag = "Требуется ремонт";
+        detail += `<button type="button" class="secondary repair-find" data-watch="31" ${s.level < 5 ? "disabled" : ""}>Починить шахту <small>${s.level < 5 ? "С уровня 5" : "За просмотр"}</small></button>`;
       }
       if (isMountain(t) && !plans.length && s.level < MOUNTAIN_LEVEL)
         description = "Пока строить на горе нельзя. Проведите дорогу в обход.";
@@ -1529,7 +1567,7 @@ export function realmStats(s: State) {
     <div class="resource-body">
       <div class="production"><span>Доход долины</span><strong>За ${TICK_SECONDS} сек</strong></div>
       <div class="resource-paper">
-        ${row("gold", "Золото", "+" + rateNumber(info.income.gold))}
+        ${row("gold", "Золото", "+" + rateNumber(bonusGold(s, info.income.gold)))}
         ${s.level >= UNLOCK.farm ? row("food", "Урожай", "+" + rateNumber(info.income.food)) : ""}
         ${s.level >= UNLOCK.lumber ? row("wood", "Древесина", "+" + rateNumber(info.income.wood)) : ""}
       </div>
@@ -1542,6 +1580,7 @@ export function realmStats(s: State) {
         ${row("tools/improve", "Уровни улучшений", number(ranks))}
         ${row("strength", "Клики по поселениям", number(clicks))}
       </div>
+      ${s.finds ? findsLink() : ""}
       ${stockLink(s)}
     </div></section>`;
 }
@@ -1777,22 +1816,28 @@ function foodPanel(s: State, info: Info, demo: boolean) {
   } = info;
   const maxBonus = TEST_BALANCE.surplusBonus;
   const decay = foodDecay(s);
-  const loss = Math.floor(s.resources.food * decay);
+  const loss = foodLoss(s);
   // With rounded spoilage it can take one more field to reach a reserve
   // from below than to maintain it once it is in the granary.
   const target =
-    stock < normal || income.food < Math.floor(normal * decay)
+    stock < normal ||
+    income.food < spoilUnits(normal, decay * 1000, false, s.premiumFood)
       ? normal
       : abundant;
   // Workers can add a quarter unit. A harvest below the whole-field
   // recommendation can still fill the granary if it exceeds spoilage.
   const missing =
     stock < target
-      ? harvestsToStock(s.resources.food, income.food, target, foodDecay(s)) ===
-        null
-        ? fieldsForStock(target, foodDecay(s)) - income.food
+      ? harvestsToStock(
+          s.resources.food,
+          income.food,
+          target,
+          foodDecay(s),
+          s,
+        ) === null
+        ? Math.max(1, fieldsForStock(target, foodDecay(s)) - income.food)
         : 0
-      : Math.floor(target * decay) - income.food;
+      : spoilUnits(target, decay * 1000, false, s.premiumFood) - income.food;
   const goal = target === normal ? "нормы" : "бонуса +" + maxBonus + "%";
   const tip =
     missing > 0
@@ -1839,7 +1884,7 @@ function foodPanel(s: State, info: Info, demo: boolean) {
         )
         .join("")}
     </div>
-    <p>Жителей — ${number(population)}. Норма — 1 еда на ${TEST_BALANCE.residentsPerFood} жителей. Порча — ${Math.round(decay * 100)}% запаса до сбора с округлением вниз.</p>
+    <p>Жителей — ${number(population)}. Норма — 1 еда на ${TEST_BALANCE.residentsPerFood} жителей. До сбора портится ${s.improvements.cellar ? "1%" : "от 4,5 до 5,5%"} запаса.${s.premiumFood ? ` Куплено за гемы · ${number(s.premiumFood)}. Когда останется столько или меньше, порчи не будет.` : ""}</p>
     <p>${s.level === UNLOCK.farm ? "На этом уровне доход защищён. " : ""}С ${UNLOCK.farm + 1}-го уровня штраф за нехватку еды до ${TEST_BALANCE.shortagePenalty}%. Урожай и золото за клик сохраняются.</p>
     </div>
     <div class="granary-column">
@@ -1905,8 +1950,9 @@ export function resourcePanel(
   return `<section class="resource-dialog" data-book="${id}">
     ${resourceHeading(id, resourceNames[id], number(total))}
     <div class="resource-body">
-      ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за ${TICK_SECONDS} сек</strong><span>${id === "wood" ? "Заготовка" : "Доход долины"}</span></div>`}
-      ${breakdown(info, id)}
+      ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(id === "gold" ? bonusGold(s, income.gold) : income[id])} за ${TICK_SECONDS} сек</strong><span>${id === "wood" ? "Заготовка" : "Доход долины"}</span></div>`}
+      ${breakdown(info, id, s)}
+      ${id === "gold" && s.level >= 3 ? findsLink(true) : ""}
       ${resourceNote(s, id, info)}
       ${stockLink(s)}
       ${
@@ -2020,6 +2066,7 @@ const sourceLabels: Record<keyof Info["sources"], [string, string]> = {
   villages: ["Деревни", '<img src="/icons/resources/village.png" alt="">'],
   houses: ["Дома", '<img src="/icons/resources/house.png" alt="">'],
   woodland: ["Все открытые леса", resourceImage("tools/forest")],
+  monuments: ["Древний обелиск", '<img src="/art/finds/monument.png" alt="">'],
   mines: ["Золотые шахты", '<img src="/icons/resources/mine.png" alt="">'],
   royalMines: [
     "Королевские шахты",
@@ -2039,7 +2086,7 @@ const sourceLabels: Record<keyof Info["sources"], [string, string]> = {
   ledger: ["Книга сборщика", '<img src="/icons/studies/ledger.png" alt="">'],
 };
 
-function breakdown(info: Info, id: keyof Resources | "population") {
+function breakdown(info: Info, id: keyof Resources | "population", s?: State) {
   const lines: Array<[string, string, number, string?]> = [];
   if (id === "population") {
     const villagePeople = info.villagePopulation;
@@ -2064,7 +2111,19 @@ function breakdown(info: Info, id: keyof Resources | "population") {
         info.supply.percent > 0 ? "bonus" : "penalty",
       ]);
   }
-  const total = id === "population" ? info.population : info.income[id];
+  const total =
+    id === "population"
+      ? info.population
+      : s && id === "gold"
+        ? bonusGold(s, info.income.gold)
+        : info.income[id];
+  if (id === "gold" && total !== info.income.gold)
+    lines.push([
+      "Тройной доход",
+      resourceImage("gold"),
+      total - info.income.gold,
+      "bonus",
+    ]);
   const signed = (qty: number) => {
     if (qty < 0 && qty > -0.5) return "− менее 1";
     const sign = qty < 0 ? "−" : id === "population" ? "" : "+";

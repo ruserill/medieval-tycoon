@@ -1,3 +1,14 @@
+import {
+  keepsTimberPlan,
+  PIG_HOUSE,
+  LAST_HAY,
+  GARDEN_START,
+  FOUNTAIN_START,
+  EAST_BED,
+  STONE_END,
+  isStoneTown,
+  stoneLots,
+} from "./stone-town";
 import { farmstead } from "./iso-town";
 import type Phaser from "phaser";
 import { TOWN_GROUND, TOWN_HEIGHT, TOWN_WIDTH } from "./town-art";
@@ -102,7 +113,23 @@ function lanes(
         );
     }
   }
-  if (iso && level <= 11) {
+  if (iso && isStoneTown(level) && !keepsTimberPlan(capital, level)) {
+    // Meet both doorsteps with one fork. The central apron is left open.
+    const { main, wing } = stoneLots(capital, level);
+    const hub: Point = [5, 11];
+    patch(...hub, capital ? 20 : 14);
+    const door: Point = [
+      main.x + main.right / 2,
+      main.y - Math.floor(main.right / 4),
+    ];
+    const side: Point = [
+      wing.x - wing.left / 2,
+      wing.y - Math.floor(wing.left / 4),
+    ];
+    trail(capital ? 11 : 9, [-24, 35], [-9, 27], hub, door);
+    trail(capital ? 9 : 7, hub, [20, 6], side);
+    trail(6, hub, [18, 4]);
+  } else if (iso && (level <= 11 || keepsTimberPlan(capital, level))) {
     const { house: home, barn, hay } = farmstead(capital, level);
     if (capital) {
       // A broad parade ground, with the two gables facing the common hearth.
@@ -136,7 +163,7 @@ function lanes(
         trail(8, [28, 5], [34, -3], [36, -11]);
       }
     }
-    if (level >= 6) {
+    if (level >= 6 && (!capital || level < FOUNTAIN_START)) {
       patch(hay.x + 1, hay.y - 7, 22);
       trail(7, [23, 5], [hay.x, hay.y - 6]);
     }
@@ -209,6 +236,7 @@ function lanes(
     if (roads & (1 << 6)) trail(width, [-72, -12], [-56, -4], [-47, 1]);
     if (roads & LEFT) trail(width, [-47, 1], [-29, 3], [-18, -2]);
   }
+  const paved = iso && isStoneTown(level) && level >= 17;
   for (let y = -48; y < 48; y++)
     for (let x = -half(y); x < half(y); x++) {
       const dist = edge[(y + 48) * 192 + x + 96];
@@ -239,6 +267,29 @@ function lanes(
         }
       }
       if (d > 0) continue;
+      // Paving ends a few steps inside the green. Keep all eight road
+      // thresholds intact, right down to their shoulders.
+      if (paved && inset > 7 && d < -2.4 && Math.abs(x) < 60) {
+        const a = x + 2 * y + 192,
+          b = 2 * y - x + 192;
+        const row = Math.floor(b / 9);
+        const block = a + (row & 1 ? 7 : 0);
+        const tone = fleck(Math.floor(block / 15), row);
+        if (d < -5 || tone > 119) {
+          const colour =
+            b % 9 < 2 || block % 15 < 2
+              ? "#b49376"
+              : b % 9 >= 7
+                ? "#f5dba5"
+                : tone > 185
+                  ? "#e4c49d"
+                  : tone > 100
+                    ? "#dec199"
+                    : "#ebcfa7";
+          dot(x, y, colour);
+          continue;
+        }
+      }
       const grain = fleck(x, y);
       const ink =
         d > -0.9
@@ -304,7 +355,12 @@ function flowers(dot: Stamp, x: number, y: number) {
   dot(x + 3, y - 2, "#d5e75f", 1, 2);
 }
 
-function enclosure(dot: Stamp, entrances: number) {
+function enclosure(
+  dot: Stamp,
+  entrances: number,
+  stone: boolean,
+  tall = false,
+) {
   function side(
     horizontal: number,
     front: boolean,
@@ -315,9 +371,46 @@ function enclosure(dot: Stamp, entrances: number) {
     const step = (x: number, z: number, ink: string, width = 1, height = 1) => {
       const y =
         (front ? 1 : -1) * (46 - Math.floor((x + Math.floor(width / 2)) / 2));
-      dot(horizontal > 0 ? x : -x - width, y - z, ink, width, height);
+      // One extra course of masonry on the keep's perimeter.
+      const rise = tall && z >= 4 ? 2 : 0;
+      const extra = rise && z - height < 4 ? 2 : 0;
+      dot(
+        horizontal > 0 ? x : -x - width,
+        y - z - rise,
+        ink,
+        width,
+        height + extra,
+      );
     };
     function rails(start: number, end: number) {
+      if (stone) {
+        // No wider than the oak fence. Cool return faces and long pale
+        // capstones keep the border distinct from the paved footpath.
+        for (let x = start; x < end; x += 2) {
+          step(x, 0, "#53752b", 2);
+          step(x, 1, "#493640", 2);
+          step(x, 4, lit ? "#d3c2b4" : "#978b94", 2, 3);
+          if (tall) {
+            step(x, 3, lit ? "#b29380" : "#716371", 2);
+            if ((x - start) % 8 === 0)
+              step(x, 3, lit ? "#b29380" : "#716371", 1, 2);
+          }
+          step(x, 5, lit ? "#87757a" : "#604d58", 2);
+          step(x, 6, lit ? "#fff1cd" : "#e3d5c0", 2);
+          step(x, 7, "#65505a", 2);
+          if ((x - start) % 8 === 4)
+            step(x, 4, lit ? "#998380" : "#695a67", 1, 3);
+          if ((x - start) % 12 === 0) step(x, 6, "#a39594");
+        }
+        for (const x of [start, end]) {
+          if (end - start < 8 && x !== 0 && x !== 92) continue;
+          step(x - 2, 8, "#493640", 4, 9);
+          step(x - 1, 7, lit ? "#d3c2b4" : "#978b94", 2, 6);
+          step(x - 1, 4, "#65505a", 2);
+          step(x - 2, 8, "#fff1cd", 3);
+        }
+        return;
+      }
       for (let x = start; x < end; x += 2) {
         step(x, 0, "#53752b", 2);
         step(x, 2, "#693921", 2);
@@ -367,18 +460,73 @@ export function paintCourtyard(
     c.fillStyle = ink;
     c.fillRect(x, y, w, h);
   };
+  const soft = (
+    x: number,
+    y: number,
+    rx: number,
+    ry: number,
+    colour: string,
+  ) => {
+    for (let j = -ry; j <= ry; j++) {
+      const w = Math.round(rx * Math.sqrt(1 - (j / (ry + 0.35)) ** 2));
+      dot(x - w, y + j, colour, w * 2 + 1);
+    }
+  };
   meadow(dot, pedestal);
   lanes(dot, capital, level, iso, roads);
-  if (level <= 11) {
+  if (iso && capital && isStoneTown(level) && level >= FOUNTAIN_START)
+    soft(19, 18, 13, 6, "#786245");
+  if (iso && isStoneTown(level) && !keepsTimberPlan(capital, level)) {
+    // All cast shadows belong to the ground plane. Composite structures,
+    // the fence and moving characters only after the floor is complete.
+    if (capital) {
+      footing(dot, -51, 9, 16, 8);
+      soft(-34, 28, 5, 2, "#93613b");
+      soft(-7, 41, 5, 2, "#93613b");
+    } else {
+      footing(dot, -73, 1, 9, 13);
+      if (level >= GARDEN_START) footing(dot, 25, 23, 14, 16);
+      if (level <= LAST_HAY) {
+        if (level === 18) footing(dot, -34, 1, 17, 11);
+        const { hay } = farmstead(false, level);
+        footing(dot, hay.x, hay.y, hay.w, hay.d);
+      }
+      soft(-33, 18, 10, 4, "#64803b");
+    }
+    if (capital && level === STONE_END) {
+      const { x, y, w, d } = EAST_BED;
+      for (let u = 0; u <= w; u++)
+        for (let v = 0; v <= d; v++)
+          dot(x + v - u + 1, y + 1 - Math.floor((u + v) / 2), "#6e7636", 2);
+    }
+    for (const { x, y, left, right } of Object.values(
+      stoneLots(capital, level),
+    ))
+      footing(dot, x, y, left, right);
+    if (
+      !capital &&
+      level > LAST_HAY &&
+      level < GARDEN_START &&
+      !(roads & (1 << 3))
+    )
+      flowers(dot, 27, 21);
+    if (!capital && !(roads & LEFT)) flowers(dot, -52, 9);
+  } else if (level <= 11 || keepsTimberPlan(capital, level)) {
     if (iso) {
       const { house: home, barn, hay } = farmstead(capital, level);
       footing(dot, home.x, home.y, home.d, home.w);
-      if (level >= 8) footing(dot, home.x - 25, home.y - 1, 17, 11);
+      if (capital && level === 18) footing(dot, -51, 9, 16, 8);
+      else if (level >= 8) footing(dot, home.x - 25, home.y - 1, 17, 11);
       if (capital || level >= 9) footing(dot, barn.x, barn.y, barn.w, barn.d);
-      if (level >= 6) footing(dot, hay.x, hay.y, hay.w, hay.d);
+      if (level >= 6 && (!capital || level < FOUNTAIN_START))
+        footing(dot, hay.x, hay.y, hay.w, hay.d);
       if (capital && level < 8 && !(roads & LEFT)) flowers(dot, -68, 2);
       if (capital && level < 11 && !(roads & RIGHT)) flowers(dot, 70, 2);
       if (!capital) {
+        if (level >= PIG_HOUSE) {
+          footing(dot, -73, 1, 9, 13);
+          soft(-33, 18, 10, 4, "#64803b");
+        }
         if (!(roads & LEFT)) flowers(dot, -42, 6);
         if (!(roads & (1 << 3))) flowers(dot, 10, 20);
         if (level < 6) flowers(dot, 32, 14);
@@ -390,7 +538,13 @@ export function paintCourtyard(
     }
   }
   // The foot gate stays open, but only a real street widens its approach.
-  if (level >= 9) enclosure(dot, roads | (1 << 4));
+  if (level >= 9)
+    enclosure(
+      dot,
+      roads | (1 << 4),
+      iso && isStoneTown(level) && level >= 21,
+      iso && isStoneTown(level) && capital && level >= 21,
+    );
 }
 
 export function courtyardTexture(
@@ -401,7 +555,7 @@ export function courtyardTexture(
   foreground?: string,
   roads = 0,
 ) {
-  const rank = Math.min(12, level);
+  const rank = iso && isStoneTown(level) ? level : Math.min(12, level);
   const mask = roads & 255;
   const suffix = mask ? "-" + mask : "";
   const key = foreground

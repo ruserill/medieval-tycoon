@@ -1,3 +1,4 @@
+import { FOUNTAIN_START, STONE_END, PIG_HOUSE, waterJets } from "./stone-town";
 import type { Ctx, Point } from "./drawing";
 import {
   corner,
@@ -203,14 +204,21 @@ const forage = [
 ];
 const tail = [0, -1, -1, 0, 1, 1, 0, 0, 0, 0, 0, 0];
 function pasture(b: Brush, level: number, f: number) {
-  tree(b, -72, -2, 11, true, gust[f]);
+  const shelter = level >= PIG_HOUSE;
+  if (!shelter) tree(b, -72, -2, 11, true, gust[f]);
   if (level >= 5)
-    pig(b, -35, 16, {
-      nod: forage[f],
-      twitch: f === 13 || f === 15 ? 1 : f === 14 ? 2 : 0,
-      wag: tail[f % tail.length],
-      blink: f === 8 || f === 17,
-    });
+    pig(
+      b,
+      shelter ? -34 : -35,
+      shelter ? 18 : 16,
+      {
+        nod: forage[f],
+        twitch: f === 13 || f === 15 ? 1 : f === 14 ? 2 : 0,
+        wag: tail[f % tail.length],
+        blink: f === 8 || f === 17,
+      },
+      !shelter,
+    );
 }
 
 // A little robin, drawn at the same scale as the passing villagers.
@@ -362,7 +370,7 @@ function foundation(c: Ctx, capital: boolean, level: number, colour: string) {
     const image = document.createElement("canvas");
     image.width = TOWN_WIDTH;
     image.height = TOWN_HEIGHT;
-    const context = image.getContext("2d")!;
+    const context = image.getContext("2d", { willReadFrequently: true })!;
     context.translate(TOWN_WIDTH / 2, TOWN_GROUND);
     paintIsoTown(context, capital, level, colour, true, base);
     base.image = image;
@@ -386,20 +394,21 @@ export function paintTownMotion(
   const f =
     ((Math.floor(frame) % TOWN_MOTION_FRAMES) + TOWN_MOTION_FRAMES) %
     TOWN_MOTION_FRAMES;
-  if (!withYard || !f || level < 1 || level > 11)
+  if (!withYard || !f || level < 1 || level > STONE_END)
     return paintIsoTown(c, capital, level, colour, withYard);
   const b = pixelBrush(c, true);
-  const behind = !capital && (f <= 3 || f >= 21);
+  const behind = level <= 12 && !capital && (f <= 3 || f >= 21);
   if (behind) roofBird(b, level, f);
   const base = foundation(c, capital, level, colour);
   if (base.image) c.drawImage(base.image, -TOWN_WIDTH / 2, -TOWN_GROUND);
   if (capital) {
     if (base.mast) banner(b, base.mast, colour, f);
-    campfire(b, f);
+    if (level >= FOUNTAIN_START) waterJets(b, f);
+    else campfire(b, f);
     if (base.bell) chime(b, base.bell, f);
   } else {
     pasture(b, level, f);
-    lamplight(b, level, f);
-    if (!behind) roofBird(b, level, f);
+    if (level <= 17) lamplight(b, level, f);
+    if (!behind && level <= 12) roofBird(b, level, f);
   }
 }

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { demoGrowth } from "../src/demo";
 import { newGame, getTile, type State, advance } from "../src/game";
 import { serialize, SAVE_KEY } from "../src/save";
@@ -92,6 +93,194 @@ test("a cold return shows actual and capped time, and neither dismissal nor relo
   );
   await expect(page.locator("#modal")).not.toBeVisible();
   expect((await saved(page)).resources).toEqual(s.resources);
+});
+
+test("reload during the report and closing an unfinished view keep the base stock only", async ({
+  page,
+  context,
+}) => {
+  const s = demoGrowth(13);
+  s.gems = newGame(now, 17).gems;
+  s.gems.skips = 2;
+  s.improvements.cellar = 1;
+  s.resources.food = 440;
+  s.resources.wood = s.materials.stone = 0;
+  const checkStock = async (tab: Page) => {
+    await expect(tab.locator("#save-status")).toContainText("Прогресс сохранён");
+    const stored = await saved(tab);
+    expect(stored.resources).toEqual(s.resources);
+    expect(stored.materials).toEqual(s.materials);
+    expect(stored.harvests).toBe(s.harvests);
+    expect(stored.gems.skips).toBe(2);
+    expect(stored.rewards?.serial ?? 0).toBe(0);
+  };
+  await open(page, s, 3600);
+  advance(s, 3600, true);
+  await expect(page.locator("#return-ok")).toBeVisible();
+  await checkStock(page);
+  await page.reload();
+  await checkStock(page);
+  await expect(page.locator("#modal")).toBeHidden();
+
+  await background(page, true);
+  await page.clock.setFixedTime(now + 1200_000);
+  await background(page, false);
+  advance(s, 1200, true);
+  await page.locator('[data-watch="16"]').tap();
+  await expect(page.locator('[data-finish="skip"]')).toBeVisible();
+  await checkStock(page);
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await checkStock(reopened);
+  await expect(reopened.locator("#modal")).toBeHidden();
+});
+
+test("another absence while the first report is open pays once and keeps its bonus separate", async ({
+  page,
+  context,
+}) => {
+  const s = newGame(now, 17);
+  s.gems.skips = 1;
+  await open(page, s, 3600);
+  await background(page, true);
+  await page.clock.setFixedTime(now + 90_000);
+  await background(page, false);
+  await background(page, false);
+  expect((await saved(page)).resources.gold).toBe(9000 + 5200 + 130);
+  // Both tabs hold the same timestamp. Only the original confirms a bonus.
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.locator("#save-status")).toContainText("Прогресс сохранён");
+  await expect(other.locator("#modal")).toBeHidden();
+  await page.locator('[data-watch="16"]').tap();
+  await page.locator('[data-finish="skip"]').tap();
+  await background(other, true);
+  expect((await saved(other)).gems.skips).toBe(0);
+  await page.locator("[data-finish-ok]").tap();
+  await expect(page.locator(".homecoming dd")).toHaveText([
+    "1 мин",
+    "1 мин",
+    "10%",
+  ]);
+  await expect(page.locator('[data-watch="16"]')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#save-status")).toContainText("Прогресс сохранён");
+  await expect(page.locator("#modal")).toBeHidden();
+  expect(await saved(page)).toMatchObject({
+    resources: { gold: 9000 + 5200 + 130 + 2600 },
+    gems: { skips: 0 },
+    rewards: { serial: 1 },
+  });
+});
+
+test("closing the return window's tab preserves the payment when an older suspended tab comes back", async ({
+  page,
+  context,
+}) => {
+  const s = newGame(now, 17);
+  await open(page, s);
+  await background(page, true);
+
+  // The player returns once in a new tab, then again via the old document.
+  // Each absence earns its own hour. Restarting from the old clock loses one.
+  await page.clock.setFixedTime(now + 3600_000);
+  const visit = await context.newPage();
+  await visit.goto("/");
+  await expect(visit.locator("#return-ok")).toBeVisible();
+  advance(s, 3600, true);
+  expect((await saved(visit)).resources).toEqual(s.resources);
+  await visit.close();
+
+  await page.clock.setFixedTime(now + 7200_000);
+  await background(page, false);
+  await expect(page.locator("#return-ok")).toBeVisible();
+  advance(s, 3600, true);
+  expect((await saved(page)).resources).toEqual(s.resources);
+  await expect(page.locator(".homecoming dd")).toHaveText(["1 ч", "1 ч", "10%"]);
+  await page.reload();
+  await expect(page.locator("#save-status")).toContainText("Прогресс сохранён");
+  await expect(page.locator("#modal")).toBeHidden();
+  expect((await saved(page)).resources).toEqual(s.resources);
+});
+
+test("a late pagehide from another copy of the same game cannot erase a return", async ({
+  page,
+  context,
+}) => {
+  const s = newGame(now, 17);
+  await open(page, s);
+  await page.evaluate((start) => {
+    Date.now = () => start;
+  }, now);
+  const visit = await context.newPage();
+  await visit.clock.setFixedTime(now + 3600_000);
+  await visit.goto("/");
+  await expect(visit.locator("#return-ok")).toBeVisible();
+  advance(s, 3600, true);
+  expect((await saved(visit)).resources).toEqual(s.resources);
+  await background(page, true);
+  expect((await saved(visit)).resources).toEqual(s.resources);
+  await visit.reload();
+  await expect(visit.locator("#save-status")).toContainText("Прогресс сохранён");
+  await expect(visit.locator("#modal")).toBeHidden();
+  expect((await saved(visit)).resources).toEqual(s.resources);
+});
+
+test("pagehide retries a failed save without applying the return again", async ({
+  page,
+}) => {
+  await open(page, newGame(now, 17));
+  await background(page, true);
+  await page.clock.setFixedTime(now + 3600_000);
+  await page.evaluate((key) => {
+    const write = Storage.prototype.setItem;
+    let failures = 2;
+    Storage.prototype.setItem = function (k, v) {
+      if (k === key && failures-- > 0)
+        throw new DOMException("Full", "QuotaExceededError");
+      write.call(this, k, v);
+    };
+  }, SAVE_KEY);
+  await background(page, false);
+  await expect(page.locator("#return-ok")).toBeVisible();
+  await expect(page.locator("#save-status")).toContainText(
+    "Не удалось сохранить",
+  );
+  await background(page, true);
+  expect(await saved(page)).toMatchObject({
+    resources: { gold: 14200 },
+    lastSaved: now + 3600_000,
+  });
+});
+
+test("when storage is disabled the in-memory return is available for export", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(now);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator("#save-status")).toContainText(
+    "Не удалось сохранить",
+  );
+  await background(page, true);
+  await page.clock.setFixedTime(now + 3600_000);
+  await background(page, false);
+  await page.locator("#return-ok").tap();
+  await expect(page.locator("#gold")).toHaveText("14 200");
+  await page.locator("#settings").tap();
+  const downloaded = page.waitForEvent("download");
+  await page.locator("#export").tap();
+  const file = await downloaded;
+  const copy = JSON.parse(await readFile(await file.path(), "utf8"));
+  expect(copy.resources.gold).toBe(14200);
+  expect(copy.lastSaved).toBe(now + 3600_000);
 });
 
 test("mobile lifecycle events credit one interval and queue the report behind the current menu", async ({

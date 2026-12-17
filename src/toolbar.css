@@ -20,6 +20,7 @@
   align-items: center;
   gap: 2px;
   width: 100%;
+  min-width: 0;
 }
 #app .map-tools .tool strong {
   text-align: center;
@@ -108,10 +109,22 @@
   }
 }
 @media (min-width: 761px) and (min-height: 531px) {
+  /* Leave room for the tool row when the chronicle needs to scroll.
+     Each visible button owns one track, including optional finds. */
+  #app .game-layout:not(.overview) .journal:not([hidden]) {
+    max-height: calc(100% - var(--gap) - 82px);
+  }
   #app .journal:not([hidden]) ~ .world .map-tools {
     top: auto;
     bottom: 10px;
-    grid-template-columns: repeat(4, 55px);
+    left: var(--gap);
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 55px;
+  }
+  /* The five tools beside an open chronicle occupy up to 295 px. */
+  #app .journal:not([hidden]) ~ .world .map-instructions {
+    max-width: calc(100% - 2 * (305px + var(--gap)));
   }
 }
 @media (max-width: 760px), (max-height: 530px) {
@@ -185,6 +198,11 @@
   #app .bottom-bar .tool strong {
     display: block;
     font-size: clamp(10px, 2.98vw, 12px);
+  }
+}
+@media (min-width: 761px) and (max-height: 530px) {
+  #app .game-layout:not(.overview) .journal:not([hidden]) {
+    max-height: calc(100% - 96px);
   }
 }
 @media (max-height: 530px) {

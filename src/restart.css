@@ -5,9 +5,7 @@ body {
     radial-gradient(ellipse at 50% 24%, #d89c4a60, #300e108c), var(--timber),
     #513123;
   color: #4d2b1d;
-  font:
-    500 15px/1.48 "Golos Text Variable",
-    sans-serif;
+  font: 500 15px/1.48 var(--typeface);
 }
 #app {
   display: grid;
@@ -31,10 +29,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font:
-    800 22px/1 "Podkova Variable",
-    Georgia,
-    serif;
+  font: 800 22px/1 var(--typeface);
 }
 canvas {
   display: block;
@@ -45,10 +40,7 @@ canvas {
 }
 h1 {
   margin: 0;
-  font:
-    800 clamp(28px, 6.6vw, 36px) / 1.08 "Podkova Variable",
-    Georgia,
-    serif;
+  font: 800 clamp(28px, 6.6vw, 36px) / 1.08 var(--typeface);
   letter-spacing: -0.02em;
 }
 p {

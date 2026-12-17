@@ -11,6 +11,9 @@ import {
   retiredGoldVein,
 } from "./realms.ts";
 import type { Improvement } from "./balance.ts";
+import type { RewardBook } from "./reward-data.ts";
+import type { Find, Journal } from "./find-data.ts";
+import { startFinds } from "./finds.ts";
 import { newWallet, type Wallet } from "./gems.ts";
 import {
   TEST_BALANCE,
@@ -92,6 +95,7 @@ export type Banner = keyof typeof BANNERS;
 export type Specialty = "food" | "wood" | "gold";
 
 export interface Tile {
+  find?: Find;
   x: number;
   y: number;
   terrain: Terrain;
@@ -134,6 +138,8 @@ export interface PowerTrial {
 }
 
 export interface State extends Chart {
+  finds?: Journal;
+  rewards?: RewardBook;
   gems: Wallet;
   version: 2;
   worldSeed?: number;
@@ -158,7 +164,9 @@ export interface State extends Chart {
   chargeMode?: true;
   improvements: Record<Improvement, number>;
   tickMs: number;
-  idleMs: number;
+  idleMs: number; // Legacy save field. Each absence is now rounded independently.
+  harvests?: number;
+  premiumFood?: number;
   lastSaved: number;
 }
 
@@ -363,6 +371,7 @@ export function lostSite(s: State, t: Tile): Landmark | undefined {
     : undefined;
 }
 export function discoverSite(s: State, t: Tile) {
+  if (t.find) return;
   const site = lostSite(s, t);
   if (site) {
     t.building = site;
@@ -586,6 +595,7 @@ export function availableLot(
       sites.some(
         (n) =>
           !townLand(n) ||
+          n.find ||
           isGoldSite(n) ||
           lostSite(s, n) ||
           protectedTiles.has(n) ||
@@ -719,6 +729,7 @@ function freeCorner(s: State, t: Tile) {
   return (
     !!t.biome &&
     !t.building &&
+    !t.find &&
     !t.revealed &&
     !t.work &&
     !t.fallow &&
@@ -811,6 +822,7 @@ export function surveySettlements(s: State, opened: readonly Tile[]) {
               return (
                 b &&
                 b !== c &&
+                !b.find &&
                 !sites.includes(b) &&
                 !isGoldSite(b) &&
                 !isMountain(b) &&
@@ -890,7 +902,8 @@ export function extendWorld(s: State, restored: Iterable<Tile>) {
   return added;
 }
 
-export function newGame(now = Date.now(), seed = initialSeed()) {
+// Shared by the game and fixed illustrations that lay out their own objects.
+export function startingTerrain(now = Date.now(), seed = initialSeed()) {
   const s = seedValley(now, seed);
   const c = getTile(s, 0, 0)!;
   occupy(c, wing(s, c, -1, -1));
@@ -900,6 +913,12 @@ export function newGame(now = Date.now(), seed = initialSeed()) {
     occupy(v, wing(s, v, 1, 1));
   }
   surveySettlements(s, townCells(s, c));
+  return s;
+}
+
+export function newGame(now = Date.now(), seed = initialSeed()) {
+  const s = startingTerrain(now,seed);
+  startFinds(s);
   return s;
 }
 

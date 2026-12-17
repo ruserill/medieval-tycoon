@@ -101,6 +101,22 @@ import {
 } from "./economy.ts";
 export * from "./economy.ts";
 export * from "./world.ts";
+import {
+  findBlock,
+  findWork,
+  isChest,
+  isSalvage,
+  chestLoot,
+} from "./find-data.ts";
+import {
+  foodLoss,
+  offlineCycles,
+  spoilRate,
+  spoilUnits,
+  trimProtection,
+} from "./food-cycles.ts";
+import { merchantPower } from "./reward-data.ts";
+import { onDiscovery, surveyFinds } from "./finds.ts";
 export * from "./balance.ts";
 
 export const coins = (gold: number): Resources => ({ gold, wood: 0, food: 0 });
@@ -124,11 +140,12 @@ export const offlineRate = (s: State) =>
 export const foodDecay = (s: State) =>
   s.improvements.cellar ? 0.01 : FOOD_DECAY;
 
-// Spoilage rounds down before the harvest. From empty, a fractional yield
-// oscillates around the first whole loss above it (e.g. 7.5 → about 160).
-// This is a forecast for active play, never a limit for payments or saves.
+// Average equilibrium, not a storage limit. Losses below two are free.
 export const foodReserve = (s: State, harvest: number) =>
-  Math.round(Math.ceil(harvest) / foodDecay(s));
+  harvest > 0 ? Math.round(Math.max(1.5, harvest) / foodDecay(s)) : 0;
+
+export const absence = (s: State, seconds: number) =>
+  offlineCycles(seconds, offlineCap(s), offlineRate(s), TICK_SECONDS);
 
 // Keep funding failures distinct from unavailable sites, locked research,
 // storage limits and disconnected villages when presenting a quote.
@@ -152,6 +169,7 @@ export const canAfford = (s: State, cost: Price) =>
 function pay(s: State, cost: Price) {
   if (cost.gems) s.gems.balance -= cost.gems;
   for (const r of RESOURCE_KEYS) s.resources[r] -= cost[r];
+  trimProtection(s);
   for (const m of MATERIALS) s.materials[m] -= cost[m] ?? 0;
 }
 function collectGold(s: State, gold: number) {
@@ -307,6 +325,7 @@ export const BUILDINGS: Record<
   },
 };
 export function roadSiteError(t: Tile): string | null {
+  if (t.find) return findBlock(t.find);
   if (isDecoration(t))
     return "Сначала уберите украшение через карточку. Гемы не возвращаются.";
   if (isGemSite(t)) return "Самоцветная жила защищена. Проведите дорогу рядом.";
@@ -339,6 +358,7 @@ export function sitePlans(s: State, t: Tile): Buildable[] {
   if (!t.revealed || t.partOf !== undefined || getTile(s, t.x, t.y) !== t)
     return [];
   if (t.building) return canPromoteMine(s, t) ? ["royalMine"] : [];
+  if (t.find && t.find !== "abandoned") return [];
   let options: Buildable[] = [];
   if (isMountain(t)) options = ["quarry"];
   else if (t.terrain === "vein")
@@ -386,6 +406,8 @@ export function buildError(
   if (s.level < unlock) return `Откроется на уровне ${unlock}.`;
   if (!t.revealed || getTile(s, t.x, t.y) !== t)
     return "Сначала исследуйте землю.";
+  if (t.find && !(t.find === "abandoned" && isGoldMine(b)))
+    return findBlock(t.find);
   if (b === "road") {
     const error = roadSiteError(t);
     if (error) return error;
@@ -466,6 +488,7 @@ export function build(
     if (blocked) return blocked;
   }
   pay(s, buildCost(s, b, planting));
+  delete t.find;
   delete t.fallow;
   delete t.tier;
   delete t.ruined;
@@ -702,63 +725,94 @@ export function restoreLandmark(s: State, t: Tile) {
   return null;
 }
 
+function harvest(s: State, amount: number, offline: boolean) {
+  const stock = s.resources.food;
+  s.resources.food = Math.min(
+    capacity(s, "food"),
+    roundStock(stock - foodLoss(s, offline) + amount),
+  );
+  s.harvests = ((s.harvests ?? 0) + 1) >>> 0;
+  trimProtection(s);
+}
+
 export function advance(s: State, seconds: number, offline = false): Resources {
   const gained = coins(0);
   if (!Number.isFinite(seconds) || seconds <= 0) return gained;
-  const time = offline ? Math.min(seconds, offlineCap(s)) : seconds;
-  const clock = offline ? "idleMs" : "tickMs";
-  const elapsed = s[clock] + Math.round(time * 1000);
+  const period = 1000 * TICK_SECONDS;
+  const idle = offline ? absence(s, seconds) : undefined;
+  const elapsed = s.tickMs + Math.round((idle?.seconds ?? seconds) * 1000);
   if (!Number.isSafeInteger(elapsed)) return gained;
-  const ticks = Math.floor(elapsed / (1000 * TICK_SECONDS));
-  s[clock] = elapsed % (1000 * TICK_SECONDS);
-  if (!ticks) return gained;
-  if (!offline)
-    s.gems.ticks = Math.min(MAX_ACTIVITY.ticks, s.gems.ticks + ticks);
-  const { baseIncome, population, materialBase, towns, sawmills } = stats(s);
-  // Offline tap reserves use rounded cycles of the absence, independently
-  // of the separate partial-income clock and its 10% income multiplier.
-  const refills = offline ? Math.round(time / TICK_SECONDS) : ticks;
-  if (!offline || refills > 3) {
-    for (const town of towns) {
-      if (town.goldClicks === undefined) continue;
-      const { max, refill } = goldReserve(s, town);
-      town.goldClicks += refills * refill;
-      if (town.goldClicks >= max) delete town.goldClicks;
-    }
-  }
-  const factor = offline ? offlineRate(s) : 1;
-  // Never discard an old stockpile or confiscate wood after a mill is removed.
-  const woodLimit = Math.max(s.resources.wood, capacity(s, "wood", sawmills));
-  const decay = foodDecay(s);
-  // Use the stock shown at the start of each cycle. Spoilage and harvest
-  // change the next payment, including during offline catch-up. Only scan
-  // the map once and batch the rest when the granary reaches equilibrium.
-  const before = { ...s.resources };
-  for (let i = 0; i < ticks; i++) {
-    const stock = s.resources.food;
-    const { percent } = foodSupply(s.level, population, stock);
-    const income = suppliedIncome(baseIncome, percent);
-    const next = Math.min(
-      capacity(s, "food"),
-      afterHarvest(stock, income.food * factor, decay),
-    );
-    const count = next === stock ? ticks - i : 1;
-    for (const r of ["gold", "wood"] as const) {
-      s.resources[r] = Math.min(
-        r === "wood" ? woodLimit : Number.MAX_SAFE_INTEGER,
-        roundStock(s.resources[r] + income[r] * factor * count),
+  const ticks = idle?.cycles ?? Math.floor(elapsed / period);
+  const boosted = idle
+    ? 0
+    : Math.min(
+        ticks,
+        Math.floor((s.tickMs + (s.rewards?.incomeMs ?? 0)) / period),
       );
-    }
-    for (const m of MATERIALS) {
-      if (!materialBase[m]) continue;
-      const gain = adjustedRate(materialBase[m], percent) * factor * count;
+  if (s.rewards?.incomeMs)
+    s.rewards.incomeMs = Math.max(
+      0,
+      s.rewards.incomeMs - Math.round(seconds * 1000),
+    );
+  if (!idle) s.tickMs = elapsed % period;
+  if (!ticks) return gained;
+  if (!idle) s.gems.ticks = Math.min(MAX_ACTIVITY.ticks, s.gems.ticks + ticks);
+  const info = stats(s);
+  const { baseIncome, population, materialBase, towns, sawmills } = info;
+  for (const town of towns) {
+    if (town.goldClicks === undefined) continue;
+    const { max, refill } = goldReserve(s, town);
+    town.goldClicks += ticks * refill;
+    if (town.goldClicks >= max) delete town.goldClicks;
+  }
+  const before = { ...s.resources };
+  const woodLimit = Math.max(before.wood, capacity(s, "wood", sawmills));
+  if (idle) {
+    // OFFLINE_FOOD.md: gold and materials are paid directly at the
+    // starting rates. Food alone simulates rounded, full-value cycles.
+    collectGold(s, Math.round(info.income.gold * idle.equivalent));
+    s.resources.wood = Math.min(
+      woodLimit,
+      roundStock(before.wood + Math.round(info.income.wood * idle.equivalent)),
+    );
+    for (const m of MATERIALS)
       s.materials[m] = Math.min(
         Number.MAX_SAFE_INTEGER,
-        roundStock(s.materials[m] + gain),
+        s.materials[m] + Math.round(info.materialIncome[m] * idle.equivalent),
       );
+    if (info.income.food > 0)
+      for (let i = 0; i < idle.harvests; i++)
+        harvest(s, info.income.food, true);
+  } else {
+    // Re-evaluate the food modifier at the start of each online cycle.
+    // Equal stock on one random roll does not imply future equilibrium.
+    for (let i = 0; i < ticks; i++) {
+      const stock = s.resources.food;
+      const { percent } = foodSupply(s.level, population, stock);
+      const income = suppliedIncome(baseIncome, percent);
+      const stable =
+        !income.food && !spoilUnits(stock, 55, false, s.premiumFood);
+      const count = stable ? ticks - i : 1;
+      const payments = count + 2 * Math.max(0, Math.min(count, boosted - i));
+      s.resources.gold = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        roundStock(s.resources.gold + income.gold * payments),
+      );
+      s.resources.wood = Math.min(
+        woodLimit,
+        roundStock(s.resources.wood + income.wood * count),
+      );
+      for (const m of MATERIALS) {
+        if (!materialBase[m]) continue;
+        const gain = adjustedRate(materialBase[m], percent) * count;
+        s.materials[m] = Math.min(
+          Number.MAX_SAFE_INTEGER,
+          roundStock(s.materials[m] + gain),
+        );
+      }
+      if (stable) break;
+      harvest(s, income.food, false);
     }
-    s.resources.food = next;
-    if (next === stock) break;
   }
   for (const r of RESOURCE_KEYS)
     gained[r] = roundStock(s.resources[r] - before[r]);
@@ -790,10 +844,14 @@ export function usesCharge(s: State) {
 }
 
 export const burstMultiplier = (s: State) =>
-  s.powerTrial?.burst ?? (usesCharge(s) ? 5 : 1);
+  s.powerTrial?.burst ?? (usesCharge(s) ? 5 : merchantPower(s));
 
 function consumeCharge(s: State) {
-  if (!usesCharge(s)) return;
+  if (!usesCharge(s)) {
+    if (!s.powerTrial && s.rewards?.clicks && --s.rewards.clicks === 0)
+      s.rewards.power = 1;
+    return;
+  }
   s.gems.charges--;
   s.gems.chargesUsed = Math.min(
     Number.MAX_SAFE_INTEGER,
@@ -817,7 +875,7 @@ export function landStrength(
   return strength(s, rank) * factor * burstMultiplier(s);
 }
 
-export function plotWork(t: Tile) {
+function terrainWork(t: Tile) {
   if (t.biome) {
     const type =
       t.building === "village"
@@ -842,13 +900,44 @@ export function plotWork(t: Tile) {
   );
 }
 
+export function plotWork(t: Tile) {
+  if (t.find === "wreck-ship" || t.find === "wreck-boat")
+    return landWork(
+      distance(t),
+      "water",
+      Math.max(Math.abs(t.x), Math.abs(t.y)),
+    );
+  if (t.find === "rubble" || (isSalvage(t.find) && t.find.startsWith("ruin-")))
+    return findWork(
+      t.find,
+      landWork(distance(t), "grass", Math.max(Math.abs(t.x), Math.abs(t.y))),
+    );
+  return terrainWork(t) * (isChest(t.find) ? 3 : 1);
+}
+
 export function exploration(s: State, t: Tile) {
   t = townCentre(s, t);
   const total = plotWork(t);
   const done = t.revealed ? total : (t.work ?? 0);
   const points = total - done;
   const power = landStrength(s, t);
-  const left = Math.ceil(points / power);
+  // A finite bonus can run out before the last step. Super clicks are
+  // used first, then the merchant's boost, then the regular tap power.
+  let left = Math.ceil(points / power);
+  if (!s.powerTrial && left > 1 && (usesCharge(s) || s.rewards?.clicks)) {
+    const regular = power / burstMultiplier(s);
+    const supers = usesCharge(s) ? Math.min(left, s.gems.charges) : 0;
+    const rest = Math.max(0, points - supers * 5 * regular);
+    const boostedPower = regular * merchantPower(s);
+    const boosted = Math.min(
+      s.rewards?.clicks ?? 0,
+      Math.ceil(rest / boostedPower),
+    );
+    left =
+      supers +
+      boosted +
+      Math.ceil(Math.max(0, rest - boosted * boostedPower) / regular);
+  }
   const step = Math.min(points, power);
   const price = landPointPrice(s.improvements.discount);
   const cost = coins(step * price);
@@ -871,7 +960,11 @@ export function productionLand(s: State) {
   return land;
 }
 
-export function reveal(s: State, t: Tile): string | null {
+export function reveal(
+  s: State,
+  t: Tile,
+  report?: (result: NonNullable<ReturnType<typeof onDiscovery>>) => void,
+): string | null {
   const error = revealError(s, t);
   if (error) return error;
   t = townCentre(s, t);
@@ -884,6 +977,10 @@ export function reveal(s: State, t: Tile): string | null {
     return null;
   }
   delete t.work;
+  const opened = s.explored;
+  const loot = isChest(t.find)
+    ? chestLoot(s, t, t.find, stats(s).income.gold)
+    : undefined;
   discoverSite(s, t);
   const cells = townCells(s, t);
   for (const cell of cells) {
@@ -901,6 +998,9 @@ export function reveal(s: State, t: Tile): string | null {
     cells.length === 1 && t.building === "village" ? townCells(s, t) : cells,
   );
   surveySettlements(s, cells);
+  surveyFinds(s, cells);
+  const receipt = onDiscovery(s, t, s.explored - opened, loot);
+  if (receipt) report?.(receipt);
   return null;
 }
 
@@ -976,15 +1076,24 @@ export function villageProgress(s: State, t: Tile) {
   // Only paid presses count. Future presses may require a refill first,
   // but a final super tap still yields its full multiplier on a partial bar.
   const units = Math.ceil((total - done) / (s.improvements.training ? 3 : 1));
-  const multi = burstMultiplier(s);
-  const boosts =
-    multi === 1
+  const first = s.powerTrial?.burst ?? (usesCharge(s) ? 5 : 1);
+  const charged =
+    first === 1
       ? 0
       : Math.min(
-          Math.ceil(units / multi),
+          Math.ceil(units / first),
           s.powerTrial ? Infinity : s.gems.charges,
         );
-  return { total, done, left: boosts + Math.max(0, units - boosts * multi) };
+  const after = Math.max(0, units - charged * first);
+  const multi = merchantPower(s);
+  const boosts = s.powerTrial
+    ? 0
+    : Math.min(Math.ceil(after / multi), s.rewards?.clicks ?? 0);
+  return {
+    total,
+    done,
+    left: charged + boosts + Math.max(0, after - boosts * multi),
+  };
 }
 function promotionPrice(s: State, base: Price) {
   const pct = 100 - s.improvements.townDiscount;
@@ -1420,30 +1529,50 @@ function settlementGoal(
   }
 }
 
-const afterHarvest = (stock: number, harvest: number, decay: number) =>
-  roundStock(stock - Math.floor(stock * decay) + harvest);
-
-// Active harvests until an upgrade can be paid for, assuming no changes to
-// the fields. The next tick spoils existing food before adding the harvest.
+// Forecast the same future draws as the simulation when a saved valley
+// is available. One unlucky cycle with no gain is not a permanent wall.
 export function harvestsToStock(
   stock: number,
   harvest: number,
   target: number,
   decay: number = FOOD_DECAY,
+  s?: State,
 ) {
-  let count = 0;
-  while (stock < target) {
-    const next = afterHarvest(stock, harvest, decay);
-    if (next <= stock) return null;
+  if (stock >= target) return 0;
+  if (harvest <= 0) return null;
+  let protectedStock = s?.premiumFood ?? 0;
+  const variable = !!s && !s.improvements.cellar;
+  // Even the best roll cannot cover this price. Clip the long tail of
+  // near-equilibrium estimates so they don't slow down the inspector.
+  if (
+    stock > protectedStock &&
+    harvest <= spoilUnits(Math.max(0, target - 1), variable ? 45 : decay * 1000)
+  )
+    return null;
+  for (let n = 0; n < 600; n++) {
+    const loss = spoilUnits(
+      stock,
+      s ? spoilRate(s, n) : decay * 1000,
+      false,
+      protectedStock,
+    );
+    const next = roundStock(stock - loss + harvest);
+    if (next >= target) return n + 1;
+    if (!variable && next <= stock) return null;
     stock = next;
-    count++;
+    protectedStock = Math.min(protectedStock, stock);
   }
-  return count;
+  return null;
 }
 
-// With integer spoilage, the last harvest before reaching the price must still be positive.
+// A planning estimate at the average loss. With the icehouse, the
+// fraction is fixed, so the very last harvest has to exceed rounded loss.
 export const fieldsForStock = (food: number, decay: number = FOOD_DECAY) =>
-  food > 0 ? Math.floor((food - 1) * decay) + 1 : 0;
+  food <= 0
+    ? 0
+    : decay === 0.01
+      ? spoilUnits(food - 1, 10) + 1
+      : Math.ceil(food * decay);
 
 export function goalMet(goal: Goal) {
   return (

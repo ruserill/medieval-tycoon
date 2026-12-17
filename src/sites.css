@@ -872,7 +872,7 @@
   border-radius: 6px;
   box-shadow: 0 2px 0 #4e291a, 0 3px 8px #2c201374;
   color: #fff4bc;
-  font: 750 14px/1.2 "Golos Text Variable", sans-serif;
+  font: 750 14px/1.2 var(--typeface);
   text-shadow: 0 1px #352311;
   white-space: nowrap;
   padding: 4px 8px;

@@ -1,10 +1,4 @@
 :root {
-  font-family:
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
   color: #344a3c;
   background: #eef0e5;
   font-synthesis: none;
@@ -83,16 +77,14 @@ a {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--typeface);
   font-size: 25px;
   letter-spacing: -0.7px;
   min-width: 247px;
 }
 .brand small {
   display: block;
-  font:
-    8px/1.6 Inter,
-    sans-serif;
+  font: 8px/1.6 var(--typeface);
   letter-spacing: 1.55px;
   color: #95937c;
   margin-top: 5px;
@@ -242,7 +234,7 @@ a {
   color: #90937b;
 }
 .journal h1 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--typeface);
   font-weight: normal;
   font-size: 29px;
   letter-spacing: -0.9px;
@@ -298,7 +290,7 @@ a {
   height: 19px;
 }
 .quest-card h2 {
-  font-family: Georgia, serif;
+  font-family: var(--typeface);
   font-weight: normal;
   font-size: 19px;
   line-height: 1.2;
@@ -401,9 +393,7 @@ a {
 }
 .kingdom-card strong {
   display: block;
-  font:
-    16px Georgia,
-    serif;
+  font: 16px var(--typeface);
 }
 .kingdom-card span:not(.level-medallion) {
   font-size: 9px;
@@ -427,9 +417,7 @@ a {
   background: #a9b084;
 }
 .quiet-note {
-  font:
-    italic 12px/1.7 Georgia,
-    serif;
+  font: italic 12px/1.7 var(--typeface);
   text-align: center;
   color: #97a08a;
   margin-top: 24px;
@@ -706,9 +694,7 @@ a {
   padding: 22px 22px 18px;
 }
 .inspector-body h2 {
-  font:
-    normal 26px/1.1 Georgia,
-    serif;
+  font: normal 26px/1.1 var(--typeface);
   letter-spacing: -0.6px;
   margin: 7px 0 12px;
 }
@@ -800,9 +786,7 @@ a {
   border-top: 1px solid #e8e6d8;
   padding: 12px;
   text-align: center;
-  font:
-    italic 10px Georgia,
-    serif;
+  font: italic 10px var(--typeface);
   color: #a9aa93;
 }
 .inspector-foot .icon {
@@ -907,9 +891,7 @@ a {
   letter-spacing: 1.3px;
 }
 .build-label strong {
-  font:
-    19px Georgia,
-    serif;
+  font: 19px var(--typeface);
   display: block;
   margin-top: 7px;
 }
@@ -1025,7 +1007,7 @@ a {
   position: fixed;
   left: 50%;
   bottom: 123px;
-  transform: translate(-50%, 10px);
+  transform: translateX(-50%);
   background: #3c5847f5;
   color: #fff9e6;
   max-width: min(500px, 90vw);
@@ -1042,6 +1024,10 @@ a {
     opacity 0.2s,
     transform 0.2s;
   text-align: center;
+}
+#toast:not(.visible),
+#app:has(#toast.visible) .map-instructions {
+  visibility: hidden;
 }
 #toast.visible {
   opacity: 1;
@@ -1067,9 +1053,7 @@ dialog::backdrop {
   top: 11px;
 }
 dialog h2 {
-  font:
-    normal 31px/1.2 Georgia,
-    serif;
+  font: normal 31px/1.2 var(--typeface);
   letter-spacing: -0.6px;
   margin: 12px 0 20px;
 }
@@ -1673,10 +1657,6 @@ dialog:has(.clear-buttons) p {
   }
   .topbar {
     padding: 0 40px;
-  }
-  .tool {
-    min-width: 145px;
-    padding: 14px 20px;
   }
   .bottom-bar {
     padding: 18px 40px;
@@ -3057,9 +3037,7 @@ dialog:has(.clear-buttons) p {
   min-width: 0;
 }
 .power-lab legend {
-  font:
-    20px Georgia,
-    serif;
+  font: 20px var(--typeface);
   padding-inline: 5px;
 }
 .power-lab label {

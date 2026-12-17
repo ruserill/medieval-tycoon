@@ -1,0 +1,171 @@
+/* A short list of the items that actually change hands. */
+.find-yield,
+.find-loot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.find-yield {
+  background: linear-gradient(#fff3ce, #f3d9a1);
+  border: 1px solid #d6a960;
+  box-shadow: inset 0 1px #fff9db;
+  padding: 8px;
+  color: #38582c;
+  border-radius: 4px;
+  line-height: 1.3;
+  font-size: 13px;
+  font-weight: 800;
+}
+.find-yield b {
+  color: #8d5522;
+}
+:is(.find-yield, .find-loot) > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+:is(.find-yield, .find-loot) .resource-symbol {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.find-page {
+  width: 26px;
+  height: 20px;
+  object-fit: cover;
+  object-position: center bottom;
+  image-rendering: pixelated;
+}
+#app .inspector .find-note {
+  margin: 6px 0;
+  font-weight: 650;
+  line-height: 1.3;
+  font-size: 13px;
+  color: #72471e;
+}
+#app .inspector .repair-find {
+  width: 100%;
+  margin-bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+#app .inspector .repair-find small {
+  font-weight: 800;
+  color: #67411f;
+}
+#app #toast.find-notice {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: max-content;
+  max-width: min(420px, 92vw);
+  max-height: none;
+  padding: 8px 14px 8px 4px;
+  gap: 5px;
+  font-size: 13px;
+  color: #ffefb6;
+  text-align: left;
+  line-height: 1.3;
+}
+#app #toast.find-notice > img {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 41px;
+  margin-top: -10px;
+  object-fit: cover;
+  object-position: center bottom;
+  image-rendering: pixelated;
+}
+#app #toast.find-notice b {
+  color: #fff3d4;
+}
+#app #toast.find-notice .find-loot {
+  gap: 2px 8px;
+  color: #ffda64;
+  font-weight: 800;
+}
+@media (max-width: 760px), (max-height: 530px) {
+  #app .inspector .find-yield {
+    font-size: 11.5px;
+    line-height: 1.2;
+    padding: 4px 6px;
+    gap: 3px 8px;
+  }
+  #app .inspector .find-note {
+    font-size: 11.5px;
+    margin: 2px 0;
+  }
+  #app .inspector .repair-find,
+  #app .inspector .repair-find small {
+    font-size: 12px;
+  }
+  :is(.find-yield, .find-loot) .resource-symbol {
+    width: 16px;
+    height: 16px;
+  }
+  #app #toast.find-notice {
+    font-size: 11.5px;
+  }
+  #app #toast.find-notice > img {
+    width: 50px;
+    height: 33px;
+  }
+}
+
+@media (max-width: 760px) and (min-height: 531px) {
+  #app .game-layout.demo.demo-finds .journal .quest-card .demo-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    width: 100%;
+  }
+  #app .game-layout.demo.demo-finds .journal .quest-card .demo-nav .secondary {
+    padding-inline: 1px;
+    min-width: 0;
+    font-size: clamp(9px, 2.8vw, 11px);
+    justify-content: center;
+    letter-spacing: -0.02em;
+  }
+  #app .game-layout.demo.demo-finds .demo-nav .icon {
+    display: none;
+  }
+  #app
+    .game-layout
+    .inspector:has(.repair-find)
+    #tile-expand:not([aria-expanded="true"])
+    ~ .inspector-body
+    #tile-description {
+    display: none;
+  }
+  #app .game-layout .inspector:has(.repair-find) .site-options {
+    gap: 3px;
+    margin: 0;
+  }
+  #app .game-layout .inspector:has(.repair-find) .repair-find {
+    min-height: 32px;
+    margin: 1px 0 4px;
+  }
+  #app .game-layout .inspector:has(.repair-find) .site-list .site-option {
+    min-height: 40px;
+    padding-block: 0;
+  }
+  #app .game-layout .inspector:has(.repair-find) .inspector-body {
+    padding: 4px 9px 7px;
+  }
+}
+@media (max-width: 370px) and (min-height: 531px) {
+  #app .game-layout .inspector:has(.repair-find) .tile-heading #tile-title {
+    font-size: 14px;
+  }
+}
+
+#app .tile-art.land-pedestal.river-find .art-halo:before {
+  background: linear-gradient(90deg, #276589 50%, #1a486c 50%);
+}
+#app .tile-art.land-pedestal.river-find .art-halo:after {
+  background: linear-gradient(24deg, #2996d4, #6cd7fb 80%);
+  box-shadow: inset 0 2px #c5f6ff;
+}

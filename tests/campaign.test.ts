@@ -4,7 +4,7 @@ import { parseSave, serialize } from "../src/save.ts";
 import { stats } from "../src/game.ts";
 
 describe("new kingdoms", () => {
-  it.each([1, 7, 9999])(
+  it.each([1, 7, 96, 9999])(
     "reaches 11 with no gifts or edits on generated map %i",
     (seed) => {
       const { state, report } = playCampaign(seed);
@@ -18,7 +18,10 @@ describe("new kingdoms", () => {
       expect(report[5].connected).toBeGreaterThanOrEqual(5);
       expect(report[7].connected).toBeGreaterThanOrEqual(7);
       expect(report[8].towns).toBeGreaterThanOrEqual(10);
-      expect(state.gems.balance).toBe(10);
+      // The starting ten plus the award on chest 26, 126, … after level 3.
+      const milestone = Math.floor((state.finds!.opened + 74) / 100);
+      expect(state.gems.balance).toBe(10 + 5 * milestone);
+      expect(state.gems.rank).toBe(0);
       const restored = parseSave(serialize(state))!;
       expect(restored.level).toBe(11);
       expect(stats(restored).income).toEqual(stats(state).income);

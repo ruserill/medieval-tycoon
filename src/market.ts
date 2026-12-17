@@ -142,8 +142,13 @@ export function purchase(s: State, shown: Offer, now: number): string | null {
   else if (gain === "charges") s.gems.charges += quantity;
   else {
     s.resources[gain] = roundStock(s.resources[gain] + quantity);
-    if (id === "food") s.gems.foodReady = now + FOOD_WAIT_MS;
-    else if (id !== "strength" && id !== "energy" && id !== "stack")
+    if (id === "food") {
+      s.gems.foodReady = now + FOOD_WAIT_MS;
+      s.premiumFood = Math.min(
+        s.resources.food,
+        roundStock((s.premiumFood ?? 0) + quantity),
+      );
+    } else if (id !== "strength" && id !== "energy" && id !== "stack")
       s.gems[id]++;
   }
   return null;

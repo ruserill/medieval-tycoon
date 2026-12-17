@@ -1,3 +1,27 @@
+import {
+  keepsTimberPlan,
+  cottageChimney,
+  farmDoor,
+  PIG_HOUSE,
+  LAST_BARN,
+  LAST_HAY,
+  hogHouse,
+  isStoneTown,
+  paintPrecinct,
+  stoneFoundation,
+  roof as tileBarn,
+  steps as stoneSteps,
+  hallChimney,
+  facedWall,
+  lodgeEntry,
+  stoneLots,
+  hallPortal,
+  raisedHall,
+  gateway,
+  flowerGarden,
+  fountain,
+  FOUNTAIN_START,
+} from "./stone-town";
 // Dimetric 96 × 48. All points below are measured from the centre of
 // the four occupied diamonds, at (102,142) on a 204 × 194 logical frame.
 type Point = [number, number];
@@ -272,12 +296,16 @@ export function farmstead(capital: boolean, level: number) {
   const house = capital
     ? { x: -24, y: -3, w: 30, d: 32 }
     : { x: -10, y: -2, w: level >= 10 ? 23 : 20, d: level >= 8 ? 32 : 25 };
-  const barn = { x: 47, y: -10, w: level >= 9 ? 20 : 16, d: 14 };
+  const wing =
+    !capital && level === LAST_BARN ? stoneLots(false, level).wing : undefined;
+  const barn = wing
+    ? { x: wing.x, y: wing.y, w: wing.left, d: wing.right }
+    : { x: 47, y: -10, w: level >= 9 ? 20 : 16, d: 14 };
   const hay = {
-    x: capital ? 37 : 33,
-    y: capital ? 17 : 18,
-    w: capital ? 10 : 12,
-    d: 16,
+    x: capital ? 37 : level >= 18 ? 27 : 33,
+    y: capital ? 17 : level >= 18 ? 21 : 18,
+    w: capital || level >= 18 ? 10 : 12,
+    d: !capital && level >= 18 ? 10 : 16,
   };
   return { house, barn, hay };
 }
@@ -390,22 +418,38 @@ function croft(b: Brush, { x, y, w, d }: Plot, level: number) {
     line(a(span - 2, 9), a(span - 7, h - 4), darkWood);
     line(a(2, 10), a(6, h - 4), darkWood);
   }
-  // A rounded panelled plank door with no metal fittings.
+  const stone = isStoneTown(level);
+  if (stone && level >= 15) {
+    facedWall(b, p, w, d, h - 3);
+    for (const f of [left, right]) {
+      line(f(1, 2), f(1, h - 4), "#8c6b59");
+      for (const z of [6, 10, 14, 18]) {
+        line(f(1, z), f(3, z), "#674447");
+        line(f(1, z - 1), f(3, z - 1), "#fff0c3");
+      }
+    }
+  }
+  if (stone) stoneFoundation(b, p, w, d);
   const gate = 7;
-  poly(
-    [
-      left(3, 1),
-      left(11, 1),
-      left(11, 12),
-      left(9, 15),
-      left(5, 15),
-      left(3, 12),
-    ],
-    wood,
-  );
-  for (const i of [5, 7, 9]) line(left(i, 2), left(i, 13), darkWood);
-  for (const z of [3, 11]) line(left(4, z), left(10, z), bark);
-  dot(left(5, 7), pale, 2, 2);
+  const entry: Plan = (u, v, z) => p(v, u, z);
+  if (stone && level >= 14) farmDoor(b, entry, gate);
+  else {
+    // A rounded panelled plank door with no metal fittings.
+    poly(
+      [
+        left(3, 1),
+        left(11, 1),
+        left(11, 12),
+        left(9, 15),
+        left(5, 15),
+        left(3, 12),
+      ],
+      wood,
+    );
+    for (const i of [5, 7, 9]) line(left(i, 2), left(i, 13), darkWood);
+    for (const z of [3, 11]) line(left(4, z), left(10, z), bark);
+    dot(left(5, 7), pale, 2, 2);
+  }
   const pane = (u: number, z: number) => right(Math.floor(w / 2) + u, z);
   poly([pane(-4, 6), pane(-4, 13), pane(4, 13), pane(4, 6)], ink);
   for (const s of [-1, 1]) {
@@ -436,27 +480,30 @@ function croft(b: Brush, { x, y, w, d }: Plot, level: number) {
     }
     line(small(-4, 5), small(4, 5), wood);
   }
-  const stairs = level >= 3 ? 3 : 1;
-  if (level >= 3) {
-    poly([p(0, 1, 1), p(0, 13, 1), p(-6, 13, 1), p(-6, 1, 1)], wood, bark);
+  if (stone) stoneSteps(b, entry, gate, 6);
+  else {
+    const stairs = level >= 3 ? 3 : 1;
+    if (level >= 3) {
+      poly([p(0, 1, 1), p(0, 13, 1), p(-6, 13, 1), p(-6, 1, 1)], wood, bark);
+    }
+    for (let i = 0; i < stairs; i++) {
+      const u = -2 * i,
+        z = stairs - i,
+        r = 4 + i;
+      poly(
+        [
+          p(u, gate - r, z),
+          p(u, gate + r, z),
+          p(u - 2, gate + r, z),
+          p(u - 2, gate - r, z),
+        ],
+        board,
+        bark,
+      );
+      line(p(u - 1, gate - r, z), p(u - 1, gate + r, z), honey);
+    }
   }
-  for (let i = 0; i < stairs; i++) {
-    const u = -2 * i,
-      z = stairs - i,
-      r = 4 + i;
-    poly(
-      [
-        p(u, gate - r, z),
-        p(u, gate + r, z),
-        p(u - 2, gate + r, z),
-        p(u - 2, gate - r, z),
-      ],
-      board,
-      bark,
-    );
-    line(p(u - 1, gate - r, z), p(u - 1, gate + r, z), honey);
-  }
-  if (level >= 3) {
+  if (level >= 3 && (!stone || level < 14)) {
     line(p(-4, 11, 4), p(-4, 13, 4), darkWood);
     for (const i of [2, 12]) {
       line(p(-4, i, 3), p(-4, i, 14), bark);
@@ -466,8 +513,9 @@ function croft(b: Brush, { x, y, w, d }: Plot, level: number) {
     for (const i of [3, 6, 9, 12]) line(p(0, i, 16), p(-5, i, 14), wood);
     line(p(-6, 1, 15), p(-6, 13, 15), honey);
   }
-  if (level >= 8) woodshed(b, p);
+  if (level >= 8) woodshed(b, p, stone);
   hipRoof(b, p, w, d, h);
+  if (stone && level >= 13) cottageChimney(b, p, h);
   if (level >= 10) {
     // A projecting, open dormer, framed by a pair of small painted shutters.
     // The short shingled cap leaves the whole dark opening visible.
@@ -528,7 +576,7 @@ function greatHall(
   const { poly, line, dot } = b;
   const p = corner(x, y, true),
     mid = w / 2,
-    h = level >= 10 ? 31 : 26,
+    h = level === 18 ? 44 : level >= 10 ? 31 : 26,
     peak = h + 24;
   const end = (u: number, z: number) => p(u, 0, z),
     side = (v: number, z: number) => p(0, v, z);
@@ -568,7 +616,10 @@ function greatHall(
     dot([x + shift + 1, y - z - 1], honey, 2, 2);
     dot([x + shift + 1, y - z], wood);
   }
-  for (const v of level >= 8 ? [7] : [7, 22]) {
+  if (isStoneTown(level) && level >= 15) facedWall(b, p, w, d, h - 2);
+  if (isStoneTown(level)) stoneFoundation(b, p, w, d);
+  if (level === 18) raisedHall(b, p, w, d);
+  for (const v of level >= 8 && level !== 18 ? [7] : [7, 22]) {
     poly(
       [
         side(v - 3, 7),
@@ -585,8 +636,8 @@ function greatHall(
     }
     line(side(v - 4, 7), side(v + 4, 7), bark);
     for (const i of [v - 5, v + 5]) {
-      line(side(i, 3), side(i, h - 2), bark);
-      line(side(i + 1, 3), side(i + 1, h - 2), board);
+      line(side(i, 3), side(i, Math.min(29, h - 2)), bark);
+      line(side(i + 1, 3), side(i + 1, Math.min(29, h - 2)), board);
       line(side(i, 4), side(i, 6), honey);
     }
     if (level >= 2)
@@ -597,22 +648,26 @@ function greatHall(
       }
   }
   // Twin timber doors inside a recessed arch.
-  const gate = 10;
-  poly(
-    [end(4, 2), end(4, 18), end(8, 22), end(14, 22), end(18, 18), end(18, 2)],
-    bark,
-  );
-  for (let i = 5; i <= 17; i += 2) {
-    line(end(i, 3), end(i, 20 - Math.max(0, Math.abs(i - gate) - 2)), wood);
-    line(
-      end(i + 1, 3),
-      end(i + 1, 19 - Math.max(0, Math.abs(i - gate) - 2)),
-      darkWood,
+  const carved = keepsTimberPlan(true, level) && level >= 14;
+  const gate = carved ? 11 : 10;
+  if (carved) hallPortal(b, p, gate);
+  else {
+    poly(
+      [end(4, 2), end(4, 18), end(8, 22), end(14, 22), end(18, 18), end(18, 2)],
+      bark,
     );
+    for (let i = 5; i <= 17; i += 2) {
+      line(end(i, 3), end(i, 20 - Math.max(0, Math.abs(i - gate) - 2)), wood);
+      line(
+        end(i + 1, 3),
+        end(i + 1, 19 - Math.max(0, Math.abs(i - gate) - 2)),
+        darkWood,
+      );
+    }
+    for (const z of [7, 15]) line(end(5, z), end(17, z), bark);
+    line(end(11, 2), end(11, 20), ink);
+    for (const i of [8, 13]) dot(end(i, 11), honey, 2, 2);
   }
-  for (const z of [7, 15]) line(end(5, z), end(17, z), bark);
-  line(end(11, 2), end(11, 20), ink);
-  for (const i of [8, 13]) dot(end(i, 11), honey, 2, 2);
   poly(
     [end(22, 5), end(22, 22), end(28, 22), end(28, 5), end(25, 2)],
     colour,
@@ -672,48 +727,52 @@ function greatHall(
   // Carved columns, a broad landing, and three receding steps.
   const radius = level >= 3 ? 9 : 7;
   const stairs = level >= 3 ? 3 : 2;
-  for (let i = 0; i < stairs; i++) {
-    const v = -2 * i,
-      z = stairs - i;
-    poly(
-      [
-        p(gate - radius, v, z),
-        p(gate + radius, v, z),
-        p(gate + radius, v - 2, z),
-        p(gate - radius, v - 2, z),
-      ],
-      board,
-      bark,
-    );
-    line(p(gate - radius, v - 1, z), p(gate + radius, v - 1, z), honey);
-  }
-  const span = level >= 3 ? 5 : 3;
-  for (const u of [gate - radius + 1, gate + radius - 1]) {
-    const [sx, sy] = p(u, -span, stairs - 1);
-    const pillar: Plan = (i, j, z = 0) =>
-      p(u + i - 1, j - span - 1, z + stairs - 1);
-    block(b, pillar, 3, 3, 20, board, board, darkWood, true);
-    line([sx, sy - 2], [sx, sy - 18], honey);
-    for (const z of [2, 17]) {
-      line(pillar(0, 0, z), pillar(3, 0, z), bark);
-      line(pillar(0, 0, z + 1), pillar(3, 0, z + 1), honey);
-      line(pillar(0, 0, z), pillar(0, 3, z), wood);
+  if (isStoneTown(level)) stoneSteps(b, p, gate, radius);
+  else
+    for (let i = 0; i < stairs; i++) {
+      const v = -2 * i,
+        z = stairs - i;
+      poly(
+        [
+          p(gate - radius, v, z),
+          p(gate + radius, v, z),
+          p(gate + radius, v - 2, z),
+          p(gate - radius, v - 2, z),
+        ],
+        board,
+        bark,
+      );
+      line(p(gate - radius, v - 1, z), p(gate + radius, v - 1, z), honey);
     }
+  if (!carved) {
+    const span = level >= 3 ? 5 : 3;
+    for (const u of [gate - radius + 1, gate + radius - 1]) {
+      const [sx, sy] = p(u, -span, stairs - 1);
+      const pillar: Plan = (i, j, z = 0) =>
+        p(u + i - 1, j - span - 1, z + stairs - 1);
+      block(b, pillar, 3, 3, 20, board, board, darkWood, true);
+      line([sx, sy - 2], [sx, sy - 18], honey);
+      for (const z of [2, 17]) {
+        line(pillar(0, 0, z), pillar(3, 0, z), bark);
+        line(pillar(0, 0, z + 1), pillar(3, 0, z + 1), honey);
+        line(pillar(0, 0, z), pillar(0, 3, z), wood);
+      }
+    }
+    const front = span + 2;
+    const roof = (u: number, v: number, z = 0) =>
+      p(u, -v, 25 - Math.floor(v / 2) + z);
+    poly(
+      [roof(0, 0), roof(22, 0), roof(22, front), roof(0, front)],
+      level >= 10 ? colour : wood,
+    );
+    for (let u = 2; u < 22; u += 4) {
+      line(roof(u, 1), roof(u, front), bark);
+      line(roof(u + 1, 1), roof(u + 1, front), level >= 10 ? pink : board);
+    }
+    line(roof(0, front), roof(22, front), ink);
+    line(roof(0, front, 1), roof(22, front, 1), honey);
   }
-  const front = span + 2;
-  const roof = (u: number, v: number, z = 0) =>
-    p(u, -v, 25 - Math.floor(v / 2) + z);
-  poly(
-    [roof(0, 0), roof(22, 0), roof(22, front), roof(0, front)],
-    level >= 10 ? colour : wood,
-  );
-  for (let u = 2; u < 22; u += 4) {
-    line(roof(u, 1), roof(u, front), bark);
-    line(roof(u + 1, 1), roof(u + 1, front), level >= 10 ? pink : board);
-  }
-  line(roof(0, front), roof(22, front), ink);
-  line(roof(0, front, 1), roof(22, front, 1), honey);
-  if (level >= 8) woodshed(b, p);
+  if (level >= 8 && level !== 18) woodshed(b, p, isStoneTown(level));
   if (level >= 10) {
     // A timber roof lantern is part of the council hall's second storey.
     const [sx, sy] = p(1, 21, h + 6);
@@ -735,9 +794,165 @@ function greatHall(
     line(upper(1, 0, 2), upper(13, 0, 2), wood);
     thatch(b, upper, 14, 10, 13, 10);
   }
+  if (isStoneTown(level) && level >= 13) hallChimney(b, p, mid, peak);
   const mast = p(mid, d - 5, peak + 1);
   if (joints) joints.mast = mast;
   else pennant(b, mast, colour);
+}
+
+// A flush cart bay. The sill wraps only the side wall and the outer
+// posts; the doors and loading apron meet below it at yard level.
+function granary(
+  b: Brush,
+  p: Plan,
+  w: number,
+  d: number,
+  h: number,
+  level: number,
+) {
+  const { poly, line, dot } = b;
+  const front = (u: number, z: number) => p(u, 0, z);
+  const side = (v: number, z: number) => p(0, v, z);
+  const wide = level === LAST_BARN,
+    mid = w / 2,
+    beam = h - 2,
+    base = 4;
+  const jamb = 3,
+    top = beam - 1;
+  // Old red pine boards stay on the cool side, matched to the remaining
+  // red barn at rank 15. Two lighter braces sit under the oak eave.
+  poly([side(0, base), side(d, base), side(d, h), side(0, h)], "#a54630");
+  for (let i = 1; i < d; i += 3) {
+    line(side(i, base + 1), side(i, beam), "#782b2a");
+    line(side(i + 1, base + 1), side(i + 1, beam), "#d06337");
+  }
+  for (const z of [base, beam]) {
+    line(side(0, z), side(d, z), ink);
+    line(side(0, z + 1), side(d, z + 1), "#a25a31");
+    line(side(0, z + 2), side(d, z + 2), bark);
+  }
+  stoneFoundation(b, p, w, d, base);
+  for (const i of [1, d - 1]) {
+    line(side(i - 1, base + 1), side(i - 1, h), bark);
+    line(side(i, base + 1), side(i, h), wood);
+    line(side(i + 1, base + 1), side(i + 1, h), ink);
+  }
+  const m = d / 2;
+  if (wide) {
+    // By the last harvest a pair of shutters is already in place where
+    // the cottage will have its window. Leave its sill and posts visible.
+    poly(
+      [side(m - 3, 7), side(m + 3, 7), side(m + 3, 15), side(m - 3, 15)],
+      ink,
+    );
+    for (const s of [-1, 1]) {
+      line(side(m + s, 8), side(m + s, 14), honey);
+      line(side(m + s * 2, 8), side(m + s * 2, 13), wood);
+      for (const i of [4, 5])
+        line(side(m + i * s, 7), side(m + i * s, 15), teal);
+      for (const z of [9, 13])
+        line(side(m + 4 * s, z), side(m + 5 * s, z), jade);
+    }
+    line(side(m - 5, 6), side(m + 5, 6), ink);
+    line(side(m - 4, 7), side(m + 4, 7), board);
+  } else {
+    for (const s of [-1, 1]) {
+      const foot = m + s * (m - 2),
+        high = m + s * 2;
+      line(side(foot, base + 2), side(high, beam - 1), bark);
+      line(side(foot, base + 3), side(high, beam), "#e59444");
+    }
+    line(side(4, 9), side(10, 9), ink);
+    line(side(4, 10), side(10, 10), ink);
+    line(side(4, 8), side(10, 8), board);
+    dot(side(7, 9), bark);
+  }
+  // Facing the afternoon sun, the heavy leaves hang from full-height
+  // jambs. Each brace runs up from its outer foot to the middle rail.
+  poly([front(0, base), front(w, base), front(w, h), front(0, h)], wood);
+  poly(
+    [
+      front(jamb, 1),
+      front(w - jamb, 1),
+      front(w - jamb, top),
+      front(jamb, top),
+    ],
+    "#964322",
+  );
+  for (let i = jamb + 1; i < w - jamb; i++) {
+    const col = [wood, "#733520", "#bc6733"][(i - jamb) % 3];
+    line(front(i, 2), front(i, top - 1), col);
+  }
+  for (const s of [-1, 1]) {
+    const post = mid + s * (mid - 1),
+      hinge = mid + s * (mid - 4);
+    line(front(post - s, base + 1), front(post - s, h), darkWood);
+    line(front(post, base + 1), front(post, h), board);
+    line(front(post, base + 1), front(post - s, base + 1), bark);
+    line(front(post, base + 2), front(post, base + 4), wood);
+    line(front(post, beam - 6), front(post, beam - 3), "#ea9a52");
+    dot(front(post, base + 5), bark);
+    line(front(post + s, base + 1), front(post + s, h), ink);
+    for (const z of [2, top - 2]) {
+      line(front(hinge, z), front(mid + s, z), bark);
+      line(front(hinge, z + 1), front(mid + s, z + 1), board);
+    }
+    line(front(hinge, 3), front(mid + s, top - 3), bark);
+    line(front(hinge, 4), front(mid + s, top - 2), honey);
+    dot(front(hinge, 3), ink);
+    dot(front(hinge, top - 1), ink);
+  }
+  line(front(mid, 1), front(mid, top), ink);
+  line(front(0, top), front(w, top), ink);
+  line(front(0, top + 1), front(w, top + 1), honey);
+  line(front(0, top + 2), front(w, top + 2), bark);
+  line(front(mid - 2, 7), front(mid + 2, 7), bark);
+  line(front(mid - 2, 8), front(mid + 2, 8), board);
+  dot(front(mid, 8), pale);
+  const reach = level === 16 ? 3 : 5;
+  for (const [a, end] of [
+    [jamb, mid],
+    [mid, w - jamb],
+  ]) {
+    poly(
+      [p(a, 0, 1), p(end, 0, 1), p(end, -reach, 0), p(a, -reach, 0)],
+      "#d5b08a",
+      "#805541",
+    );
+    line(p(a + 1, -1, 1), p(end - 1, -1, 1), "#ffebc5");
+  }
+  // The new roof already has its own shallow gable. Do not retain the
+  // steeper king post or triangular wall of the old thatch above it.
+  if (wide) {
+    tileBarn(b, p, w, d, h, level, false, false);
+    return p(mid, Math.floor(d / 2), h + mid);
+  }
+  const peak = h + Math.floor(mid * 1.5) + 1;
+  poly([front(0, h), front(w, h), front(mid, peak)], "#f6c17c", bark);
+  for (const s of [-1, 1]) {
+    line(front(mid + s * 4, h), front(mid + s * 4, h + 7), bark);
+    line(front(mid + s * 4, h + 4), front(mid + s * 8, h), wood);
+  }
+  line(front(mid, h + 6), front(mid, peak), darkWood);
+  poly(
+    [
+      front(mid - 3, h),
+      front(mid + 3, h),
+      front(mid + 3, h + 6),
+      front(mid - 3, h + 6),
+    ],
+    bark,
+    ink,
+  );
+  for (let j = -2; j <= 2; j++)
+    line(
+      front(mid + j, h + 1),
+      front(mid + j, h + 2 + (j % 2 === 0 ? 1 : 0)),
+      j % 2 === 0 ? straw : ochre,
+    );
+  line(front(mid - 3, h), front(mid + 3, h), pale);
+  thatch(b, p, w, d, h, peak - h, false);
+  return p(mid, Math.floor(d / 2), peak);
 }
 
 type HouseKind = "cottage" | "hall" | "guest" | "barn";
@@ -775,7 +990,18 @@ function house(
             : level === 1
               ? 20
               : 24);
-  const h = hall ? (rich ? 26 : 23) : secondary ? 19 : rich ? 24 : 21;
+  const wider = (tower && level === 19) || (barn && level === LAST_BARN);
+  const h = hall
+    ? rich
+      ? 26
+      : 23
+    : wider
+      ? 21
+      : secondary
+        ? 19
+        : rich
+          ? 24
+          : 21;
   const mid = w / 2,
     peak = h + Math.floor(mid * 1.5) + 1;
   const p = corner(x, y, flip);
@@ -786,6 +1012,8 @@ function house(
       grassShadow,
       grassShadow,
     );
+  if (barn && plot && level >= 16 && level <= LAST_BARN)
+    return granary(b, p, w, d, h, level);
   // Wall planks and oak posts. Mirrored buildings keep the same sunlight.
   for (const front of [true, false]) {
     const lit = front !== flip;
@@ -853,68 +1081,94 @@ function house(
     );
     line(p(mid - 3, 0, h - 1), p(mid + 3, 0, h - 1), pale);
   }
-  // Recessed plank doors with wooden braces. No hinges, metal or glass.
+  if ((barn || tower) && isStoneTown(level) && level >= 16)
+    facedWall(b, p, w, d, h - 1);
+  if ((barn || tower) && isStoneTown(level)) stoneFoundation(b, p, w, d);
+  // Recessed plank doors with wooden braces.
   const door = mid;
-  const half = barn ? door - 3 : rich || hall ? 6 : 4,
-    tall = secondary ? 15 : 17;
-  poly(
-    [
-      p(door - half, 0),
-      p(door + half, 0),
-      p(door + half, 0, tall),
-      p(door - half, 0, tall),
-    ],
-    flip ? darkWood : wood,
-  );
-  for (let i = door - half + 2; i < door + half; i += 3)
-    line(p(i, 0, 1), p(i, 0, tall - 1), flip ? wood : darkWood);
-  if (barn) {
-    for (const dir of [-1, 1]) {
-      line(p(door, 0, 1), p(door + dir * half, 0, tall), honey);
-      line(p(door, 0, tall), p(door + dir * half, 0, 1), honey);
+  const tall = secondary ? 15 : 17;
+  if (wider) lodgeEntry(b, p, mid);
+  else {
+    const half = barn ? door - 3 : rich || hall ? 6 : 4;
+    poly(
+      [
+        p(door - half, 0),
+        p(door + half, 0),
+        p(door + half, 0, tall),
+        p(door - half, 0, tall),
+      ],
+      flip ? darkWood : wood,
+    );
+    for (let i = door - half + 2; i < door + half; i += 3)
+      line(p(i, 0, 1), p(i, 0, tall - 1), flip ? wood : darkWood);
+    if (barn) {
+      for (const dir of [-1, 1]) {
+        line(p(door, 0, 1), p(door + dir * half, 0, tall), honey);
+        line(p(door, 0, tall), p(door + dir * half, 0, 1), honey);
+      }
+      line(p(door, 0, 0), p(door, 0, tall), ink);
+    } else {
+      for (const z of [3, tall - 3])
+        line(p(door - half + 1, 0, z), p(door + half - 1, 0, z), bark);
+      dot(p(door - half + 2, 0, 6), b.grounded ? honey : pale, 2, 2);
     }
-    line(p(door, 0, 0), p(door, 0, tall), ink);
-  } else {
-    for (const z of [3, tall - 3])
-      line(p(door - half + 1, 0, z), p(door + half - 1, 0, z), bark);
-    dot(p(door - half + 2, 0, 6), b.grounded ? honey : pale, 2, 2);
+    if (b.grounded) {
+      if (barn && level >= 16) stoneSteps(b, p, door, half + 1);
+      else if (secondary || level < 3) {
+        // A low timber sill and a plain wooden step directly on the path.
+        const k = half + 1;
+        poly(
+          [
+            p(door - k, 0, 1),
+            p(door + k, 0, 1),
+            p(door + k, -3, 1),
+            p(door - k, -3, 1),
+          ],
+          (barn || tower) && isStoneTown(level) ? "#e5d0b1" : board,
+          (barn || tower) && isStoneTown(level) ? "#655564" : bark,
+        );
+        line(
+          p(door - k, -2, 1),
+          p(door + k, -2, 1),
+          (barn || tower) && isStoneTown(level) ? "#ffedc8" : honey,
+        );
+      }
+      if (!barn) {
+        line(p(door + half + 1, 0, 2), p(door + half + 1, 0, tall), bark);
+        line(p(door - half - 1, 0, 2), p(door - half - 1, 0, tall), bark);
+        line(
+          p(door - half - 1, 0, tall + 1),
+          p(door + half + 1, 0, tall + 1),
+          bark,
+        );
+        line(
+          p(door - half + 1, 0, tall - 2),
+          p(door + half - 1, 0, tall - 2),
+          board,
+        );
+        line(p(door - half + 1, 0, 1), p(door + half - 1, 0, 1), honey);
+      }
+    }
   }
-  if (b.grounded) {
-    if (secondary || level < 3) {
-      // A low timber sill and a plain wooden step directly on the path.
-      const k = half + 1;
-      poly(
-        [
-          p(door - k, 0, 1),
-          p(door + k, 0, 1),
-          p(door + k, -3, 1),
-          p(door - k, -3, 1),
-        ],
-        board,
-        bark,
-      );
-      line(p(door - k, -2, 1), p(door + k, -2, 1), honey);
-    }
-    if (!barn) {
-      line(p(door + half + 1, 0, 2), p(door + half + 1, 0, tall), bark);
-      line(p(door - half - 1, 0, 2), p(door - half - 1, 0, tall), bark);
-      line(
-        p(door - half - 1, 0, tall + 1),
-        p(door + half + 1, 0, tall + 1),
-        bark,
-      );
-      line(
-        p(door - half + 1, 0, tall - 2),
-        p(door + half - 1, 0, tall - 2),
-        board,
-      );
-      line(p(door - half + 1, 0, 1), p(door + half - 1, 0, 1), honey);
+  if (barn && level >= 16 && !wider) {
+    for (const s of [-1, 1]) {
+      const centre = s * 8 + door;
+      for (let z = 3; z < 17; z += 4) {
+        const a = p(centre - 1, 0, z),
+          e = p(centre + 1, 0, z + 3);
+        poly(
+          [a, p(centre + 1, 0, z), e, p(centre - 1, 0, z + 3)],
+          "#e5d0b1",
+          "#8d6865",
+        );
+        line(p(centre - 1, 0, z + 2), p(centre + 1, 0, z + 2), "#fff0c3");
+      }
     }
   }
   const sill = 5,
     top = secondary ? 12 : 14,
     side = d / 2;
-  if ((!barn && level >= 2) || hall) {
+  if ((!barn && level >= 2) || hall || wider) {
     poly(
       [
         p(0, side - 4, sill),
@@ -1038,7 +1292,7 @@ export interface TownJoints {
   bell?: Point;
 }
 
-/** Paint one of the first eleven settlement ranks into the translated frame. */
+/** Paint one settlement into the translated frame. */
 export function paintIsoTown(
   c: CanvasRenderingContext2D,
   capital: boolean,
@@ -1047,8 +1301,36 @@ export function paintIsoTown(
   withYard = false,
   joints?: TownJoints,
 ) {
-  const b = pixelBrush(c, withYard);
-  if (withYard) {
+  if (isStoneTown(level) && !keepsTimberPlan(capital, level)) {
+    const b = pixelBrush(c, true);
+    const mast = paintPrecinct(b, corner, capital, level, colour);
+    if (mast) {
+      if (joints) joints.mast = mast;
+      else pennant(b, mast, colour);
+    }
+    if (capital && level === 19) {
+      const { x, y, left: w, right: d } = stoneLots(true, level).wing;
+      house(b, x, y, "guest", level, teal, { x, y, w, d }, true, joints);
+    }
+    if (capital && level <= 20) tree(b, -77, 4, 7);
+    if (!capital) {
+      if (level <= LAST_HAY) {
+        const { barn, hay } = farmstead(false, level);
+        if (level === LAST_BARN) {
+          const main = stoneLots(false, level).main;
+          const p = corner(main.x, main.y, true);
+          woodshed(b, (u, v, z) => p(u, v - 7, z), true);
+          house(b, barn.x, barn.y, "barn", level, teal, barn, false, joints);
+        }
+        hayCrib(b, hay);
+        fir(b, 77, 2);
+      }
+      if (!joints) pig(b, -34, 18, undefined, false);
+    }
+    return;
+  }
+  const b = pixelBrush(c, withYard || isStoneTown(level));
+  if (withYard || isStoneTown(level)) {
     const { house: home, barn, hay } = farmstead(capital, level);
     if (capital) greatHall(b, home, level, colour, joints);
     else croft(b, home, level);
@@ -1065,15 +1347,22 @@ export function paintIsoTown(
         joints,
       );
     }
-    if (level >= 6) hayCrib(b, hay);
+    if (level >= 6 && (!capital || level < FOUNTAIN_START)) hayCrib(b, hay);
     if (capital) {
-      hearth(b, !!joints);
-      if (level >= 4) portal(b, colour, true);
-      if (level >= 5) councilBench(b);
+      if (level >= FOUNTAIN_START) fountain(b);
+      else hearth(b, !!joints);
+      if (level >= 17 && isStoneTown(level)) gateway(b, corner, colour);
+      else {
+        if (level >= 4) portal(b, colour, true);
+        if (level >= 5) councilBench(b);
+      }
     } else {
-      if (!joints && level >= 5) pig(b, -35, 16);
+      if (level >= PIG_HOUSE) {
+        hogHouse(b, corner);
+        if (!joints) pig(b, -34, 18, undefined, false);
+      } else if (!joints && level >= 5) pig(b, -35, 16);
       if (level === 7 || level === 8) well(b, 35, -15);
-      if (!joints) tree(b, -72, -2, 11, true);
+      if (!joints && level < PIG_HOUSE) tree(b, -72, -2, 11, true);
       if (level >= 4 && level < 6) {
         b.oval([56, 0], 4, 2, leafDark);
         flowers(b, 50, 5);
@@ -1082,6 +1371,7 @@ export function paintIsoTown(
     }
     if (level >= 11) {
       if (capital) tree(b, -77, 4, 7);
+      if (capital && level === 18) flowerGarden(b, corner);
       fir(b, 77, 2);
     }
     return;
@@ -1225,7 +1515,7 @@ function hearth(b: Brush, logsOnly = false) {
 
 // The last 18 pixels of the house side form a new open bay. Set down the
 // runners, fill from the back, then hang the near posts and sloping roof.
-function woodshed(b: Brush, p: Plan) {
+function woodshed(b: Brush, p: Plan, stone = false) {
   const { line, poly, dot, oval } = b;
   const near = 14,
     far = 31;
@@ -1242,6 +1532,8 @@ function woodshed(b: Brush, p: Plan) {
   }
   for (const z of [1, 2])
     line(p(-11, near, z), p(-11, far, z), z === 1 ? ink : honey);
+  if (stone)
+    stoneFoundation(b, (i, j, z) => p(-11 + j, near + i, z), far - near, 11, 2);
   // Two regular courses of end grain on a raised timber sill.
   for (const z of [4, 8]) {
     for (const v of [18, 23, 28]) {
@@ -1481,9 +1773,10 @@ export function pig(
   x: number,
   y: number,
   pose?: { nod: number; twitch: number; wag: number; blink: boolean },
+  groundShadow = true,
 ) {
   const { dot, oval, line, poly } = b;
-  oval([x + 1, y], 11, 5, grassShadow);
+  if (groundShadow) oval([x + 1, y], 11, 5, grassShadow);
   for (const u of [-5, 5]) {
     dot([x + u - 1, y - 5], ink, 4, 6);
     dot([x + u, y - 5], red, 2, 5);

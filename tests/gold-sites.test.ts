@@ -131,7 +131,7 @@ describe("contextual site plans", () => {
     classic.explored++;
     expect(parseSave(serialize(classic))).toBeNull();
   });
-  it("applies mining research to both types and keeps demonstration values stable", () => {
+  it("applies mining research to both types independently of spoilage", () => {
     const { state: s } = demoFor("mines")!;
     expect(parseSave(serialize(s))).toEqual(s);
     const mine = getTile(s, 4, 4)!;
@@ -139,7 +139,8 @@ describe("contextual site plans", () => {
     expect(stats(s).sources.mines.gold).toBe(100);
     expect(stats(s).sources.royalMines.gold).toBe(250);
     advance(s, 3600);
-    expect(stats(s).supply.percent).toBe(0);
+    expect(stats(s).sources.mines.gold).toBe(100);
+    expect(stats(s).sources.royalMines.gold).toBe(250);
     s.improvements.mining = 1;
     expect(stats(s).sources.mines.gold).toBe(105);
     expect(stats(s).sources.royalMines.gold).toBe(262.5);

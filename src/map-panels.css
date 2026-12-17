@@ -82,9 +82,7 @@
     background: transparent;
     border: 0;
     color: #562f18;
-    font:
-      700 12px/1.12 "Golos Text Variable",
-      sans-serif;
+    font: 700 12px/1.12 var(--typeface);
     text-align: left;
   }
   #app #quest-toggle .icon {
@@ -314,7 +312,7 @@
   }
   #app .game-layout .tile-heading #compact-coordinates {
     display: inline-block;
-    font: 650 11px/1.35 "Golos Text Variable", sans-serif;
+    font: 650 11px/1.35 var(--typeface);
     font-variant-numeric: tabular-nums;
     color: #885020;
   }
@@ -328,6 +326,8 @@
     margin-bottom: 0;
   }
   #app .inspector.collapsed .tile-heading #tile-title {
+    /* Keep a full line for the tail of Д even when the title is folded. */
+    line-height: 1.34;
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
@@ -363,6 +363,11 @@
 #app .game-layout .journal[hidden],
 #app .game-layout .journal .quest-card[hidden] {
   display: none !important;
+}
+
+/* A single label has no price or arrow to balance on its right. */
+#app #tile-action #do-action:disabled:not(:has(> *)) {
+  justify-content: center;
 }
 
 #app .town-record {
@@ -405,6 +410,7 @@
   margin-left: 0;
   white-space: nowrap;
 }
+#app .world-caption #overview[hidden],
 #app .map-controls[hidden],
 #app .overview #charge-action {
   display: none;
@@ -436,13 +442,7 @@
   display: block;
   margin: 0;
 }
-@container map-row (width < 490px) {
-  #app .world-caption:has(.map-controls:not([hidden])):has(#charge-action:not([hidden]), #exit-demo) #overview {
-    display: none;
-  }
-}
 @container map-row (width < 332px) {
-  #app .world-caption:has(.map-controls:not([hidden])) #overview,
   #app .world-caption:has(.map-controls:not([hidden])):has(#charge-action:not([hidden])) #exit-demo {
     display: none;
   }

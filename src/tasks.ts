@@ -1,5 +1,4 @@
-import "@fontsource-variable/golos-text";
-import "@fontsource-variable/podkova";
+import "./type.css";
 import "./tasks.css";
 
 // A read-only view of the game's public issue tracker. The game and its saves

@@ -3,6 +3,7 @@ import { newWallet, readWallet, startGemDay } from "./gems.ts";
 import {
   type State,
   isGemSite,
+  lostSite,
   isGoldMine,
   royalMineGround,
   UNLOCK,
@@ -54,7 +55,7 @@ import {
   townCentre,
   townCells,
   townLots,
-  offlineCap,
+  absence,
   offlineRate,
   foodDecay,
   OLD_RADIUS,
@@ -65,6 +66,9 @@ import {
 } from "./game.ts";
 
 import { saveTerrain, unpackTerrain } from "./chart-save.ts";
+import { readJournal, validFind } from "./find-data.ts";
+import { readBook } from "./reward-data.ts";
+import { startFinds } from "./finds.ts";
 
 // The original slot stays readable until the player explicitly starts over.
 export const SAVE_KEY = "quiet-valley.v1";
@@ -397,6 +401,11 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     if (!world && (data.grid !== undefined || data.palette !== undefined))
       return null;
     if (!unpackTerrain(s, data)) return null;
+    if (data.finds !== undefined) {
+      const journal = readJournal(data.finds, data.level);
+      if (!journal) return null;
+      s.finds = journal;
+    }
     s.level = data.level;
     if (data.materials !== undefined) {
       for (const m of MATERIALS) {
@@ -415,6 +424,11 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       if (!gems) return null;
       s.gems = gems;
     } else if (upgradeTime !== undefined) s.gems = newWallet(upgradeTime);
+    if (data.rewards !== undefined) {
+      const book = readBook(data.rewards);
+      if (!book) return null;
+      s.rewards = book;
+    }
     if (data.banner !== undefined) {
       if (
         typeof data.banner !== "string" ||
@@ -456,6 +470,19 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
           : capacity(s, r);
       if (!Number.isFinite(n) || n < 0 || n > limit) return null;
       s.resources[r] = n;
+    }
+    if (data.harvests !== undefined) {
+      if (!integer(data.harvests, 0, 0xffffffff)) return null;
+      s.harvests = data.harvests;
+    }
+    if (data.premiumFood !== undefined) {
+      if (
+        !Number.isFinite(data.premiumFood) ||
+        data.premiumFood < 0 ||
+        data.premiumFood > s.resources.food
+      )
+        return null;
+      s.premiumFood = data.premiumFood;
     }
     if (legacy) {
       if (
@@ -515,6 +542,16 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       const original = getTile(s, t.x, t.y);
       if (!original || !validTile(t, original, legacy)) return null;
       if (
+        t.find !== undefined &&
+        (!s.finds ||
+          !validFind(t) ||
+          isGemSite(original) ||
+          lostSite(s, original) ||
+          t.terrain !== original.terrain ||
+          (!t.revealed && t.biome !== original.biome))
+      )
+        return null;
+      if (
         t.goldClicks !== undefined &&
         (!t.revealed ||
           !isTownCentre(t) ||
@@ -562,8 +599,11 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       const i = tileIndex(t.x, t.y);
       if (seen.has(i)) return null;
       seen.add(i);
-      if (sparse && !t.revealed && !t.work) return null;
-      if (t.revealed || t.work) s.tiles[tileSlot(s, t.x, t.y)] = t;
+      if (sparse && !t.revealed && !t.work && !t.find) return null;
+      // Validate the sparse record first. Retire only the dormant page,
+      // preserving the tile, its survey progress and the journal counter.
+      if ((t.find as string) === "page") delete t.find;
+      if (t.revealed || t.work || t.find) s.tiles[tileSlot(s, t.x, t.y)] = t;
     }
     if (!seen.has(tileIndex(0, 0))) return null;
     for (const t of s.tiles) {
@@ -643,9 +683,9 @@ export function parseSave(raw: string) {
 // Keep a snapshot for the receipt: a live tick can roll in before the
 // player closes another panel or reads the summary.
 export function settleOffline(state: State, elapsed: number) {
-  const away = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
-  const seconds = Math.min(offlineCap(state), away);
+  const { away, seconds, cycles, harvests } = absence(state, elapsed);
   const before = { ...state.resources };
+  const first = state.harvests;
   const offline = advance(state, seconds, true);
   const receipt = {
     away,
@@ -653,10 +693,21 @@ export function settleOffline(state: State, elapsed: number) {
     before,
     after: { ...state.resources },
     rate: Math.round(offlineRate(state) * 100),
+    cycles,
+    harvests: first === state.harvests ? 0 : harvests,
     decay: Math.round(foodDecay(state) * 100),
     level: state.level,
   };
   return { seconds, offline, receipt };
+}
+
+// Record the end of the entire absence, even when only part was payable.
+// A stale clock must never reopen an interval that has already been paid.
+export function settleReturn(state: State, now: number) {
+  const end = Math.max(state.lastSaved, now);
+  const income = settleOffline(state, (end - state.lastSaved) / 1000);
+  state.lastSaved = end;
+  return income;
 }
 
 export function restore(raw: string | null, now = Date.now(), seed?: number) {
@@ -672,13 +723,10 @@ export function restore(raw: string | null, now = Date.now(), seed?: number) {
       state.classicCharts = Object.keys(state.chunks).map(Number);
     }
     extendWorld(state, state.tiles);
+    startFinds(state);
   }
   startGemDay(state, now);
-  const income = settleOffline(
-    state,
-    saved ? (now - state.lastSaved) / 1000 : 0,
-  );
-  state.lastSaved = now;
+  const income = settleReturn(state, now);
   return {
     state,
     ...income,

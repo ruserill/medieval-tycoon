@@ -140,6 +140,24 @@ export function playCampaign(seed: number, income: "wait" | "tap" = "wait") {
     if (!parseSave(serialize(s))) check("unreadable save");
     report.push(snapshot());
   }
+  function connectVillage(info: ReturnType<typeof stats>) {
+    for (const t of rings) {
+      if (
+        !t.revealed ||
+        !isTownCentre(t) ||
+        t.building !== "village" ||
+        isConnected(s, t, info.roads)
+      )
+        continue;
+      const plan = repairPlan(s, t, info.roads);
+      if (!plan) continue;
+      earn(plan.price);
+      check(repairRoad(s, t)?.error);
+      wait(3);
+      return true;
+    }
+    return false;
+  }
   function villages(n: number, rank: number) {
     for (;;) {
       const info = stats(s);
@@ -158,14 +176,7 @@ export function playCampaign(seed: number, income: "wait" | "tap" = "wait") {
           }
         return;
       }
-      const dest = towns.find(
-        (t) => !connected.includes(t) && repairPlan(s, t, info.roads),
-      );
-      if (dest) {
-        earn(repairPlan(s, dest, info.roads)!.price);
-        check(repairRoad(s, dest)?.error);
-        wait(3);
-      } else openNext();
+      if (!connectVillage(info)) openNext();
     }
   }
   function place(producer: Producer) {
@@ -175,6 +186,7 @@ export function playCampaign(seed: number, income: "wait" | "tap" = "wait") {
       (t) =>
         t.revealed &&
         !t.building &&
+        !t.find &&
         t.terrain === "grass" &&
         !info.fields.has(t) &&
         hasRoad(s, t, info.roads),
@@ -195,7 +207,11 @@ export function playCampaign(seed: number, income: "wait" | "tap" = "wait") {
         afford(workshopOffer(s, t)!.cost);
         check(improveWorkshop(s, t));
         wait(2);
-      } else if (!place("farm")) expandTo(s.explored + 25);
+      } else if (!place("farm")) {
+        // Surveying more land cannot free a road frontage surrounded by
+        // existing buildings. Extend the network using a real village link.
+        if (!connectVillage(stats(s))) expandTo(s.explored + 25);
+      }
     }
   }
   tap(home, 40);
@@ -231,6 +247,7 @@ export function playCampaign(seed: number, income: "wait" | "tap" = "wait") {
         t.revealed &&
         t.terrain === "grass" &&
         !t.building &&
+        !t.find &&
         !info.fields.has(t),
     );
     if (!t) throw Error("No free ground for the royal grove");

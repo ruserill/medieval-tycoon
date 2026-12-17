@@ -1,4 +1,5 @@
 import { GEM_STRENGTH_PRICES } from "./balance.ts";
+import { resetRewards } from "./reward-data.ts";
 import { openHistory, readHistory } from "./store-catalog.ts";
 import type { State } from "./world.ts";
 
@@ -129,6 +130,7 @@ export function startGemDay(s: State, now: number) {
   const day = gemDay(now);
   if (!Number.isSafeInteger(day) || day <= w.day) return false;
   w.day = day;
+  if (s.rewards) resetRewards(s.rewards);
   w.dailyTaken = false;
   w.activeTaken = false;
   w.taps = w.ticks = w.gold = w.chest = w.wood = w.convoy = w.reserve = 0;

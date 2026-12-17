@@ -22,7 +22,10 @@ for (const [income, count] of [
   for (let seed = 0; seed < count; seed++) {
     const { state, report } = playCampaign(seed, income);
     assert.equal(state.level, 11);
-    assert.equal(state.gems.balance, 10);
+    // The route spends no gems. It can earn five on chests 26, 126, …
+    const awards = Math.floor((state.finds.opened + 74) / 100);
+    assert.equal(state.gems.balance, 10 + awards * 5);
+    assert.equal(state.gems.rank, 0);
     assert(!state.tiles.some((t) => t.tier > 1));
     assert.equal(report.length, 10);
     for (const row of report) {

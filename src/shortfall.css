@@ -15,9 +15,7 @@
     inset 0 0 0 1px #ffbc65,
     0 3px 6px #39160855;
   text-align: center;
-  font:
-    650 12px/1.3 "Golos Text Variable",
-    sans-serif;
+  font: 650 12px/1.3 var(--typeface);
   color: #ffdfa2;
 }
 

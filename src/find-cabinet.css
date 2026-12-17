@@ -1,0 +1,561 @@
+/* A small, optional map shortcut. The full journal also lives in
+   Statistics and in the treasury on short screens. */
+#app .map-tools #open-finds {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  pointer-events: auto;
+  cursor: pointer;
+  margin-top: 4px;
+  padding: 0 1px 5px;
+  border: 2px solid #351910;
+  border-radius: 6px;
+  line-height: 1;
+  background: linear-gradient(#9b5935, #663817 26%, #4c2318 90%);
+  box-shadow:
+    inset 0 2px #dd9959,
+    inset 0 -3px #371712,
+    0 2px #301312;
+  color: #fff1cb;
+  text-shadow: 0 1px 1px #351906;
+  font: 700 11px/1 var(--body);
+}
+#app .map-tools #open-finds img {
+  width: 46px;
+  height: 31px;
+  object-fit: cover;
+  object-position: center bottom;
+  image-rendering: pixelated;
+}
+#app .map-tools #open-finds[hidden] {
+  display: none;
+}
+#app .map-tools #open-finds.has-offer:after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  background: #883d71;
+  border: 1px solid #ffdc84;
+  box-shadow: 0 0 0 1px #421721;
+}
+#app .map-tools #open-finds.has-offer:before,
+#app #modal .play-mark {
+  display: inline-block;
+  content: "";
+  width: 10px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    40% 0,
+    40% 16%,
+    70% 16%,
+    70% 33%,
+    100% 33%,
+    100% 67%,
+    70% 67%,
+    70% 84%,
+    40% 84%,
+    40% 100%,
+    0 100%
+  );
+}
+#app .map-tools #open-finds.has-offer:before {
+  position: absolute;
+  right: 0;
+  top: -2px;
+  z-index: 1;
+  width: 8px;
+  height: 10px;
+}
+#app #modal .return-buttons .play-mark {
+  margin-right: 5px;
+  flex-shrink: 0;
+}
+@media (min-width: 761px) and (min-height: 531px) {
+  #app .journal:not([hidden]) ~ .world .map-tools #open-finds {
+    margin-top: 0;
+  }
+}
+@media (max-width: 760px) {
+  #app .map-tools #open-finds {
+    font-size: 9.5px;
+  }
+  #app .map-tools #open-finds img {
+    height: 29px;
+    width: 40px;
+  }
+}
+@media (max-height: 530px), (max-width: 760px) and (max-height: 730px) {
+  #app .map-tools #open-finds {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  #app .game-layout:has(#tile-expand[aria-expanded="true"]) #open-finds,
+  #app .game-layout:has(.inspector:not([hidden])):has(.town-card) #open-finds {
+    display: none;
+  }
+}
+#app #modal .find-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 3px 8px;
+  margin: 7px 0;
+  line-height: 1.2;
+  text-align: center;
+}
+#app #modal .find-link img {
+  width: 39px;
+  height: 25px;
+  object-fit: cover;
+  object-position: center bottom;
+  image-rendering: pixelated;
+}
+#app #modal .find-link b {
+  font-size: 19px;
+}
+#app #modal:has(.find-cabinet, .watch-dialog) {
+  width: min(466px, calc(100vw - 22px));
+}
+#app #modal:has(.watch-dialog) {
+  width: min(370px, calc(100vw - 22px));
+}
+#app #modal :is(.find-cabinet, .watch-dialog) {
+  color: #502f1d;
+  font-size: 14px;
+  line-height: 1.3;
+}
+#app #modal .find-cabinet > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 28px;
+  margin: 0 0 10px;
+}
+#app #modal .find-cabinet > header img {
+  width: 74px;
+  height: 49px;
+  object-fit: cover;
+  object-position: center bottom;
+  image-rendering: pixelated;
+}
+#app #modal .find-cabinet :is(h2, h3),
+#app #modal .watch-dialog h2 {
+  margin: 0;
+  line-height: 1.05;
+}
+#app #modal .find-cabinet h2 {
+  font-size: 29px;
+}
+#app #modal .find-cabinet h3 {
+  font-size: 18px;
+  margin: 12px 0 8px;
+}
+#app #modal .find-cabinet nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #5a2c1a;
+  border: 2px solid #522219;
+  gap: 2px;
+  border-radius: 6px;
+  padding: 2px;
+  margin: 8px 0 12px;
+}
+#app #modal .find-cabinet nav button {
+  min-height: 35px;
+  border: 0;
+  padding: 3px;
+  font-weight: 800;
+  border-radius: 3px;
+  color: #fff4ce;
+  background: linear-gradient(#955634, #784023);
+  text-align: center;
+  box-shadow: inset 0 2px #b57d49;
+}
+#app #modal .find-cabinet nav [aria-pressed="true"] {
+  background: linear-gradient(#ffe281, #ffba37);
+  color: #562917;
+  box-shadow:
+    inset 0 2px #fff3bd,
+    inset 0 -3px #d17a20;
+}
+.find-tallies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid #c7883f;
+  background: #f3d9a080;
+  padding: 8px 0;
+  text-align: center;
+}
+.find-tallies span {
+  font-size: 12px;
+  display: grid;
+  align-content: space-between;
+  padding: 0 4px;
+  gap: 3px;
+}
+.find-tallies span + span {
+  border-left: 1px solid #daa458;
+}
+.find-tallies b {
+  font: 800 18px/1.1 var(--body);
+  color: #733e1b;
+}
+#app #modal .find-cabinet .find-note {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 8px 0;
+  line-height: 1.35;
+}
+.find-cabinet .find-go,
+.offer-line {
+  background: linear-gradient(#fff5d5, #f6dfae);
+  border: 1px solid #c99651;
+  border-radius: 4px;
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  align-items: center;
+  line-height: 1.25;
+  gap: 7px;
+  min-height: 56px;
+  margin-bottom: 6px;
+  width: 100%;
+  padding: 6px 7px 6px 0;
+  color: #56311a;
+  text-align: left;
+  box-shadow:
+    inset 0 2px #fffae5,
+    0 1px 1px #64301133;
+}
+.find-go small,
+.offer-line small,
+.skip-shop small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 600;
+  color: #80502c;
+}
+.find-go b {
+  font-size: 12px;
+  color: #664221;
+  font-variant-numeric: tabular-nums;
+}
+.find-go:hover,
+.find-go:focus-visible {
+  border-color: #966229;
+  background-color: #f6d69d;
+}
+.find-symbol,
+.reward-picture {
+  display: grid;
+  place-items: center;
+}
+.find-symbol img {
+  width: 64px;
+  height: 53px;
+  object-fit: contain;
+  object-position: center bottom;
+  image-rendering: pixelated;
+}
+.find-symbol img[src*="chest"],
+.find-symbol img[src*="safe"] {
+  height: 43px;
+  object-fit: cover;
+}
+.find-symbol img.resource-symbol,
+.find-symbol img[src*="charge"] {
+  height: 32px;
+  width: 32px;
+}
+.offer-loot,
+.offer-loot > span,
+.skip-shop button span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.offer-loot {
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #3b5f2d;
+  gap: 2px 6px;
+  margin-top: 4px;
+}
+.offer-loot .resource-symbol,
+.skip-shop .resource-symbol {
+  width: 18px;
+  height: 18px;
+}
+#app #modal .offer-line button.primary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  font-size: 14px;
+  min-height: 41px;
+  width: 76px;
+  padding: 4px 2px;
+  gap: 2px;
+}
+#app #modal .offer-line button.primary span {
+  font-size: 11px;
+}
+.merchant {
+  margin-bottom: 10px;
+}
+.merchant header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-weight: 800;
+  color: #80522c;
+}
+#app #modal .merchant header button {
+  font-size: 12px;
+  color: #843c20;
+  text-decoration: underline;
+  min-height: 34px;
+  background: none;
+  border: 0;
+  padding: 0 3px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.merchant article {
+  border-color: #af6d1b;
+  background: linear-gradient(#ffe9a8, #f2c371);
+}
+.skip-shop {
+  border-top: 1px solid #cd9554;
+  padding-top: 10px;
+}
+.skip-shop > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+#app #modal .skip-shop button {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-inline: 3px;
+}
+.find-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+}
+#app #modal .watch-dialog {
+  text-align: center;
+  display: grid;
+  gap: 10px;
+}
+.watch-actions {
+  display: grid;
+  gap: 8px;
+}
+#app #modal .watch-dialog .eyebrow {
+  color: #92511d;
+  padding: 5px 18px;
+}
+#app #modal .watch-dialog p,
+#app #modal .watch-dialog small {
+  font-size: 14px;
+  line-height: 1.32;
+  margin: 0;
+}
+#app #modal .watch-dialog small {
+  font-size: 12px;
+  color: #795336;
+}
+#app #modal .watch-dialog button:is(.primary, .secondary) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  min-height: 44px;
+  text-align: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1.2;
+  padding: 6px 8px;
+}
+#app #modal .watch-dialog .offer-loot {
+  justify-content: center;
+  font-size: 15px;
+  padding: 8px 4px;
+  background: #ffe8b1;
+  border-block: 1px solid #ba883d;
+}
+.reward-picture {
+  height: 86px;
+  background: radial-gradient(closest-side, #ffdc70 0%, transparent 99%);
+}
+.reward-picture img {
+  height: 100px;
+  max-width: 140px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transform: translateY(-13px);
+}
+.reward-picture img.resource-symbol,
+.reward-picture img[src*="charge"] {
+  width: 64px;
+  height: 64px;
+  transform: none;
+}
+#app #modal .return-buttons {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  align-items: stretch;
+  gap: 6px;
+  margin-top: 10px;
+}
+#app #modal .return-buttons :is(.secondary, #return-ok) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 40px;
+  padding: 5px;
+  line-height: 1.15;
+  font-size: clamp(12px, 3.3vw, 15px);
+  margin: 0;
+}
+@media (max-width: 420px) {
+  #app #modal:has(.find-cabinet, .watch-dialog) {
+    padding: 20px 14px 16px;
+  }
+  #app #modal .find-cabinet {
+    font-size: 13px;
+  }
+  #app #modal .find-cabinet > header {
+    margin-bottom: 5px;
+  }
+  #app #modal .find-cabinet nav {
+    margin: 4px 0 7px;
+  }
+  #app #modal .find-cabinet .offer-line {
+    padding-block: 5px;
+    margin-bottom: 4px;
+  }
+  #app #modal .find-cabinet .offer-line small {
+    margin-top: 2px;
+  }
+  #app #modal .find-cabinet .offer-line .offer-loot {
+    margin-top: 2px;
+  }
+  #app #modal .find-cabinet .skip-shop {
+    padding-top: 6px;
+  }
+  #app #modal .find-cabinet .merchant {
+    margin-bottom: 6px;
+  }
+  .find-go b {
+    font-size: 11px;
+  }
+  .find-cabinet .find-go,
+  .offer-line {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .find-symbol img {
+    width: 48px;
+    height: 40px;
+  }
+  #app #modal .offer-line button.primary {
+    width: 59px;
+    font-size: 15px;
+  }
+  #app #modal .offer-line button.primary span {
+    font-size: 10.5px;
+  }
+  #app #modal .find-cabinet .find-note {
+    font-size: 12px;
+  }
+  .find-tallies span {
+    font-size: 10.5px;
+  }
+  .find-tallies b {
+    font-size: 15px;
+  }
+}
+@media (max-height: 530px) {
+  #app #modal .return-buttons {
+    margin-top: 6px;
+  }
+  #app #modal .return-buttons :is(.secondary, #return-ok) {
+    font-size: 12px;
+    min-height: 36px;
+  }
+}
+
+/* Use the width of the phone in landscape. The actions stay in the
+   first viewport, even if a skip and a test view are both available. */
+@media (max-height: 530px) and (min-width: 500px) {
+  #app #modal:has(.watch-dialog) {
+    width: min(640px, calc(100vw - 28px));
+    padding: 16px 21px 19px;
+  }
+  #app #modal .watch-dialog {
+    gap: 6px;
+    align-items: center;
+  }
+  #app #modal .watch-dialog:has(.reward-picture) {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+  #app
+    #modal
+    .watch-dialog:has(.reward-picture)
+    > :not(.reward-picture, .watch-actions) {
+    grid-column: 2;
+  }
+  #app #modal .watch-dialog .reward-picture {
+    grid-area: 1/1 / span 4/2;
+  }
+  #app #modal .watch-dialog .reward-picture img:not(.resource-symbol) {
+    max-width: 108px;
+  }
+  #app #modal .watch-dialog .eyebrow {
+    padding: 2px 30px;
+  }
+  #app #modal .watch-dialog h2 {
+    font-size: 21px;
+    padding-inline: 26px;
+  }
+  #app #modal .watch-dialog .offer-loot {
+    font-size: 14px;
+    padding-block: 5px;
+  }
+  #app #modal .watch-dialog p {
+    font-size: 13px;
+  }
+  .watch-actions {
+    grid-column: 1/-1;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 6px;
+  }
+  #app #modal .watch-dialog .watch-actions button {
+    font-size: 13px;
+  }
+}

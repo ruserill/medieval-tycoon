@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { getTile, newGame } from "../src/game";
+import { getTile, newGame, startingTerrain } from "../src/game";
 import { SAVE_KEY, serialize } from "../src/save";
 
 const now = Date.parse("2026-01-01T12:00:00Z");
@@ -126,9 +126,9 @@ test("currency badges stay outside the stock list, which supports the keyboard a
   await page.keyboard.press("ArrowDown");
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("button.population")).toBeFocused();
-  expect(await rows(page)).toEqual(["population", "strength"]);
+  expect(await rows(page)).toEqual(["population", "strength", "lands"]);
   await page.keyboard.press("End");
-  await expect(page.locator("#strength-card")).toBeFocused();
+  await expect(page.locator("#land-count")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(toggle(page)).toBeFocused();
   await expect(list(page)).toBeHidden();
@@ -180,6 +180,7 @@ test("the art tour shows both courtyards changing at every early level, with far
           "clay",
           "population",
           "strength",
+          "lands",
         ]);
         await page.keyboard.press("Escape");
       }
@@ -200,7 +201,8 @@ test("the art tour shows both courtyards changing at every early level, with far
 test("the level 11 promotion persists and only development offers level 12", async ({
   page,
 }, testInfo) => {
-  const s = newGame(now, 7);
+  // This fixture opens a whole square in one step, bypassing page collection.
+  const s = startingTerrain(now, 7);
   s.level = 10;
   for (const t of s.tiles)
     if (Math.max(Math.abs(t.x), Math.abs(t.y)) <= 6) t.revealed = true;
@@ -411,6 +413,7 @@ test("stock and currency controls line up without clipping on small phones and w
     "clay",
     "population",
     "strength",
+    "lands",
   ]);
   await expect(
     list(page).locator('[data-resource="iron"] .goods-name'),
@@ -519,7 +522,7 @@ test("a new seed survives reload and a poor harvest highlights the dropdown only
   await expect(page.locator("#food-warning")).toBeVisible();
   await drawer(page);
   await expect(page.locator("#food-effect")).toHaveText("−10%");
-  expect(await rows(page)).toEqual(["food", "population", "strength"]);
+  expect(await rows(page)).toEqual(["food", "population", "strength", "lands"]);
   await page.locator("#settings").click();
   await expect(list(page)).toBeHidden();
   await expect(page.locator(".map-edition")).toContainText(

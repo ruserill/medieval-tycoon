@@ -171,8 +171,11 @@ test("distant tiles, dragging and overview navigation are free, even at the edge
   await page.mouse.move(p.x + 60, p.y + 5, { steps: 4 });
   await page.mouse.up();
   expect(await gold(page)).toBe(start);
-  await page.locator("#overview").click();
-  await expect(page.locator("#overview")).toHaveAttribute(
+  await expect(page.locator("#overview")).toBeHidden();
+  await page.locator("#resources-toggle").click();
+  await page.locator("#land-count").click();
+  await expect(page.locator("#resources-list")).toBeHidden();
+  await expect(page.locator("#land-count")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -235,6 +238,8 @@ test("placement and clearance quote deficits on the map without replacing the si
   s.resources.gold = 13;
   getTile(s, 1, 2)!.terrain = "hill";
   await load(page, serialize(s));
+  // Capture the migrated map, including the discoveries added under fog.
+  const before = (await saved(page)).tiles;
   const { click } = await map(page);
   await page.locator("[data-tool=forest]").click();
   await click(0, 2);
@@ -244,7 +249,7 @@ test("placement and clearance quote deficits on the map without replacing the si
   await click(1, 2);
   await expect(page.locator("#shortfall")).toContainText("4 987 золота");
   expect(await gold(page)).toBe(13);
-  expect((await saved(page)).tiles).toEqual(JSON.parse(serialize(s)).tiles);
+  expect((await saved(page)).tiles).toEqual(before);
 });
 test("keyboard and inspector select without charging and respect insufficient gold", async ({
   page,
@@ -997,7 +1002,7 @@ test("the tower demo extends the view on one side and closes it when demolished"
   expect(await saved(page)).toEqual(before);
 });
 
-test("Space collects once per press, selects the village when connected and never pays for exploration", async ({
+test("Space collects in a selected settlement or explores the selected plot exactly once", async ({
   page,
 }) => {
   await load(page);
@@ -1012,12 +1017,16 @@ test("Space collects once per press, selects the village when connected and neve
   const game = page.locator("#game");
   await game.focus();
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  expect(await gold(page)).toBe(8950);
+  expect((await saved(page)).explored).toBe(5);
   await page.keyboard.press("Space");
-  expect(await gold(page)).toBe(9100);
-  expect((await saved(page)).explored).toBe(4);
+  expect(await gold(page)).toBe(8950);
   await page.locator("#help").click();
   await page.keyboard.press("Space");
-  expect(await gold(page)).toBe(9100);
+  expect(await gold(page)).toBe(8950);
   await page.goto("/?demo=ruins");
   await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
   await page.locator("#do-action").click();
@@ -1027,6 +1036,65 @@ test("Space collects once per press, selects the village when connected and neve
   await expect(page.locator("#town-limit b")).toHaveText("10 / 11");
   await expect(page.locator(".town-record b")).toHaveText(["1","1"]);
   expect(await gold(page)).toBe(11859);
+});
+
+test("Space restores a village in four steps and never collects from the capital by mistake", async ({
+  page,
+}) => {
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"), 7);
+  for (const y of [1, 2, 3, 3]) expect(reveal(s, getTile(s, 0, y)!)).toBeNull();
+  await load(page, serialize(s));
+  await page.locator("#game").focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#tile-title")).toHaveText("Руины деревни");
+  for (const combo of ["Shift+Space", "Alt+Space", "Control+Space"])
+    await page.keyboard.press(combo);
+  expect(await gold(page)).toBe(8600);
+  for (let step = 1; step <= 3; step++) {
+    await page.keyboard.down("Space");
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect(page.locator("#tile-progress")).toHaveAttribute("aria-valuenow", String(step));
+    expect(await gold(page)).toBe(8600 - step * 100);
+  }
+  await page.keyboard.press("Space");
+  await expect(page.locator("#tile-title")).toHaveText("Деревня");
+  expect(await gold(page)).toBe(11200);
+  await page.keyboard.press("Space");
+  // The freshly recovered village has no road yet.
+  expect(await gold(page)).toBe(11200);
+  await page.keyboard.press("0");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Space");
+  await expect(page.locator(".inspector")).toBeHidden();
+  expect(await gold(page)).toBe(11200);
+  expect((await saved(page)).settlementTaps).toBe(0);
+});
+
+test("Space respects the land border, current tool, wallet and click reserve", async ({ page }) => {
+  const s = newGame(Date.parse("2026-01-01T12:00:00Z"), 7);
+  s.level = 2;
+  s.resources.gold = 99;
+  getTile(s, 0, 0)!.goldClicks = 0;
+  await load(page, serialize(s));
+  const game = page.locator("#game");
+  await game.focus();
+  await page.keyboard.press("Space");
+  expect(await gold(page)).toBe(99);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  expect(await gold(page)).toBe(99);
+  await expect(page.locator("#shortfall")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#toast")).toContainText("границы");
+  await page.locator("[data-tool=road]").click();
+  await game.focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  await expect(page.locator("[data-tool=road]")).toHaveClass(/active/);
+  expect(await gold(page)).toBe(99);
+  expect((await saved(page)).explored).toBe(4);
 });
 
 test("the map, inspector and Space count one town point regardless of land strength",async ({page})=>{
@@ -1411,7 +1479,7 @@ test("the food demo compares rates at four stock levels without changing the cam
   await expect(page.locator("#harvest-estimate")).toContainText(
     "около 140 еды",
   );
-  await expect(page.locator(".harvest")).toContainText("Урожай +7 · Порча −7");
+  await expect(page.locator(".harvest")).toContainText("Урожай +7 · Порча −8");
   await expect(page.locator("#population")).toHaveText("599");
   for (const [ratio, percent, gold, wood] of [
     [0, "−10%", "726", "5"],
@@ -1906,12 +1974,14 @@ function castleQuest() {
   s.tickMs = 0;
   s.lastSaved = Date.parse("2026-01-01T12:00:00Z");
   s.resources = { gold: 35000, wood: 50, food: 240 };
+  // Fix the spoilage sequence independently of time spent on the route.
+  s.harvests = 84;
   // Rest one riverside plot to isolate an exact harvest of 13 food.
   getTile(s, 6, -1)!.fallow = true;
   return s;
 }
 
-test("a completed castle quest explains the last ten harvests, then enables the button automatically", async ({
+test("a completed castle quest explains the last twelve harvests, then enables the button automatically", async ({
   page,
 }) => {
   const s = castleQuest();
@@ -1928,15 +1998,15 @@ test("a completed castle quest explains the last ten harvests, then enables the 
   await expect(upgrade).toBeDisabled();
   await expect(upgrade).toHaveAccessibleDescription(/Не хватает 10 еды/);
   await expect(needs).toContainText("В амбаре 240 из 250");
-  await expect(needs).toContainText("Урожая хватает. Урожаев до цели — 10");
+  await expect(needs).toContainText("Урожая хватает. Урожаев до цели — 12");
   await expect(upgrade.locator(".short")).toHaveCount(1);
   await expect(upgrade.locator(".short")).toHaveText("250");
   await page.screenshot({ path: "test-results/castle-needs.png" });
-  await page.clock.setFixedTime(new Date(s.lastSaved + 81000));
+  await page.clock.setFixedTime(new Date(s.lastSaved + 99000));
   await expect(needs).toContainText("Не хватает 1 еды");
   await expect(needs).toContainText("Урожаев до цели — 1");
   await expect(upgrade).toBeDisabled();
-  await page.clock.setFixedTime(new Date(s.lastSaved + 90000));
+  await page.clock.setFixedTime(new Date(s.lastSaved + 108000));
   await expect(upgrade).toBeEnabled();
   await expect(needs).toHaveCount(0);
   await expect(page.locator("#food")).toHaveText("250");
@@ -1981,8 +2051,8 @@ test("a compact castle quest lists every shortage and tells the player when 12 f
   expect(await gold(page)).toBe(31000);
   await page.screenshot({ path: "test-results/castle-needs-compact.png" });
   await page.clock.setFixedTime(new Date(s.lastSaved + 90000));
-  await expect(needs.locator("strong")).toHaveText("Не хватает 10 еды");
-  await expect(page.locator("#food")).toHaveText("240");
+  await expect(needs.locator("strong")).toHaveText("Не хватает 9 еды");
+  await expect(page.locator("#food")).toHaveText("241");
   await expect(needs).toContainText("Урожай 12 из 13 еды");
   await expect(page.locator("#upgrade")).toBeDisabled();
 });

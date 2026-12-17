@@ -28,23 +28,18 @@ try {
   await page.goto(url);
   const { frames, all, samples } = await page.evaluate(async () => {
     const [
+      { GAME_FONT },
       { makeTextures },
       { forestFrame, forestTile, FOREST_CAPTIONS, FOREST_GROUND },
       { FORESTS },
     ] = await Promise.all([
+      import("/src/type.ts"),
       import("/src/art.ts"),
       import("/src/forest-textures.ts"),
       import("/src/levels.ts"),
-      import("/node_modules/@fontsource-variable/podkova/index.css"),
-      import("/node_modules/@fontsource-variable/golos-text/index.css"),
+      import("/src/type.css"),
     ]);
-    const title = '"Podkova Variable"';
-    const body = '"Golos Text Variable"';
-    await Promise.all(
-      [title, body].map((face) =>
-        document.fonts.load("700 24px " + face, "Лес 123"),
-      ),
-    );
+    await document.fonts.load("700 24px " + GAME_FONT, "Лес 123");
     // makeTextures needs the source atlases and an empty canvas per frame.
     const textures = new Map();
     for (const atlas of ["valley", "settlements"]) {
@@ -105,24 +100,24 @@ try {
       rect(0, 0, page.width, page.height, "#fbf5df");
       rect(0, 0, page.width, 83, ink);
       rect(0, 82, page.width, 4, "#d69f4c");
-      text("Как растёт лес", margin, 56, "800 46px " + title, cream, "left");
+      text("Как растёт лес", margin, 56, "800 46px " + GAME_FONT, cream, "left");
       text(
         "Тихая долина",
         page.width - margin,
         53,
-        "700 32px " + title,
+        "700 32px " + GAME_FONT,
         gold,
         "right",
       );
       for (let level = 1; level <= 5; level++) {
         const x = margin + (level - 1) * stride;
         rect(x, 106, 252, 84, "#285341", 12);
-        text(FORESTS[level].name, x + 126, 140, "700 26px " + title, cream);
-        text(FOREST_CAPTIONS[level], x + 126, 172, "650 20px " + body, gold);
+        text(FORESTS[level].name, x + 126, 140, "700 26px " + GAME_FONT, cream);
+        text(FOREST_CAPTIONS[level], x + 126, 172, "650 20px " + GAME_FONT, gold);
       }
       let y = top;
       for (const [kind, label] of Object.entries(families)) {
-        text(label, margin + 1, y + 39, "700 29px " + title, ink, "left");
+        text(label, margin + 1, y + 39, "700 29px " + GAME_FONT, ink, "left");
         rect(margin + 244, y + 29, page.width - 2 * margin - 244, 2, "#d7c6a0");
         y += 56;
         for (let v = 0; v < variants; v++) {

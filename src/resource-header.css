@@ -101,7 +101,8 @@
 #app .topbar :is(#gems-card, #gold-card) > span {
   display: grid;
   place-items: center;
-  gap: 0;
+  /* Descenders in «млрд» and «трлн» need space above the second row. */
+  row-gap: 3px;
 }
 #app .topbar :is(#gems-card, #gold-card, #quick-strength, #resources-toggle) > img {
   flex: none;

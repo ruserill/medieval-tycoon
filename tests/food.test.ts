@@ -38,15 +38,16 @@ describe("food reserves and the nine-second payment", () => {
     const { income, supply } = stats(s);
     expect(supply.normal).toBe(300);
     expect(foodReserve(s, 0)).toBe(0);
-    expect(foodReserve(s, 7.5)).toBe(160);
+    expect(foodReserve(s, 7.5)).toBe(150);
     expect(foodReserve(s, 28)).toBe(560);
     advance(s, 3600);
-    expect(s.resources.food).toBe(foodReserve(s, income.food));
+    expect(foodReserve(s, income.food)).toBe(140);
+    expect(s.resources.food).toBe(142); // Fixed seed, random 4.5–5.5% losses.
     s.level = 11;
     s.improvements.cellar = 1;
     expect(foodReserve(s, 28)).toBe(2800);
     advance(s, 7200);
-    expect(s.resources.food).toBe(700);
+    expect(s.resources.food).toBe(650); // round(650 × 1%) = 7.
     s.resources.food = 60000;
     const copy = parseSave(serialize(s))!;
     expect(copy.resources.food).toBe(60000);
@@ -117,7 +118,7 @@ describe("food reserves and the nine-second payment", () => {
       expect(advance(s, 9)).toEqual({
         gold,
         wood,
-        food: 7 - Math.floor(food * 0.05),
+        food: 7 - Math.round(food * 0.052), // First draw for this valley.
       });
       expect(stats(s).population).toBe(599);
       expect(strength(s)).toBe(9);
@@ -135,11 +136,11 @@ describe("food reserves and the nine-second payment", () => {
     // A reserve of 30 out of 300 restores the first percentage point.
     expect(stats(s).supply.percent).toBe(-10);
     expect(advance(s, 4 * 9).gold).toBeCloseTo(4 * 726.3);
-    expect(s.resources.food).toBe(33);
+    expect(s.resources.food).toBe(35); // Spoilage below 2 is ignored.
     expect(stats(s).supply.percent).toBe(-9);
     expect(advance(s, 9).gold).toBe(734.37);
     advance(s, 3600);
-    expect(s.resources.food).toBe(140);
+    expect(s.resources.food).toBe(141);
     expect(stats(s).supply.percent).toBe(-6);
     // One farm plateaus at 140. Two tier upgrades and a second farm
     // increase the harvest to 19, above spoilage at the normal reserve.
@@ -149,36 +150,37 @@ describe("food reserves and the nine-second payment", () => {
     expect(build(s, getTile(s, 7, 1)!, "farm")).toBeNull();
     expect(stats(s).income.food).toBe(19);
     advance(s, 3600);
-    expect(s.resources.food).toBe(380);
+    expect(s.resources.food).toBe(387);
     expect(stats(s).supply.percent).toBe(5);
     expect(stats(s).population).toBe(599);
     expect(parseSave(serialize(s))).toEqual(s);
   });
-  it.each([false, true])(
-    "recalculates the reserve for each cycle when catching up (offline = %s)",
-    (offline) => {
-      const a = valley();
-      a.resources.food = offline ? 200 : 0;
-      const b = parseSave(serialize(a))!;
-      const before = { ...a.resources };
-      const gained = advance(a, OFFLINE_CAP, offline);
-      for (let i = 0; i < OFFLINE_CAP / TICK_SECONDS; i++)
-        advance(b, TICK_SECONDS, offline);
-      expect(a.resources).toEqual(b.resources);
-      expect(gained.gold).toBeCloseTo(a.resources.gold - before.gold, 6);
-      expect(gained.wood).toBeCloseTo(a.resources.wood - before.wood, 6);
-      expect(gained.food).toBeCloseTo(a.resources.food - before.food, 6);
-      if (offline) {
-        const loaded = restore(
-          serialize({ ...a, resources: before }),
-          1000 + 86400 * 1000,
-        );
-        expect(loaded.offline).toEqual(gained);
-        expect(loaded.state.resources).toEqual(a.resources);
-        expect(loaded.state.resources.food).toBeLessThan(25);
-      }
-    },
-  );
+  it("recalculates the reserve for every online tick when catching up", () => {
+    const a=valley();
+    a.resources.food=0;
+    const b=parseSave(serialize(a))!;
+    const gained=advance(a,OFFLINE_CAP);
+    for(let i=0;i<OFFLINE_CAP/TICK_SECONDS;i++) advance(b,TICK_SECONDS);
+    expect(a.resources).toEqual(b.resources);
+    expect(a.harvests).toEqual(b.harvests);
+    expect(gained.food).toEqual(b.resources.food);
+  });
+  it("uses a single rate for offline gold and wood but forty full harvests",()=>{
+    const a=valley();
+    a.resources.food=200;
+    const raw=serialize(a);
+    const {income}=stats(a);
+    const b=parseSave(raw)!;
+    const gained=advance(a,OFFLINE_CAP,true);
+    expect(gained.gold).toBe(Math.round(income.gold*40));
+    expect(gained.wood).toBe(Math.round(income.wood*40));
+    expect(a.harvests).toBe(40);
+    for(let i=0;i<40;i++) advance(b,90,true);
+    expect(b.resources.food).toBe(a.resources.food);
+    const loaded=restore(raw,1000+86400*1000);
+    expect(loaded.offline).toEqual(gained);
+    expect(loaded.state.resources).toEqual(a.resources);
+  });
   it("accumulates small fractional rewards and respects storage limits", () => {
     const start = newGame();
     start.level = 7;
@@ -223,7 +225,7 @@ describe("food reserves and the nine-second payment", () => {
     const harvests = harvestsToStock(
       s.resources.food,
       stats(s).fields.size,
-      120,
+      120, 0.05, s,
     )!;
     advance(s, (harvests - 1) * TICK_SECONDS);
     expect(s.resources.food).toBeLessThan(120);

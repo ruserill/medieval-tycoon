@@ -1,5 +1,9 @@
+import { GAME_FONT } from "./type";
+import { isStoneTown, STONE_START } from "./stone-town";
 import { placeRoadWarning, pulseWarnings, roadWarning } from "./road-warning";
 import { townSign, RESERVE_WIDTH } from "./town-sign";
+import { findSprite } from "./find-data";
+import findFrames from "./find-frames.json";
 import detailMap from "./detail-map.png?url";
 import { flagTexture } from "./heraldry";
 import { Restoration } from "./restoration";
@@ -109,7 +113,6 @@ import {
   CART_HEIGHT,
   CART_GROUND,
 } from "./cart-art";
-const MAP_FONT = '"Golos Text Variable", sans-serif';
 const COIN = "gold-coin";
 
 function diamond(t: Pick<Tile, "x" | "y">, scale = 1) {
@@ -322,6 +325,7 @@ export class ValleyScene extends Phaser.Scene {
   }
 
   preload() {
+    this.load.image("discovery-atlas", "/art/finds/sites.png");
     this.load.image(COIN, "/icons/gold.svg");
     this.load.image("map-details", detailMap);
   }
@@ -359,6 +363,30 @@ export class ValleyScene extends Phaser.Scene {
       this.reducedMotion.removeEventListener("change", refresh),
     );
     makeTextures(this);
+    // Keep individual canvases for the inspector and the roof mask. The
+    // larger abandoned mine is painted with the other mine states.
+    if (this.textures.exists("discovery-atlas")) {
+      const sheet = this.textures
+        .get("discovery-atlas")
+        .getSourceImage() as HTMLImageElement;
+      findFrames.forEach((key, index) => {
+        if (this.textures.exists(key)) return;
+        const sprite = this.textures.createCanvas(key, 96, 80)!;
+        sprite.context.drawImage(
+          sheet,
+          (index % 4) * 96,
+          Math.floor(index / 4) * 80,
+          96,
+          80,
+          0,
+          0,
+          96,
+          80,
+        );
+        sprite.refresh();
+        sprite.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      });
+    }
     makeCraftTextures(this);
     makeBiomeTextures(this);
     this.world = this.add.container();
@@ -494,9 +522,8 @@ export class ValleyScene extends Phaser.Scene {
       }
     });
     this.ready = true;
-    // Phaser rasterizes labels once. Rebuild them if the Cyrillic or Latin
-    // ranges of the shared variable font arrive after the first frame.
-    const font = `bold 13px ${MAP_FONT}`;
+    // Phaser rasterizes labels once. Rebuild them if the font arrives after the first frame.
+    const font = `bold 13px ${GAME_FONT}`;
     const glyphs = "0123456789 кМУр";
     if (!document.fonts.check(font, glyphs))
       void document.fonts.load(font, glyphs).then(
@@ -1192,9 +1219,32 @@ export class ValleyScene extends Phaser.Scene {
     const leaders = this.add.graphics();
     this.world.add(leaders);
     const buildings: LabelObstacle[] = [];
+    // The highest painted pixel includes the mast and crenellations.
+    // Use this same ceiling for the idle nameplate and the live reserve.
+    const townTops = new Map<Tile, number>();
     const objects = (this.objects = this.add.container());
     this.world.add(objects);
     for (const t of sorted) {
+      if (t.find) {
+        const key = findSprite(t)!;
+        if (this.textures.exists(key)) {
+          const p = position(t);
+          const sprite = this.add.image(p.x, p.y, key).setDepth(p.y);
+          if (t.find === "abandoned") placeObject(sprite, key);
+          else sprite.setOrigin(0.5, 56 / 80);
+          protectBuilding(sprite, buildings);
+          if (!this.overview)
+            sprite
+              .setInteractive({
+                pixelPerfect: true,
+                alphaTolerance: 100,
+                useHandCursor: true,
+              })
+              .setData("tile", t);
+          objects.add(sprite);
+          continue;
+        }
+      }
       if (!t.revealed) {
         const site = lostSite(s, t);
         if (site) {
@@ -1282,6 +1332,11 @@ export class ValleyScene extends Phaser.Scene {
       }
       const firstBand = buildings.length;
       if (t.building) protectBuilding(img, buildings);
+      if (wide && buildings.length > firstBand) {
+        const rank = t.building === "manor" ? s.level : t.rank ?? 1;
+        if (isStoneTown(rank) || (t.building === "manor" && rank === STONE_START - 1))
+          townTops.set(t, buildings[firstBand].top - 22);
+      }
       if (isolated.has(t)) {
         const roof = buildings[firstBand]?.top ?? at.y - 46;
         warnings.push({ tile: t, x: at.x, half: 15, top: roof - 27, bottom: roof });
@@ -1392,7 +1447,7 @@ export class ValleyScene extends Phaser.Scene {
         continue;
       const { x, y } = position(townMidpoint(s, t));
       const main = t.building === "manor";
-      const ideal = townLabelY(
+      const ideal = townTops.get(t) ?? townLabelY(
         y,
         main,
         townCells(s, t).length === 4,
@@ -1491,7 +1546,7 @@ export class ValleyScene extends Phaser.Scene {
       const reminder = !main && !!specialtyRadius(rank) && !t.specialty;
       // When the usual label would cover a neighbour or its price, pin a
       // compact rank marker to the right of this settlement's own doorway.
-      const ideal = townLabelY(y, main, wide, rank);
+      const ideal = townTops.get(t) ?? townLabelY(y, main, wide, rank);
       const half = main
         ? rank >= 10
           ? Math.max(46, LEVEL_NAMES[rank - 1].length * 3.4 + 25)
@@ -1515,7 +1570,7 @@ export class ValleyScene extends Phaser.Scene {
         : main
           ? LEVEL_NAMES[rank - 1] + "  ·  " + rank
           : "Ур. " + rank;
-      const sign = townSign(this, this.world, t, MAP_FONT, COIN, caption,
+      const sign = townSign(this, this.world, t, GAME_FONT, COIN, caption,
         { x: left, y: top }, spot, reminder);
       this.townSigns.set(t, sign);
       sign.update(goldReserve(s, t));
@@ -1557,16 +1612,16 @@ export class ValleyScene extends Phaser.Scene {
       for (const t of sorted) {
         if (!t.revealed || !t.tier) continue;
         const p = position(t);
-        const tag = this.add
-          .text(p.x + 18, p.y - 2, "★".repeat(t.tier - 1), {
-            fontSize: "10px",
-            color: "#ffdf81",
-            backgroundColor: "#424d37",
-            resolution: 2,
-            padding: { x: 4, y: 2 },
-          })
-          .setOrigin(0.5);
-        this.world.add(tag);
+        // Legacy building ranks use icons independent of font coverage.
+        const count = t.tier - 1;
+        const left = p.x + 18 - count * 5;
+        this.world.add(
+          this.add.rectangle(p.x + 18, p.y - 2, count * 10 + 8, 14, 0x424d37),
+        );
+        for (let i = 0; i < count; i++)
+          this.world.add(
+            this.add.star(left + i * 10 + 5, p.y - 2, 5, 2.4, 5, 0xffdf81),
+          );
       }
     }
     this.scopeObstacles = occupied;
@@ -1654,7 +1709,7 @@ export class ValleyScene extends Phaser.Scene {
       );
     return this.add
       .text(x, y, digits ?? "А", {
-        fontFamily: MAP_FONT,
+        fontFamily: GAME_FONT,
         fontStyle: "bold",
         fontSize: (compact ? Math.min(12, size) : size) + "px",
         color: road ? "#fff6ce" : "#583319",
@@ -1739,7 +1794,7 @@ export class ValleyScene extends Phaser.Scene {
     );
     const label = this.add
       .text(p.x, p.y - 35, text, {
-        fontFamily: MAP_FONT,
+        fontFamily: GAME_FONT,
         fontStyle: "bold",
         fontSize: "18px",
         color: "#ffeb8e",

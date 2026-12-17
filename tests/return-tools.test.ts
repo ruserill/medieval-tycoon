@@ -16,12 +16,58 @@ import {
   type Tile,
 } from "../src/game.ts";
 import { demoGrowth } from "../src/demo.ts";
-import { parseSave, restore, serialize, settleOffline } from "../src/save.ts";
+import {
+  parseSave,
+  restore,
+  serialize,
+  settleOffline,
+  settleReturn,
+} from "../src/save.ts";
 import { homecoming } from "../src/homecoming.ts";
 import { tilePanel } from "../src/ui.ts";
 
 const now = Date.UTC(2026, 1, 1, 10);
 describe("return receipts", () => {
+  it("never reopens an already credited interval when the clock moves back", () => {
+    const start = newGame(now, 17);
+    const paidAt = now + 7200_000;
+    const paid = restore(serialize(start), paidAt);
+    const stale = restore(serialize(paid.state), now);
+    expect(stale.state.lastSaved).toBe(paidAt);
+    expect(stale.receipt.away).toBe(0);
+    expect(settleReturn(stale.state, paidAt - 90_000).receipt.away).toBe(0);
+    const again = restore(serialize(stale.state), paidAt);
+    expect(again.state.resources).toEqual(paid.state.resources);
+    expect(settleReturn(again.state, paidAt + 90_000).receipt.away).toBe(90);
+    advance(paid.state, 90, true);
+    expect(again.state.resources).toEqual(paid.state.resources);
+  });
+
+  it("keeps all credited stock and harvests after migrating an older save", () => {
+    const s = demoGrowth(13);
+    s.lastSaved = now;
+    s.resources.food = 440;
+    s.resources.wood = 0;
+    s.materials.stone = 0;
+    const old = JSON.parse(serialize(s));
+    for (const key of ["gems", "finds", "rewards", "harvests", "materials"])
+      delete old[key];
+    const when = now + 3600_000;
+    const first = restore(JSON.stringify(old), when, 17);
+    expect(first.invalid).toBe(false);
+    advance(s, 3600, true);
+    expect(s.materials.stone).toBeGreaterThan(0);
+    expect(s.resources.wood).toBeGreaterThan(0);
+    expect(first.state.resources).toEqual(s.resources);
+    expect(first.state.materials.stone).toBe(s.materials.stone);
+    const again = restore(serialize(first.state), when);
+    expect(again.invalid).toBe(false);
+    expect(again.receipt.away).toBe(0);
+    expect(again.state.resources).toEqual(s.resources);
+    expect(again.state.materials.stone).toBe(s.materials.stone);
+    expect(again.state.harvests).toBe(40);
+  });
+
   it("uses the actual absence and a separate capped interval, with no second payment on reload", () => {
     const s = newGame(now, 15);
     const opening = getTile(s, 0, 0)!;
@@ -72,17 +118,17 @@ describe("return receipts", () => {
     expect(receipt.after).toEqual(expected.resources);
     expect(receipt.after.food).toBeLessThan(5000);
     expect(receipt.after.wood).toBeGreaterThan(0);
-    expect(homecoming(receipt)).toContain('class="loss"');
+    expect(homecoming(receipt)).toContain('class="loss">0<');
     expect(homecoming(receipt)).toContain("1% запаса еды");
   });
-  it("counts partial 9-second intervals just once and shows the change in spendable units", () => {
+  it("does not add short background intervals together and shows the change in spendable units", () => {
     const s = newGame(now, 53);
     const before = s.resources.gold;
     s.tickMs = 8900;
     for (const seconds of [NaN, -200, 8])
       expect(settleOffline(s, seconds).offline.gold).toBe(0);
     const { receipt } = settleOffline(s, 1);
-    expect(s.resources.gold - before).toBeCloseTo(stats(s).income.gold * 0.1);
+    expect(s.resources.gold).toBe(before);
     expect(s.tickMs).toBe(8900);
     receipt.before.gold = 109.95;
     receipt.after.gold = 110.03;

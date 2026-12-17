@@ -2,11 +2,7 @@
   box-sizing: border-box;
 }
 :root {
-  font:
-    15px/1.5 "Golos Text Variable",
-    system-ui,
-    sans-serif;
-  --title: "Podkova Variable", Georgia, serif;
+  font: 15px/1.5 var(--typeface);
   --line: #d5ceba;
   --tone: #335a47;
   color: #263e32;
@@ -186,9 +182,7 @@ b {
   min-width: 24px;
   padding: 1px 6px;
   background: #fff9;
-  font:
-    650 13px/1.55 "Golos Text Variable",
-    sans-serif;
+  font: 650 13px/1.55 var(--typeface);
 }
 #states button[aria-pressed="true"] b {
   background: #fff3;

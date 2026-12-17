@@ -1,0 +1,22 @@
+/* One local face for the interface, the map and the galleries. ELSH 2 and ELGR 1 are baked into the file. */
+@font-face {
+  font-family: "Handjet";
+  src: url("/fonts/handjet.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 680;
+  size-adjust: 133%;
+  font-display: swap;
+}
+
+:root {
+  --typeface: "Handjet", sans-serif;
+  --body: var(--typeface);
+  --title: var(--typeface);
+  --display: var(--typeface);
+  font-family: var(--typeface);
+  font-synthesis: none;
+}
+
+:where(button, input, select, textarea, option) {
+  font-family: inherit;
+}

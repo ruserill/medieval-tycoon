@@ -39,6 +39,7 @@ export function countryTextures(
   plot("well", paintWell);
   plot("vein", (c) => paintSeam(c, "vein"));
   plot("mine", (c) => paintSeam(c, "mine"));
+  plot("abandoned", (c) => paintSeam(c, "abandoned"));
   for (const ruined of [false, true]) {
     const prefix = ruined ? "ruined-" : "";
     plot(prefix + "chapel", (c) => paintChapel(c, ruined));

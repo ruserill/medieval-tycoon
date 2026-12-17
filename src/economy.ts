@@ -35,6 +35,7 @@ import {
 } from "./balance.ts";
 
 export type Producer = "farm" | "lumber";
+import { MONUMENT_GOLD } from "./find-data.ts";
 export const SPECIALTY_BONUS = 0.25;
 export const isForestPlot = (t: Tile) =>
   t.revealed && t.terrain === "forest" && !t.building && t.partOf === undefined;
@@ -109,6 +110,7 @@ export function productionTiles(s: State, center: Tile, building: Producer) {
       t !== center &&
       t.revealed &&
       !t.building &&
+      !t.find &&
       !t.fallow &&
       t.terrain === terrain,
   );
@@ -200,6 +202,7 @@ export function economy(s: State) {
     villages: empty(),
     houses: empty(),
     woodland: empty(),
+    monuments: empty(),
     mines: empty(),
     royalMines: empty(),
     fields: empty(),
@@ -225,6 +228,7 @@ export function economy(s: State) {
     if (t.building === "manor" || t.building === "village") towns.push(t);
     if (t.building === "house") built++;
     if (t.building === "lumber") sawmills++;
+    if (t.find === "monument") sources.monuments.gold += MONUMENT_GOLD;
     if (isForestPlot(t)) {
       forests++;
       sources.woodland.gold += forestKind(t).income;

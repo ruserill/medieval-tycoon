@@ -222,8 +222,9 @@ try {
         });
       }
     }
+    const { STONE_END } = await import("/src/stone-town.ts");
     for (const flag of ["village", ...Object.keys(BANNERS)])
-      for (let rank = 1; rank <= 11; rank++) {
+      for (let rank = 1; rank <= STONE_END; rank++) {
         await bake(flag + "-" + rank, TOWN_WIDTH, TOWN_HEIGHT, (c, f) => {
           c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
           paintTownMotion(

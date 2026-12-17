@@ -1,10 +1,13 @@
 import type { Ctx, Point } from "./drawing";
 import { corner, pixelBrush } from "./iso-town";
-import { ink, shade, timber as a } from "./timber-art";
+import { ink, shade, timber as a, weathered } from "./timber-art";
 
-// One outcrop for all three states. Only the toe of the seam is quarried
+// One outcrop for all four states. Only the toe of the seam is quarried
 // away when timber supports go in. The two high shoulders stay in place.
-export function paintSeam(c: Ctx, state: "vein" | "mine" | "ruin") {
+export function paintSeam(
+  c: Ctx,
+  state: "vein" | "mine" | "ruin" | "abandoned",
+) {
   const b = pixelBrush(c);
   const { dot, poly, line, oval } = b;
   const buried = state === "ruin";
@@ -165,7 +168,7 @@ export function paintSeam(c: Ctx, state: "vein" | "mine" | "ruin") {
   seam([9, -4], [12, -8], [17, -8], [21, -10], [24, -6]);
   stone(-23, -2, 8);
 
-  if (state === "mine") {
+  if (state === "mine" || state === "abandoned") {
     const p = corner(2, 8);
     const front = (u: number, z: number) => p(u, 0, z);
     // Recessed tunnel: a shadowed return wall and a second pair of posts
@@ -189,6 +192,79 @@ export function paintSeam(c: Ctx, state: "vein" | "mine" | "ruin") {
       line(p(u, 4), p(u, 4, 14), a.deep);
     }
     line(p(5, 3, 14), p(17, 3, 14), a.wood);
+    if (state === "abandoned") {
+      // The right-hand prop gave way. Keep a section of the original
+      // lintel in its socket and settle the broken end on the scree.
+      const timber = weathered;
+      for (const [i, tone] of [
+        ink,
+        timber.deep,
+        timber.rim,
+        timber.board,
+        ink,
+      ].entries()) {
+        line(front(19 + i, 0), front(19 + i, 18), tone);
+        line(front(i - 1, 0), front(i - 1, 7 + (i % 3)), tone);
+      }
+      for (const [i, tone] of [
+        ink,
+        timber.deep,
+        timber.board,
+        timber.light,
+        ink,
+      ].entries()) {
+        const joint = front(11 + (i % 2), 14 + i);
+        line(front(24, 18 + i), joint, tone);
+        line(joint, front(-1, 5 + i), tone);
+      }
+      dot(front(21, 20), ink, 2, 2);
+      for (const v of [-7, -2, 2]) line(p(5, v), p(16, v + 1), timber.wood);
+      for (const u of [6, 15]) {
+        line(p(u, -8), p(u, 4), shade);
+        line(p(u, -8, 1), p(u, 4, 1), timber.board);
+      }
+      stone(-19, 2, 5);
+      stone(-7, 6, 6);
+      stone(0, 7, 5);
+      stone(-11, 9, 3);
+      stone(4, 10, 3);
+
+      // Empty wagon, one end resting on the ground, one wheel off its axle.
+      const wagon = corner(16, 11);
+      const q = (u: number, v: number, z: number) =>
+        wagon(u, v, z + Math.floor(v / 4));
+      oval([16, 7], 11, 3, "#75503d");
+      poly([q(0, 0, 1), q(10, 0, 1), q(11, 0, 8), q(0, 0, 8)], timber.board);
+      poly([q(0, 0, 1), q(0, 10, 1), q(0, 11, 8), q(0, 0, 8)], timber.wood);
+      poly([q(0, 0, 8), q(11, 0, 8), q(11, 11, 8), q(0, 11, 8)], timber.dark);
+      for (const z of [4, 7]) {
+        line(q(1, 0, z), q(10, 0, z), timber.rim);
+        line(q(0, 1, z), q(0, 10, z), timber.board);
+      }
+      line(q(10, 1, 8), q(10, 10, 8), timber.rim);
+      line(q(1, 10, 8), q(9, 10, 8), timber.board);
+      const axle = q(-1, 9, 0);
+      oval(axle, 3, 3, ink);
+      oval(axle, 2, 2, timber.wood);
+      dot(axle, timber.rim, 1, 2);
+      oval([11, 12], 4, 2, ink);
+      oval([11, 11], 3, 1, timber.board);
+      dot([10, 11], timber.dark, 2);
+      // A few tufts at the foot of the rock and between the rotten timbers.
+      for (const [x, y] of [
+        [-25, 2],
+        [-16, 6],
+        [1, -14],
+        [4, -15],
+        [25, 4],
+      ]) {
+        dot([x - 2, y], "#40512c", 5, 2);
+        dot([x - 2, y - 2], "#699332", 2, 3);
+        dot([x + 1, y - 1], "#90b537", 2, 2);
+        dot([x, y - 3], "#c0d34d");
+      }
+      return;
+    }
     for (const u of [1, 21]) {
       for (const [i, tone] of [ink, a.deep, a.rim, a.board, shade].entries()) {
         line(front(u + i - 2, 0), front(u + i - 2, 19), tone);

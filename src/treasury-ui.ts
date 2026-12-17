@@ -24,6 +24,7 @@ import {
   type ShopView,
   type ShopDialog,
 } from "./store-ui.ts";
+import { findsLink } from "./find-cabinet.ts";
 import { testSpend } from "./store-catalog.ts";
 import { paymentAttrs } from "./goods-ui.ts";
 import {
@@ -191,6 +192,7 @@ export function treasuryPanel(
         ? confirm(s, pending)
         : `
       ${shop.pending ? "" : `<div class="gem-tabs">${tabs.map(([id, label]) => `<button data-treasury="${id}" aria-pressed="${view === id}">${label}</button>`).join("")}</div>`}
+      ${!shop.pending && (view==="treasury" || view==="market") ? findsLink(true):""}
       ${message ? `<div role="status" id="gem-result">${message}</div>` : ""}
       ${store ? storefront(s, view, shop, now) : view === "market" ? market(s, now) : tokenGoods(s, now)}`
     }
