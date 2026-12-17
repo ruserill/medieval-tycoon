@@ -883,7 +883,7 @@ export function tilePanel(
       detail = productionPanel(s, t, b, info);
     } else if (!connected && !(b === "tower" && s.improvements.scouts)) {
       tag = "Ждёт вашу дорогу";
-      detail = `<div class="connection">${icon("road")}Нет дороги к поместью</div>`;
+      detail = '<div class="connection road-missing">Нет дороги к поместью</div>';
     } else if (main || b === "village") {
       const reserve = goldReserve(s, t);
       let upgrade = "";
@@ -1056,7 +1056,7 @@ export function tilePanel(
     ) {
       const repair = repairPlan(s, t, info.roads, info.fields);
       detail += repair
-        ? `<button id="repair-link" class="secondary">${icon("road")}Восстановить связь ${amount(coins(repair.price), s)}</button><p class="hint">Красный знак исчезнет, когда восстановится связь с поместьем.</p>`
+        ? `<button id="repair-link" class="secondary">Восстановить связь ${amount(coins(repair.price), s)}</button>`
         : '<p class="hint">Откройте земли для дороги к поместью.</p>';
     }
     if ((tool === "inspect" || isRoute(t)) && canDemolish(t)) {

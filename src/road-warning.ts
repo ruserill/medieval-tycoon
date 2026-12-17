@@ -76,20 +76,21 @@ export function roadWarning(
   rect(4, 1, 14, 1, "#ffd479");
   rect(1, 3, 2, 6, "#f78340");
   rect(3, 16, 24, 3, "#be211e");
-  // Two offset ends of an unpaved road, edged in dark earth.
-  for (let i = 0; i < 5; i++) {
-    rect(10 - i, 4 + i, 9, 2, "#822219");
-    rect(11 - i, 4 + i, 7, 1, "#ffe4a3");
-    rect(9 - i, 12 + i, 10, 2, "#822219");
-    rect(10 - i, 12 + i, 8, 1, "#ffe4a3");
+  // One route glyph, in the same perspective as the tool. The red
+  // background already indicates trouble, with no second symbol.
+  for (let row = 0; row < 13; row++) {
+    const inset = Math.floor(row / 3);
+    const x = 10 - inset,
+      y = 4 + row;
+    rect(x - 1, y + 1, 4, 2, "#801c18");
+    rect(27 - x, y + 1, 4, 2, "#801c18");
+    rect(x, y, 2, 1, "#fff5c3");
+    rect(28 - x, y, 2, 1, "#fff5c3");
   }
-  rect(9, 8, 2, 1, "#e7af60");
-  rect(13, 12, 2, 1, "#e7af60");
-  rect(20, 4, 5, 10, "#801c18");
-  rect(20, 4, 5, 7, "#fff5c3");
-  rect(21, 10, 3, 3, "#fff5c3");
-  rect(20, 15, 5, 4, "#801c18");
-  rect(21, 14, 3, 3, "#fff5c3");
+  for (const y of [4, 9, 14]) {
+    rect(13, y + 1, 4, 3, "#801c18");
+    rect(14, y, 2, 3, "#ffe4a3");
+  }
   art.refresh();
   art.setFilter(nearest);
   return key;

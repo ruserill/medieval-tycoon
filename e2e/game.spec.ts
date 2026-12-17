@@ -2413,6 +2413,8 @@ test.describe("growing hamlets", () => {
     await load(page, serialize(s));
     const { click } = await map(page);
     await click(3, -1);
+    await expect(page.locator(".road-missing")).toHaveText("Нет дороги к поместью");
+    await expect(page.locator(".road-missing .icon, #repair-link .icon")).toHaveCount(0);
     await expect(page.locator("#repair-link")).toContainText("8");
     await page.locator("#repair-link").click();
     await expect(page.locator("#modal-body")).toContainText(
