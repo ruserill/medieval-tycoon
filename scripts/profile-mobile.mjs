@@ -6,6 +6,7 @@ import { preview } from "vite";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 const webgl = process.argv.includes("--webgl");
+const sustained = process.argv.includes("--sustained");
 const out =
   process.env.OUT ||
   resolve("test-results", webgl ? "mobile-webgl" : "mobile-canvas");
@@ -150,12 +151,32 @@ try {
       await p.locator("#modal-close").tap();
       await p.waitForTimeout(600);
     } else await p.locator("#modal-close").tap();
-    await p.locator("#overview").tap();
+    await p.locator("#resources-toggle").tap();
+    await p.locator("#land-count").tap();
+    await p.locator("#overview").waitFor({ state: "visible" });
     await p.waitForTimeout(580);
     await measure("atlas", 2400);
     await p.locator("#overview").tap();
+    await p.locator("#overview").waitFor({ state: "hidden" });
     await p.waitForTimeout(1500);
     await measure("resume", 3000);
+
+    if (sustained && r === "?demo=towns") {
+      // Allow the 30 s idle limit and the 15 s saver limit to take effect
+      // in real time. Each sample covers at least one full income interval.
+      await p.waitForTimeout(27000);
+      await measure("idleAfter30s", 9500);
+      await p.locator("#settings").tap();
+      await p.locator("#power-saver").check();
+      await p.locator("#modal-close").tap();
+      await p.waitForTimeout(16000);
+      const gold = p.locator("#gold");
+      const before = await gold.innerText();
+      const asleep = await measure("powerSaverAfter15s", 9500);
+      asleep.incomeChanged = (await gold.innerText()) !== before;
+      if (!asleep.incomeChanged)
+        throw new Error("No income while the town map was asleep");
+    }
 
     writeFileSync(
       out + "/" + (r.split("=")[1] || "start") + ".json",
