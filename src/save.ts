@@ -23,6 +23,7 @@ import {
   canReveal,
   distance,
   FIRST_TASK_TAPS,
+  goldReserve,
   getTile,
   IMPROVEMENTS,
   carriesRoad,
@@ -55,7 +56,7 @@ import {
   offlineCap,
   OLD_RADIUS,
   RESOURCE_KEYS,
-  TEST_BALANCE,
+  villageTapTarget,
   TICK_SECONDS,
   tileIndex,
 } from "./game.ts";
@@ -97,14 +98,13 @@ const integer = (n: number, min: number, max: number) =>
   Number.isSafeInteger(n) && n >= min && n <= max;
 
 // Undiscovered tiles are deterministic. Do not write thousands of identical records on each tap.
-export function serialize(s: State) {
-  const { powerTrial: _trial, chunks, tiles: _tiles, ...campaign } = s;
+function savedMap(s: State) {
+  const { chunks } = s;
   const ids = Object.keys(chunks)
     .map(Number)
     .filter((id) => id !== HOME_CHUNK)
     .sort((a, b) => chunks[a] - chunks[b]);
-  return JSON.stringify({
-    ...campaign,
+  return {
     mapSize: ids.length ? WORLD_SIZE : MAP_SIZE,
     ...(ids.length ? { chunks: ids } : {}),
     landRules: "hp",
@@ -118,7 +118,37 @@ export function serialize(s: State) {
             return !!c.biome || chunkId(c.x, c.y) === HOME_CHUNK;
           }),
     ...saveTerrain(s),
-  });
+  };
+}
+
+function encode(s: State, map: ReturnType<typeof savedMap>) {
+  const {
+    powerTrial: _trial,
+    chargeMode: _mode,
+    chunks: _chunks,
+    tiles: _tiles,
+    ...campaign
+  } = s;
+  return JSON.stringify({ ...campaign, ...map });
+}
+
+export function serialize(s: State) {
+  return encode(s, savedMap(s));
+}
+
+// Map actions rebuild this index before saving. Between edits only the
+// clock, balances and settlement taps change. Both map formats retain
+// live settlement records, so these saves still commit every tap.
+export function campaignWriter() {
+  let index: ReturnType<typeof savedMap> | undefined;
+  let previous: State | undefined;
+  return (s: State, changes: "map" | "balances" = "map") => {
+    if (!index || s !== previous || changes === "map") {
+      index = savedMap(s);
+      previous = s;
+    }
+    return encode(s, index);
+  };
 }
 
 function validTile(t: Tile, original: Tile, legacy: boolean) {
@@ -138,7 +168,11 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
   if (t.partOf !== original.partOf) return false;
   if (
     t.partOf !== undefined &&
-    (t.rank !== undefined || t.taps !== undefined || t.work !== undefined)
+    (t.rank !== undefined ||
+      t.taps !== undefined ||
+      t.presses !== undefined ||
+      t.goldClicks !== undefined ||
+      t.work !== undefined)
   )
     return false;
   if (
@@ -250,14 +284,26 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
       !integer(t.rank, 1, LEVEL_NAMES.length))
   )
     return false;
-  if (t.taps !== undefined) {
+  if (t.presses !== undefined) {
+    if (
+      !t.revealed ||
+      !isTownCentre(t) ||
+      t.taps === undefined ||
+      !integer(t.presses, 0, Number.MAX_SAFE_INTEGER) ||
+      !integer(t.taps, t.presses, Number.MAX_SAFE_INTEGER)
+    )
+      return false;
+  } else if (t.taps !== undefined) {
     if (!t.revealed || (t.building !== "manor" && t.building !== "village"))
       return false;
     const max =
       t.building === "manor"
         ? FIRST_TASK_TAPS
-        : TEST_BALANCE.villageWork +
-          ((t.rank ?? 1) - 1) * TEST_BALANCE.villageWorkPerLevel;
+        : // Preserve unfinished meters written before objective-based villages.
+          Math.max(
+            40 + ((t.rank ?? 1) - 1) * 10,
+            villageTapTarget(t.rank ?? 1, t.x),
+          );
     if (!integer(t.taps, 0, max)) return false;
   }
   return true;
@@ -363,7 +409,11 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       }
     }
     if (data.gems !== undefined) {
-      const gems = readWallet(data.gems, s.level);
+      const gems = readWallet(
+        data.gems,
+        s.level,
+        upgradeTime ?? data.lastSaved,
+      );
       if (!gems) return null;
       s.gems = gems;
     } else if (upgradeTime !== undefined) s.gems = newWallet(upgradeTime);
@@ -375,9 +425,10 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         return null;
       s.banner = data.banner;
     }
-    if (data.bellsMuted !== undefined) {
-      if (data.bellsMuted !== true) return null;
-      s.bellsMuted = true;
+    for (const key of ["bellsMuted", "animationsOff", "savePower"] as const) {
+      if (data[key] === undefined) continue;
+      if (data[key] !== true) return null;
+      s[key] = true;
     }
     if (data.showLandTotal !== undefined) {
       if (data.showLandTotal !== true) return null;
@@ -466,6 +517,13 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       const original = getTile(s, t.x, t.y);
       if (!original || !validTile(t, original, legacy)) return null;
       if (
+        t.goldClicks !== undefined &&
+        (!t.revealed ||
+          !isTownCentre(t) ||
+          !integer(t.goldClicks, 0, goldReserve(s, t).max))
+      )
+        return null;
+      if (
         original.terrain === "mountain" &&
         t.terrain !== "mountain" &&
         (s.level < MOUNTAIN_LEVEL || !t.revealed)
@@ -537,7 +595,7 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       s.tiles.some(
         (t) =>
           (t.work && !townCells(s, t).some((n) => canReveal(s, n))) ||
-          (t.rank ?? 1) > s.level,
+          (t.rank ?? 1) > Math.max(3, s.level),
       )
     )
       return null;
@@ -546,6 +604,17 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     if (legacy && s.level > 1) {
       getTile(s, 0, 0)!.taps = FIRST_TASK_TAPS;
       s.settlementTaps = FIRST_TASK_TAPS;
+    }
+    const home = getTile(s, 0, 0)!;
+    // Before the first village every recorded collection was necessarily
+    // at home. Once there are several towns never assign the global total
+    // to any one of them.
+    if (
+      home.presses === undefined &&
+      s.settlementTaps > (home.taps ?? 0) &&
+      !s.tiles.some((t) => t.revealed && t.building === "village")
+    ) {
+      home.presses = home.taps = s.settlementTaps;
     }
     return s;
   } catch {

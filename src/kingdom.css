@@ -563,7 +563,6 @@ dialog h3,
 }
 #app .map-controls,
 #app #overview,
-#app #map-info,
 #app #exit-demo,
 #app #toast,
 #app .map-instructions,
@@ -584,8 +583,7 @@ dialog h3,
 #app #overview[aria-pressed="true"] {
   background: #356645;
 }
-#app #overview .icon,
-#app #map-info .icon {
+#app #overview .icon {
   color: #ffcf74;
 }
 #app .map-controls i {
@@ -708,8 +706,6 @@ dialog h3,
 }
 #app .quest-symbol {
   color: #a04621;
-  float: left;
-  margin: 12px 9px 5px 0;
 }
 #app .quest-card p {
   clear: both;
@@ -902,9 +898,6 @@ dialog h3,
     line-height: 1.04;
     margin: 10px 0;
   }
-  #app .quest-card .quest-symbol + h2 {
-    margin-top: 19px;
-  }
   #app .quest-card p,
   #app .inspector-body p,
   #app .intro {
@@ -1003,9 +996,6 @@ dialog h3,
   #app .quest-symbol {
     display: none;
   }
-  #app .quest-card .quest-symbol + h2 {
-    margin-top: 9px;
-  }
   #app .tile-art.town-pedestal {
     height: 171px;
   }
@@ -1053,7 +1043,7 @@ dialog h3,
     width: 142px;
     height: 71px;
   }
-  #app .game-layout .world-caption :is(#map-info, #overview, #exit-demo) {
+  #app .game-layout .world-caption :is(#overview, #exit-demo) {
     font-size: 10px;
     letter-spacing: 0;
     padding: 7px;
@@ -1177,7 +1167,6 @@ dialog h3,
     top: 10px;
   }
   #app #overview,
-  #app #map-info,
   #app #exit-demo {
     border-radius: 7px;
     font-size: 10px;
@@ -1513,7 +1502,7 @@ dialog h3,
     left: 7px;
     right: 7px;
   }
-  #app .world-caption :is(#map-info, #overview, #exit-demo) {
+  #app .world-caption :is(#overview, #exit-demo) {
     font-size: 9px;
     padding: 5px;
   }

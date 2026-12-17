@@ -45,7 +45,8 @@ describe("production settlement limit", () => {
       expect(g.tapSettlement(s, cell)).toBeNull();
     }
     expect(s.resources.gold).toBe(before + 4 * g.settlementTapGold(s, centre));
-    expect(centre.taps).toBe(0);
+    expect(centre.presses).toBe(4);
+    expect(centre.taps).toBe(4*g.villageStep(s));
     expect(centre.rank).toBe(11);
     expect(g.villageCost(s, centre)).toEqual(g.coins(0));
     const restored = parseSave(serialize(s))!;
@@ -68,7 +69,7 @@ describe("production settlement limit", () => {
     expect(g.upgradeVillage(restored, village)).toMatch(/предела/);
     expect(serialize(restored)).toBe(saved);
     expect(g.tapSettlement(restored, village)).toBeNull();
-    expect(village).toMatchObject({ rank: 13, taps: 45 });
+    expect(village).toMatchObject({ rank: 13, presses:1, taps: 45+g.villageStep(restored) });
   });
 
   it("also limits public trial maps and keeps the level-11 forest improvement", () => {

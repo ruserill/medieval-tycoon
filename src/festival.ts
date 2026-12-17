@@ -4,6 +4,7 @@ import type { Ctx } from "./drawing";
 import { nearest } from "./pixel-sprites";
 
 let audio: AudioContext | undefined;
+let ringing = 0;
 // Gentle inharmonic bell partials. Only run inside a successful upgrade gesture.
 function chime(capital: boolean) {
   if (typeof AudioContext === "undefined") return;
@@ -28,9 +29,11 @@ function chime(capital: boolean) {
         gain.connect(audio.destination);
         oscillator.start(start);
         oscillator.stop(start + 1.7);
+        ringing++;
         oscillator.onended = () => {
           oscillator.disconnect();
           gain.disconnect();
+          if (!--ringing && audio?.state === "running") void audio.suspend().catch(() => {});
         };
       }
     }
@@ -215,6 +218,9 @@ export function mountFireworks(
   objects: Phaser.GameObjects.Container,
 ) {
   active.get(scene)?.mount(objects);
+}
+export function stopFireworks(scene: Phaser.Scene) {
+  active.get(scene)?.clear();
 }
 export function celebrate(
   scene: Phaser.Scene,

@@ -205,6 +205,9 @@ describe("settlement taps", () => {
     expect(LEVEL_NAMES).toHaveLength(249);
     for (let level = 1; level <= LEVEL_NAMES.length; level++) {
       s.level = level;
+      // A separate full-reserve sample at each level.
+      delete home.goldClicks;
+      delete village.goldClicks;
       const income = stats(s).income;
       const expected = 50 + 10 * (level - 1) + 25 + 5;
       expect(tapGold(s)).toBe(expected);

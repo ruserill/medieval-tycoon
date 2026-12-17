@@ -36,7 +36,7 @@ import { parseSave, serialize } from "../src/save.ts";
 
 // A deliberately simple free-play route. It never writes to the kingdom.
 // Times are input for a repeatable scenario, not a forecast of player speed.
-export function playCampaign(seed: number) {
+export function playCampaign(seed: number, income: "wait" | "tap" = "wait") {
   const s = newGame(0, seed);
   const home = getTile(s, 0, 0)!;
   const rings = [...s.tiles].sort((a, b) => distance(a) - distance(b));
@@ -49,7 +49,7 @@ export function playCampaign(seed: number) {
     const info = stats(s);
     return {
       level: s.level,
-      seconds: Math.round(time),
+      seconds: Math.round(time * 1000) / 1000,
       cells: s.explored,
       paidTaps,
       landGold,
@@ -77,6 +77,11 @@ export function playCampaign(seed: number) {
   }
   function earn(gold: number) {
     for (let i = 0; s.resources.gold < gold; i++) {
+      if (income === "tap") {
+        if (i >= 5000) check("no tap income");
+        tap(home, 1);
+        continue;
+      }
       if (i >= 20) check("no gold income");
       const cycles = Math.ceil(
         (gold - s.resources.gold) / stats(s).income.gold,
@@ -143,6 +148,7 @@ export function playCampaign(seed: number) {
       );
       const connected = towns.filter((t) => isConnected(s, t, info.roads));
       if (connected.length >= n) {
+        if (rank >= 5) while (stats(s).forests < 25) openNext();
         for (const t of connected.slice(0, n))
           while ((t.rank ?? 1) < rank) {
             tap(t, villageProgress(s, t).left);
@@ -200,13 +206,17 @@ export function playCampaign(seed: number) {
   grow();
   while (!goalMet(levelGoal(s)!)) openNext();
   grow();
-  expandTo(80);
+  expandTo(60);
   grow();
   study("strength", 2);
+  study("purse", 4);
   villages(4, 4);
   growFood(120);
   grow();
+  study("purse", 4);
   grow();
+  // Repair roads without losing the global woodland requirement.
+  while (stats(s).forests < 25) openNext();
   villages(6, 5);
   while (!place("lumber")) expandTo(s.explored + 25);
   growFood(250);

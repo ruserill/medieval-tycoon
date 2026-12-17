@@ -17,6 +17,7 @@ import {
   strength,
   TICK_SECONDS,
   UNLOCK,
+  WORLD_CELLS,
 } from "./game";
 import { rewardReady } from "./gems";
 import {
@@ -75,6 +76,9 @@ export function resourceHeader() {
         <strong id="population"></strong>${resourceImage("population")}</button>
       <button id="strength-card" data-resource="strength" aria-haspopup="dialog"><span class="goods-name">Сила клика</span>
         <strong id="strength"></strong>${resourceImage("strength")}</button>
+      <div id="land-count"><span class="goods-name">Земли</span>
+        <strong><span id="land-value"></span><span class="limit"> / ${number(WORLD_CELLS)}</span></strong>
+        <img alt="" src="/icons/tools/inspect.svg"></div>
      </div>
    </div>
  </div>`;
@@ -90,11 +94,6 @@ export function clayPanel(state: State) {
  <p>Пока глина только накапливается. Камень для строительства добывают в каменоломне.</p>`;
 }
 
-function compact(n: number) {
-  return n < (window.innerWidth > 950 ? 1000000 : 100000)
-    ? number(n)
-    : abbreviated(n);
-}
 const rate = (n: number) =>
   "+" +
   (n >= 10000 ? abbreviated(n) : rateNumber(n)) +
@@ -162,16 +161,34 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     options[next].focus();
   });
 
-  const el = (id: string) => resources.querySelector<HTMLElement>("#" + id)!;
+  // Reading innerWidth after mutating the HUD can force a synchronous layout
+  // for each press. Only change compact formatting at the actual breakpoint.
+  const wide = window.matchMedia("(min-width: 951px)");
+  let threshold = wide.matches ? 1_000_000 : 100_000;
+  wide.addEventListener("change", (event) => {
+    threshold = event.matches ? 1_000_000 : 100_000;
+  });
+  const compact = (n: number) => (n < threshold ? number(n) : abbreviated(n));
+  const elements = new Map(
+    Array.from(
+      resources.querySelectorAll<HTMLElement>("[id]"),
+      (element) => [element.id, element] as const,
+    ),
+  );
+  const el = (id: string) => elements.get(id)!;
   const label = (button: HTMLElement, value: string) => {
-    button.title = value;
-    button.setAttribute("aria-label", value);
+    if (button.title !== value) button.title = value;
+    if (button.getAttribute("aria-label") !== value)
+      button.setAttribute("aria-label", value);
+  };
+  const text = (element: HTMLElement, value: string) => {
+    if (element.textContent !== value) element.textContent = value;
   };
   return (state: State, info: ReturnType<typeof stats>) => {
     const { percent } = info.supply;
     const effect = el("food-effect");
     effect.hidden = !percent;
-    effect.textContent = percentLabel(percent);
+    text(effect, percentLabel(percent));
     effect.classList.toggle("shortage", percent < 0);
     el("food-warning").hidden = percent >= 0;
     label(toggle, percent < 0 ? "Ресурсы · Не хватает еды" : "Ресурсы");
@@ -179,25 +196,28 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     gems.hidden = !!state.powerTrial;
     const ready = rewardReady(state, "daily") || rewardReady(state, "active");
     gems.classList.toggle("reward-ready", ready);
-    el("gems").textContent = compact(state.gems.balance);
+    text(el("gems"), compact(state.gems.balance));
     el("gift-ready").hidden = !ready;
-    el("gem-note").textContent = ready ? "Награда" : "Казна";
+    text(el("gem-note"), ready ? "Награда" : "Казна");
     label(
       gems,
       "Гемы · " +
         number(state.gems.balance) +
         (ready ? " · Забрать награду" : " · Королевская казна"),
     );
-    el("strength").textContent = String(strength(state));
+    text(el("land-value"), number(state.explored));
+    text(el("strength"), String(strength(state)));
     label(el("strength-card"), "Сила клика " + strength(state));
     const hasClay = state.improvements.earthworks > 0 || state.clay > 0;
     el("supply-heading").hidden = state.level < UNLOCK.farm && !hasClay;
-    el("supply-heading-label").textContent =
-      state.level >= UNLOCK.farm ? "В наличии / Предел" : "В наличии";
+    text(
+      el("supply-heading-label"),
+      state.level >= UNLOCK.farm ? "В наличии / Предел" : "В наличии",
+    );
     el("clay").closest("button")!.hidden = !hasClay;
-    el("clay").textContent = abbreviated(state.clay);
+    text(el("clay"), abbreviated(state.clay));
     label(el("clay").closest("button")!, "Глина · " + number(state.clay));
-    el("population").textContent = abbreviated(info.population);
+    text(el("population"), abbreviated(info.population));
     label(
       el("population").closest("button")!,
       "Жители · " + number(info.population),
@@ -210,23 +230,20 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
         (id === "food" && state.level < UNLOCK.farm) ||
         (id === "wood" && state.level < UNLOCK.lumber);
       if (button.hidden) continue;
-      el(id).textContent = id === "gold" ? compact(n) : abbreviated(n);
-      el(id + "-rate").textContent = gain;
+      text(el(id), id === "gold" ? compact(n) : abbreviated(n));
+      text(el(id + "-rate"), gain);
       let limit = "";
       if (id === "food" && state.level <= CHAPTER_LEVELS) {
         const reserve = foodReserve(state, info.income.food);
         const estimate = el("food-limit");
-        estimate.textContent = "≈" + abbreviated(reserve);
+        text(estimate, "≈" + abbreviated(reserve));
         estimate.parentElement!.hidden = !reserve;
         limit = reserve
           ? " · При таком урожае около " + number(reserve)
           : " · Нет урожая";
-        button.title = reserve
-          ? "Примерный запас при текущем урожае и порче"
-          : "Нет урожая";
       } else if (id !== "gold") {
-        const cap = capacity(state, id);
-        el(id + "-limit").textContent = abbreviated(cap);
+        const cap = capacity(state, id, info.sawmills);
+        text(el(id + "-limit"), abbreviated(cap));
         button.classList.toggle("stock-full", n > 0 && n >= cap);
         limit = " из " + number(cap);
       }
@@ -251,8 +268,8 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
       if (button.hidden) continue;
       const value = state.materials[id],
         gain = info.materialIncome[id];
-      el(id).textContent = abbreviated(value);
-      el(id + "-rate").textContent = rate(gain);
+      text(el(id), abbreviated(value));
+      text(el(id + "-rate"), rate(gain));
       label(
         button,
         names[id] +
@@ -262,7 +279,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
           rateNumber(gain) +
           " / " +
           TICK_SECONDS +
-          " с · " +
+          " сек · " +
           c.name,
       );
     }

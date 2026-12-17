@@ -213,6 +213,8 @@ test("the level 11 promotion persists and only development offers level 12", asy
     [SAVE_KEY, serialize(s)],
   );
   await show(page);
+  await expect(page.locator(".journal")).toBeHidden();
+  await page.keyboard.press("Space");
   await expect(page.locator("#upgrade")).toContainText("Уровень 11");
   await page.locator("#upgrade").click();
   await expect(page.locator(".level-features")).toContainText("Густой лес");
@@ -224,8 +226,22 @@ test("the level 11 promotion persists and only development offers level 12", asy
   await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 11");
   const current = JSON.parse((await save(page))!);
   expect(current.level).toBe(11);
-  expect(current.resources).toEqual({ gold: 405000, food: 1200, wood: 750 });
+  expect(current.resources).toEqual({ gold: 405140, food: 1200, wood: 750 });
+  await expect(page.locator(".journal")).toBeHidden();
+  await page.keyboard.press("Space");
   if (testInfo.config.metadata.production) {
+    for (const width of [1440,1600]) {
+      await page.setViewportSize({width,height:900});
+      const heading = page.locator("#quest-content .quest-heading");
+      await expect(heading).toHaveText("Глава пройдена");
+      expect(await heading.evaluate(h=>{
+        const mid=(el:Element)=>{const b=el.getBoundingClientRect();return b.top+b.height/2};
+        const icon=h.querySelector(".quest-symbol")!;
+        const text=h.lastElementChild!;
+        const section=h.closest(".quest-card")!;
+        return Math.abs(mid(icon)-mid(text))<1 && h.scrollWidth<=h.clientWidth && section.scrollWidth<=section.clientWidth;
+      })).toBe(true);
+    }
     await expect(page.locator("#quest-count")).toHaveText("11 / 11");
     await expect(page.locator("#level-dots .filled")).toHaveCount(11);
     await expect(page.locator("#level-dots i:not(.filled)")).toHaveCount(0);
@@ -242,7 +258,7 @@ test("the level 11 promotion persists and only development offers level 12", asy
     ).toBe(true);
     await page.keyboard.press("Space");
     const paid = JSON.parse((await save(page))!);
-    expect(paid.resources.gold).toBe(current.resources.gold + 150);
+    expect(paid.resources.gold).toBe(current.resources.gold + 2 * 150);
     expect(paid.level).toBe(11);
   } else {
     await expect(page.locator("#upgrade")).toHaveText("Повысить до ур. 12");
@@ -285,6 +301,8 @@ test("growth demo respects the release limit or shows the first stone cost in th
   await expect(page.locator(".stock-row")).toHaveCount(1);
   await page.locator("[data-workplace=quarry]").click();
   await expect(page.locator("#tile-title")).toHaveText("Каменоломня");
+  await page.locator("#center").click();
+  await page.locator("#do-action").click();
   await page.locator("[data-ledger=manor]").click();
   await expect(
     page.locator(".ledger-line").filter({ hasText: "Камень" }),

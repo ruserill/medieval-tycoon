@@ -1,0 +1,609 @@
+/* Gold-edged velvet takes the colour of the gem purse in the HUD. */
+#app #modal:has(.treasury) {
+  width: min(492px, calc(100vw - 20px));
+  padding: 21px 23px 20px;
+  max-height: calc(100dvh - 26px);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#app #modal:has(.storefront) {
+  width: min(528px, calc(100vw - 20px));
+}
+#app #modal .treasury .resource-heading {
+  margin: 0 34px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#app #modal .treasury .resource-heading img {
+  width: 50px;
+  height: 50px;
+}
+#app #modal .treasury .resource-heading h2 {
+  margin: 3px 0 0;
+  font-size: 24px;
+  line-height: 1.12;
+}
+#app #modal .treasury .gem-tabs {
+  margin: 13px 0 10px;
+  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 3px;
+  border: 1px solid #99582f;
+}
+#app #modal .treasury .gem-tabs button {
+  min-height: 35px;
+  padding: 5px 1px;
+  font: 700 14px/1.05 var(--body);
+  letter-spacing: 0;
+}
+#app #modal .shop-note {
+  text-align: center;
+  margin: 8px 0 10px;
+  font: 650 13px/1.35 var(--body);
+  color: #633d29;
+}
+#app #modal .shop-deal,
+#app #modal .pack-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  font: 700 13px/1.3 var(--body);
+  color: #fff1b1;
+  background: linear-gradient(#83364a, #702438);
+  text-shadow: 0 1px #431929;
+}
+#app #modal .shop-deal {
+  margin: 0 0 10px;
+  border: 2px solid #571e2b;
+  box-shadow:
+    inset 0 1px #c46b56,
+    0 1px #fff3cc;
+  border-radius: 5px;
+}
+#app .shop-dialog time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: inherit;
+}
+#app .pack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#app .pack-grid.bundles {
+  grid-template-columns: 1fr;
+}
+#app #modal button.pack-card {
+  position: relative;
+  display: grid;
+  margin: 0;
+  height: auto;
+  min-width: 0;
+  width: 100%;
+  border-radius: 8px;
+  border: 2px solid #4d251a;
+  color: var(--cream);
+  background: linear-gradient(180deg, #302041, #211932);
+  box-shadow:
+    inset 0 0 0 2px #c88642,
+    inset 0 0 0 3px #693843,
+    0 2px #341c18,
+    0 4px 5px #66311445;
+  overflow: hidden;
+  font-family: var(--body);
+  font-weight: 650;
+  letter-spacing: 0;
+  text-shadow: 0 1px #241531;
+  line-height: 1.15;
+  padding: 5px 8px 9px;
+  align-items: center;
+  text-align: center;
+  grid-template-rows: auto 1fr auto;
+  gap: 5px;
+}
+#app #modal .pack-card:is(:hover, :focus-visible) {
+  filter: brightness(1.09);
+}
+#app #modal .pack-card:focus-visible {
+  outline: 3px solid #448360;
+  outline-offset: 2px;
+}
+#app #modal .pack-card:active {
+  transform: translateY(1px);
+}
+#app #modal .pack-card.bundle {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 98px;
+  grid-template-rows: auto 1fr;
+  text-align: left;
+  padding: 4px 10px 7px;
+  gap: 3px 8px;
+  background: linear-gradient(110deg, #3b224a, #241837 64%);
+}
+#app #modal .pack-strip {
+  grid-column: 1/-1;
+  margin: 0 -6px;
+  background: linear-gradient(#633767, #472451);
+  color: #ffe09b;
+  border-bottom: 1px solid #a76b5e;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+#app .pack-stage,
+#app .pack-hero {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+#app .bundle .pack-stage {
+  overflow: clip;
+}
+#app .pack-stage::before,
+#app .pack-hero::before {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: -25% 0;
+  background: radial-gradient(
+    closest-side,
+    #e877ee80,
+    #864ec265 55%,
+    transparent
+  );
+}
+#app .pack-stage::after,
+#app .pack-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 100%;
+  height: 130%;
+  background: repeating-conic-gradient(
+    #ffe97d29 0deg 7deg,
+    transparent 9deg 30deg
+  );
+  mask-image: radial-gradient(ellipse closest-side, black 30%, transparent);
+}
+#app .pack-model {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  max-width: 100%;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+#app .jewels .pack-model {
+  width: 108px;
+  height: 108px;
+}
+#app .pack-data {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+#app .pack-name {
+  font: 700 15px/1.12 var(--body);
+  color: #fff1c8;
+  text-wrap: balance;
+}
+#app #modal .pack-data small {
+  color: #e4cbe6;
+  display: block;
+  line-height: 1.2;
+  font-size: 12px;
+  font-weight: 500;
+}
+#app .pack-contents,
+#app .pack-quantity {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px 10px;
+  flex-wrap: wrap;
+  margin: 0;
+  min-width: 0;
+}
+#app .pack-quantity {
+  gap: 5px;
+  font: 800 17px/1.2 var(--body);
+  color: #fff1bb;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#app .pack-quantity .resource-symbol {
+  width: 21px;
+  height: 21px;
+  margin: 0;
+}
+#app .charge-icon {
+  image-rendering: pixelated;
+}
+#app .bundle .pack-data {
+  justify-content: center;
+  align-items: flex-start;
+  gap: 5px;
+}
+#app .bundle .pack-contents {
+  justify-content: flex-start;
+}
+#app .bundle .pack-quantity {
+  font-size: 15px;
+}
+#app .pack-price {
+  background: var(--forest);
+  box-shadow: var(--leaf-edge);
+  text-shadow: 0 1px #2b1915;
+  color: #fff6ce;
+  font: 800 16px/1 var(--body);
+  text-align: center;
+  padding: 10px 2px;
+  border-radius: 5px;
+  width: 100%;
+  margin: 2px 0 0;
+}
+#app .shop-empty {
+  text-align: center;
+  padding: 8px 10px;
+}
+#app #modal .shop-empty p {
+  font-size: 15px;
+  margin: 6px 0;
+}
+#app .shop-empty .pack-model {
+  filter: drop-shadow(0 3px 1px #a668494d);
+}
+#app #modal .shop-thanks,
+#app #modal .checkout {
+  text-align: center;
+  padding: 4px 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#app #modal .checkout h3,
+#app #modal .shop-thanks h2 {
+  margin: 9px auto;
+}
+#app #modal .shop-thanks h2 {
+  font-size: 32px;
+  padding: 0 24px;
+}
+#app #modal :is(.shop-thanks, .checkout) p {
+  margin: 9px auto;
+  font-size: 14px;
+}
+#app #modal :is(.shop-thanks, .checkout-actions) > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 42px;
+  font: 700 15px/1.2 var(--body);
+}
+#app #modal .shop-thanks > button {
+  margin: 9px auto 0;
+}
+#app #modal .checkout .test-price {
+  background: #d6985226;
+  padding: 8px 4px;
+  border-block: 1px solid #e6ba82;
+}
+#app #modal .checkout-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.7fr;
+  align-items: stretch;
+  gap: 8px;
+}
+#app #modal .checkout-actions button {
+  min-width: 0;
+  padding: 9px 5px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.2;
+}
+#app #modal .pack-hero {
+  width: 168px;
+  height: 132px;
+  max-width: 100%;
+  margin: 12px auto;
+  border: 2px solid #542533;
+  border-radius: 50%;
+  box-shadow:
+    0 2px #884227,
+    0 0 0 4px #f4c161,
+    inset 0 0 0 2px #b27754;
+  background: #281d3a;
+  overflow: hidden;
+}
+#app #modal .pack-hero .pack-model {
+  width: 124px;
+  height: 124px;
+}
+#app #modal :is(.checkout, .shop-thanks) .pack-contents {
+  margin: 12px 0;
+}
+#app #modal :is(.checkout, .shop-thanks) .pack-quantity {
+  color: #663063;
+  font-size: 18px;
+}
+#app .award-flight {
+  position: relative;
+}
+#app .award-purse {
+  background: var(--walnut);
+  border: 2px solid #441e1d;
+  box-shadow: var(--plaque-shadow);
+  padding: 7px 15px;
+  border-radius: 8px;
+  color: #fff0b0;
+  font: 750 22px/1 var(--body);
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 6px;
+  margin: 14px 0 3px;
+}
+#app .award-purse img {
+  width: 29px;
+  height: 29px;
+}
+#app .award-flight i {
+  position: absolute;
+  top: 55px;
+  left: calc(50% - 13px);
+  opacity: 0;
+  pointer-events: none;
+  animation: award-flight 690ms ease-in var(--delay) both;
+}
+#app .award-flight i img {
+  width: 26px;
+  height: 26px;
+}
+#app .award-flight .pack-hero {
+  animation: award-in 395ms ease-out;
+}
+#app .award-flight .award-purse {
+  animation: award-in 380ms 640ms ease-in-out;
+}
+@keyframes award-flight {
+  0% {
+    transform: translate(0, 0) scale(0.5);
+    opacity: 0;
+  }
+  25% {
+    transform: translate(var(--dx), -26px) scale(1.15);
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, 112px) scale(0.7);
+    opacity: 0;
+  }
+}
+@keyframes award-in {
+  0% {
+    transform: scale(0.88);
+  }
+  65% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+#app #modal .charge-panel,
+#app #modal .charge-offers {
+  background: #f6deb3;
+  box-shadow: inset 0 1px #ffefc9;
+  border-radius: 7px;
+  border: 1px solid #c39561;
+  margin: 10px 0;
+  padding: 9px 10px;
+  color: var(--ink);
+}
+#app #modal .charge-panel .gem-row {
+  padding: 0 0 5px;
+  border: none;
+}
+#app #modal .charge-panel .gem-order {
+  padding: 7px;
+}
+#app #modal .charge-panel p {
+  margin: 2px 0;
+  font-size: 13px;
+}
+#app #charge-action {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  min-width: 84px;
+  width: max-content;
+  max-width: 145px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  color: var(--cream);
+  background: var(--walnut);
+  border: 2px solid #3e1a19;
+  box-shadow: var(--plaque-shadow);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font: 700 12px/1 var(--body);
+  height: 36px;
+  overflow-wrap: anywhere;
+}
+#app #charge-action[hidden] {
+  display: none;
+}
+#app #charge-action img {
+  width: 24px;
+  height: 24px;
+}
+#app #charge-action[aria-pressed="true"] {
+  background: var(--forest);
+  box-shadow: var(--leaf-edge);
+}
+@media (max-width: 760px) and (min-height: 531px) {
+  #app .game-layout:not(.demo, .overview) #charge-action {
+    bottom: auto;
+    top: calc(100% + 6px);
+  }
+}
+@media (max-width: 500px), (max-height: 680px) {
+  #app #modal:has(.treasury) {
+    padding: 14px;
+  }
+  #app #modal .treasury .resource-heading img {
+    width: 39px;
+    height: 39px;
+  }
+  #app #modal .treasury .resource-heading h2 {
+    font-size: 21px;
+  }
+  #app #modal .treasury .resource-heading .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+  #app #modal .treasury .gem-tabs {
+    margin: 9px 0;
+  }
+  #app #modal .treasury .gem-tabs button {
+    font-size: 12px;
+  }
+  #app .pack-grid {
+    gap: 9px;
+  }
+  #app #modal button.pack-card {
+    gap: 4px;
+    padding: 5px 6px 8px;
+  }
+  #app #modal button.pack-card.bundle {
+    grid-template-columns: 80px minmax(0, 1fr) 82px;
+    gap: 3px 6px;
+    padding: 4px 8px 7px;
+  }
+  #app #modal .pack-strip {
+    margin: 0 -4px;
+  }
+  #app .pack-name {
+    font-size: 14px;
+  }
+  #app .pack-model {
+    width: 80px;
+    height: 80px;
+  }
+  #app .jewels .pack-model {
+    width: 86px;
+    height: 86px;
+  }
+  #app .pack-price {
+    font-size: 15px;
+  }
+  #app #modal .pack-data small {
+    font-size: 11px;
+  }
+  #app .bundle .pack-quantity {
+    font-size: 14px;
+  }
+  #app .pack-quantity .resource-symbol {
+    width: 18px;
+    height: 18px;
+  }
+  #app .pack-quantity {
+    font-size: 16px;
+  }
+  #app #modal .shop-note {
+    font-size: 12px;
+  }
+}
+@media (max-width: 365px), (max-height: 600px) {
+  #app #modal:has(.treasury) {
+    padding: 11px;
+  }
+  #app #modal .treasury .gem-tabs button {
+    font-size: 11px;
+    min-height: 31px;
+  }
+  #app #modal .treasury .gem-tabs {
+    margin: 7px 0;
+  }
+  #app #modal .shop-note {
+    font-size: 11px;
+    margin: 5px 0 7px;
+  }
+  #app #modal .shop-deal {
+    font-size: 12px;
+    margin-bottom: 7px;
+    padding: 4px 6px;
+  }
+  #app .pack-name {
+    font-size: 12.5px;
+  }
+  #app .jewels .pack-model {
+    width: 64px;
+    height: 64px;
+  }
+  #app #modal button.pack-card.bundle {
+    grid-template-columns: 62px minmax(0, 1fr) 70px;
+    gap: 4px;
+    padding: 4px 6px 6px;
+  }
+  #app .pack-price {
+    font-size: 14px;
+    padding-block: 9px;
+  }
+  #app #modal .pack-data small {
+    font-size: 10px;
+  }
+  #app #modal .checkout-actions button {
+    font-size: 13px;
+  }
+}
+
+/* A tall demo puts the zoom strip below the inspector. A short demo has
+   a vertical strip beside the map instead. Keep the boost clear of both. */
+@media (max-width: 760px) and (min-height: 731px) {
+  #app .game-layout.demo #charge-action {
+    right: calc(100% + 9px);
+    bottom: 0;
+  }
+}
+@media (max-width: 760px) and (min-height: 531px) and (max-height: 730px) {
+  #app .game-layout.demo #charge-action {
+    bottom: auto;
+    top: calc(100% + 8px);
+  }
+}
+@media (max-width: 535px) and (max-height: 530px) {
+  #app
+    .game-layout:not(.overview)
+    .world
+    .map-controls:has(#charge-action:not([hidden])) {
+    flex-direction: row;
+    top: 46px;
+    bottom: auto;
+    right: 9px;
+    padding: 2px;
+  }
+  #app .game-layout #charge-action {
+    right: calc(100% + 7px);
+    bottom: 0;
+  }
+}
+@media (min-width: 536px) and (max-width: 760px) and (max-height: 530px) {
+  #app .game-layout #charge-action {
+    left: calc(100% + 8px);
+    bottom: 0;
+  }
+}

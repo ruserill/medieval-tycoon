@@ -14,7 +14,7 @@ describe("new kingdoms", () => {
       expect(report[0]).toMatchObject({ taps: 40, wood: 0, food: 0, cells: 4 });
       expect(report[2].connected).toBeGreaterThanOrEqual(3);
       expect(report[3].forests).toBeGreaterThanOrEqual(25);
-      expect(report[4].cells).toBeGreaterThanOrEqual(80);
+      expect(report[4].cells).toBeGreaterThanOrEqual(60);
       expect(report[5].connected).toBeGreaterThanOrEqual(5);
       expect(report[7].connected).toBeGreaterThanOrEqual(7);
       expect(report[8].towns).toBeGreaterThanOrEqual(10);

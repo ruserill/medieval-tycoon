@@ -79,7 +79,8 @@ describe("first chapter research", () => {
     const before = s.resources.gold;
     expect(tapSettlement(s, corner)).toBeNull();
     expect(s.resources.gold - before).toBe(220);
-    expect(villageProgress(s, first)).toEqual({ done: 9, total: 35, left: 3 });
+    expect(first).toMatchObject({presses:1, taps:3, goldClicks:10});
+    expect(villageProgress(s,first).total).toBe(0);
     expect(s.settlementTaps).toBe(1);
     s.level = 16;
     const rate = stats(s).income;

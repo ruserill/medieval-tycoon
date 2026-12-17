@@ -484,8 +484,10 @@ export function drawTerrainDetails(
   s: State,
   sorted: Tile[],
   ruins: ReadonlyMap<Tile, RuinSight>,
+  reflections = world,
 ) {
   const moving =
+    !s.animationsOff &&
     scene.cameras.main.zoom >= 0.75 &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (moving && !scene.anims.exists("stream"))
@@ -508,7 +510,7 @@ export function drawTerrainDetails(
           key: "stream",
           startFrame: Math.abs(3 * t.x + 5 * t.y) % waveCount,
         });
-      world.add(sparkle);
+      reflections.add(sparkle);
     }
     const left = getTile(s, t.x, t.y + 1);
     const right = getTile(s, t.x + 1, t.y);

@@ -13,6 +13,61 @@ const bronze = "#964020",
   gold = "#ffbf20",
   light = "#fff092";
 
+const mast = -22,
+  head = -52;
+export function paintRoyalFlag(c: Ctx, fold?: (u: number) => number) {
+  const { dot, poly, line } = pixelBrush(c);
+  const plane = (colour: string, ...points: Point[]) =>
+    poly(points, colour, colour);
+  const cloth = (u: number, v: number): Point => [
+    mast - u,
+    head + v + (fold?.(u) ?? 0),
+  ];
+  poly(
+    [
+      cloth(1, 2),
+      cloth(5, 1),
+      cloth(11, 3),
+      cloth(18, 2),
+      cloth(14, 8),
+      cloth(18, 13),
+      cloth(11, 14),
+      cloth(6, 12),
+      cloth(1, 13),
+    ],
+    "#12424b",
+  );
+  plane(
+    "#087873",
+    cloth(2, 3),
+    cloth(6, 2),
+    cloth(11, 4),
+    cloth(16, 3),
+    cloth(13, 8),
+    cloth(16, 12),
+    cloth(10, 12),
+    cloth(6, 11),
+    cloth(2, 12),
+  );
+  plane(
+    "#18af97",
+    cloth(2, 3),
+    cloth(6, 2),
+    cloth(10, 4),
+    cloth(8, 9),
+    cloth(5, 9),
+    cloth(2, 11),
+  );
+  line(cloth(8, 4), cloth(10, 12), "#106260");
+  line(cloth(13, 4), cloth(16, 3), "#4ad8ac");
+  line(cloth(3, 3), cloth(3, 11), gold);
+  line(cloth(3, 3), cloth(6, 2), light);
+  line(cloth(12, 12), cloth(15, 12), gold);
+  plane(gold, cloth(5, 7), cloth(7, 4), cloth(10, 7), cloth(7, 10));
+  line(cloth(5, 7), cloth(7, 4), light);
+  dot(cloth(7, 7), light, 2);
+}
+
 // Ground contact (56,98), 96 × 48 dimetric tile. The tracks and porch
 // share a floor grid. Each post sits below a load on the same axis.
 export function paintRoyalMine(c: Ctx) {
@@ -391,9 +446,7 @@ export function paintRoyalMine(c: Ctx) {
   line(roof(-3, -2, -2), roof(-3, 10, -2), ink);
   // The tenon stands in a bored oak beam. Its lower edge is hidden
   // by the verge board, and the cloth clears the face of the outcrop.
-  const mast = -22,
-    head = -52,
-    foot = -24;
+  const foot = -24;
   dot([mast - 1, head], ink, 3, foot - head + 1);
   line([mast, head], [mast, foot], oak.board);
   line([mast, head + 3], [mast, head + 12], oak.rim);
@@ -405,50 +458,7 @@ export function paintRoyalMine(c: Ctx) {
     dot([mast - 1, z], oak.rim, 3);
     dot([mast - 1, z], oak.light);
   }
-  const cloth = (u: number, v: number): Point => [mast - u, head + v];
-  poly(
-    [
-      cloth(1, 2),
-      cloth(5, 1),
-      cloth(11, 3),
-      cloth(18, 2),
-      cloth(14, 8),
-      cloth(18, 13),
-      cloth(11, 14),
-      cloth(6, 12),
-      cloth(1, 13),
-    ],
-    "#12424b",
-  );
-  plane(
-    "#087873",
-    cloth(2, 3),
-    cloth(6, 2),
-    cloth(11, 4),
-    cloth(16, 3),
-    cloth(13, 8),
-    cloth(16, 12),
-    cloth(10, 12),
-    cloth(6, 11),
-    cloth(2, 12),
-  );
-  plane(
-    "#18af97",
-    cloth(2, 3),
-    cloth(6, 2),
-    cloth(10, 4),
-    cloth(8, 9),
-    cloth(5, 9),
-    cloth(2, 11),
-  );
-  line(cloth(8, 4), cloth(10, 12), "#106260");
-  line(cloth(13, 4), cloth(16, 3), "#4ad8ac");
-  line(cloth(3, 3), cloth(3, 11), gold);
-  line(cloth(3, 3), cloth(6, 2), light);
-  line(cloth(12, 12), cloth(15, 12), gold);
-  plane(gold, cloth(5, 7), cloth(7, 4), cloth(10, 7), cloth(7, 10));
-  line(cloth(5, 7), cloth(7, 4), light);
-  dot(cloth(7, 7), light, 2);
+  paintRoyalFlag(c);
   for (const dir of [-1, 1]) {
     for (const [i, tone] of [ink, shade, oak.board, oak.rim, ink].entries()) {
       line(roof(12, -2, i - 2), roof(12 + dir * 15, -2, i - 2), tone);

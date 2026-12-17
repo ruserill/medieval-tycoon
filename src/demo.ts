@@ -233,6 +233,17 @@ export function demoGrowth(level = 9) {
   const near = at(3, -1);
   near.rank = Math.max(1, level - 1);
   near.taps = villageNeed(s, near);
+  if (level >= 9 && level <= CHAPTER_LEVELS) {
+    // Match the chapter's prerequisites in this disposable demo as well.
+    for (const t of s.tiles)
+      if (distance(t) <= 10 || Math.abs(t.x + 7) + Math.abs(t.y + 8) <= 6)
+        t.revealed = true;
+    countLand(s);
+    must(buildRoad(s, at(-4, 0), at(-5, 0)).error);
+    must(buildRoad(s, at(-5, 0), at(-5, 1)).error);
+    must(buildRoad(s, at(-5, 1), at(-9, 1)).error);
+    for (const t of [at(-9, 1), at(-3, 0), at(9, -1)]) t.rank = 5;
+  }
   for (const [i, [x, y]] of industries.entries()) {
     const b = CRAFT_KEYS[i];
     const c = CRAFTS[b];
@@ -442,6 +453,21 @@ export function demoFor(name: string | null, atLevel = 0) {
       sites,
       state,
       view: { selected: center, center, zoom: 1.2 },
+    };
+  }
+  if (name === "shop") {
+    const state = demoGrowth(atLevel === 11 ? 11 : 10);
+    state.gems.balance = 1000;
+    state.gems.charges = 10;
+    state.improvements.racks = 1; // Room for the 150-cycle timber trade.
+    return {
+      name,
+      title: "Королевская лавка",
+      intro:
+        "Пробная казна. В этой долине можно проверить покупки и супернажатия. При перезагрузке всё вернётся в исходное состояние.",
+      sites: routes,
+      state,
+      view: { selected: routes[0], center: routes[0], zoom: 1.04 },
     };
   }
   if (name === "gems") {

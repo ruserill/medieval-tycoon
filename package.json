@@ -9,7 +9,12 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc --noEmit && vite build",
+    "art:motion": "node scripts/export-motion.mjs",
+    "art:shop": "node scripts/export-shop-icons.mjs",
+    "art:studies": "node scripts/export-study-icons.mjs",
     "art:woods": "node scripts/export-woods.mjs",
+    "balance:chapter": "node scripts/chapter-balance.mjs",
+    "profile:mobile": "node scripts/profile-mobile.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "test": "vitest run tests",
     "test:browser": "playwright test"

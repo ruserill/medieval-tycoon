@@ -1,4 +1,4 @@
-import { grove, heart } from "./town-scope.ts";
+import { grove, heart, heartSize, isNaturePlot } from "./town-scope.ts";
 import { gemYield } from "./realms.ts";
 import {
   type Price,
@@ -18,12 +18,7 @@ import {
   emptyStock,
 } from "./levels.ts";
 export * from "./levels.ts";
-import {
-  ACTIVE_TICKS,
-  ACTIVE_TAPS,
-  GEM_LEVEL,
-  GEM_STRENGTH_STEP,
-} from "./gems.ts";
+import { MAX_ACTIVITY, GEM_LEVEL, GEM_STRENGTH_STEP } from "./gems.ts";
 import {
   type Buildable,
   type Building,
@@ -69,6 +64,7 @@ import {
   WOOD_PER_FOREST,
   DISCOVERY_GOLD,
   FIRST_TASK_TAPS,
+  villageTapTarget,
   MINE_INCOME,
   WINDMILL_RADIUS,
   ROYAL_MINE_INCOME,
@@ -93,7 +89,6 @@ import {
 
 import {
   economy,
-  isForestPlot,
   marginal,
   productionTiles,
   type Producer,
@@ -108,12 +103,13 @@ export * from "./balance.ts";
 
 export const coins = (gold: number): Resources => ({ gold, wood: 0, food: 0 });
 export const RESOURCE_KEYS = ["gold", "wood", "food"] as const;
-export function capacity(s: State, r: Resource) {
+export function capacity(s: State, r: Resource, sawmills?: number) {
   if (r === "gold") return Number.MAX_SAFE_INTEGER;
   if (r === "food") return productivity(s.level).foodCapacity;
   const racks = s.improvements.racks * RACK_CAPACITY;
   if (s.level > 11) return productivity(s.level).woodCapacity + racks;
   if (s.level < WOOD_LEVEL) return 0;
+  if (sawmills !== undefined) return racks + sawmills * MILL_CAPACITY;
   let space = racks;
   for (const t of s.tiles)
     if (t.revealed && t.building === "lumber") space += MILL_CAPACITY;
@@ -512,8 +508,7 @@ function suppliedIncome(base: Resources, percent: number): Resources {
   };
 }
 
-export function stats(s: State) {
-  const base = economy(s);
+export function stats(s: State, base = economy(s)) {
   const supply = foodSupply(s.level, base.population, s.resources.food);
   const materialIncome = emptyStock();
   for (const m of MATERIALS)
@@ -662,11 +657,23 @@ export function advance(s: State, seconds: number, offline = false): Resources {
   const ticks = Math.floor(elapsed / (1000 * TICK_SECONDS));
   s[clock] = elapsed % (1000 * TICK_SECONDS);
   if (!ticks) return gained;
-  if (!offline) s.gems.ticks = Math.min(ACTIVE_TICKS, s.gems.ticks + ticks);
-  const { baseIncome, population, materialBase } = stats(s);
+  if (!offline)
+    s.gems.ticks = Math.min(MAX_ACTIVITY.ticks, s.gems.ticks + ticks);
+  const { baseIncome, population, materialBase, towns, sawmills } = stats(s);
+  // Offline tap reserves use rounded cycles of the absence, independently
+  // of the separate partial-income clock and its 10% income multiplier.
+  const refills = offline ? Math.round(time / TICK_SECONDS) : ticks;
+  if (!offline || refills > 3) {
+    for (const town of towns) {
+      if (town.goldClicks === undefined) continue;
+      const { max, refill } = goldReserve(s, town);
+      town.goldClicks += refills * refill;
+      if (town.goldClicks >= max) delete town.goldClicks;
+    }
+  }
   const factor = offline ? offlineRate(s) : 1;
   // Never discard an old stockpile or confiscate wood after a mill is removed.
-  const woodLimit = Math.max(s.resources.wood, capacity(s, "wood"));
+  const woodLimit = Math.max(s.resources.wood, capacity(s, "wood", sawmills));
   const decay = foodDecay(s);
   // Use the stock shown at the start of each cycle. Spoilage and harvest
   // change the next payment, including during offline catch-up. Only scan
@@ -723,6 +730,23 @@ export function strength(s: State, rank = s.improvements.strength) {
 
 // Playtest rule: both terrain bonuses are active from the start. Only
 // the disposable power demo can switch them off to compare tap counts.
+export function usesCharge(s: State) {
+  return !!s.chargeMode && !s.powerTrial && s.gems.charges > 0;
+}
+
+export const burstMultiplier = (s: State) =>
+  s.powerTrial?.burst ?? (usesCharge(s) ? 5 : 1);
+
+function consumeCharge(s: State) {
+  if (!usesCharge(s)) return;
+  s.gems.charges--;
+  s.gems.chargesUsed = Math.min(
+    Number.MAX_SAFE_INTEGER,
+    s.gems.chargesUsed + 1,
+  );
+  if (!s.gems.charges) delete s.chargeMode;
+}
+
 export function landStrength(
   s: State,
   t: Tile,
@@ -735,7 +759,7 @@ export function landStrength(
       : t.terrain === "hill" && !isMountain(t) && trial?.mountain !== false
         ? 4
         : 1;
-  return strength(s, rank) * factor * (trial?.burst ?? 1);
+  return strength(s, rank) * factor * burstMultiplier(s);
 }
 
 export function plotWork(t: Tile) {
@@ -798,6 +822,7 @@ export function reveal(s: State, t: Tile): string | null {
   t = townCentre(s, t);
   const { done, total, step, cost } = exploration(s, t);
   pay(s, cost);
+  consumeCharge(s);
   const work = done + step;
   if (work < total) {
     t.work = work;
@@ -854,31 +879,55 @@ export function tapGold(
       networkBonus +
       (capitalRate ? 5 * villages : 0)) *
     (1 + s.improvements.collector) *
-    (s.powerTrial?.burst ?? 1)
+    burstMultiplier(s)
   );
 }
+export function goldReserve(s: State, t: Tile) {
+  const town = townCentre(s, t);
+  const capital = town.building === "manor";
+  const level = capital ? s.level : (town.rank ?? 1);
+  const max = capital ? Math.min(150, 45 + level) : Math.min(50, 10 + level);
+  const refill = capital
+    ? 5 + Math.round((15 * level) / 100)
+    : 1 + Math.round((5 * level) / 100);
+  return { max, refill, available: town.goldClicks ?? max };
+}
+
 export function settlementTapGold(s: State, t: Tile, villages?: number) {
   const town = townCentre(s, t);
+  if (town.goldClicks === 0) return 0;
   const capital = town.building === "manor";
   return tapGold(s, capital ? s.level : (town.rank ?? 1), capital, villages);
 }
-export const villageStep = (s: State, power = strength(s)) =>
-  power * (s.improvements.training ? 3 : 1) * (s.powerTrial?.burst ?? 1);
+// Physical taps, task points and gold-paying units are different counters.
+// The land tool's strength is never a multiplier on settlement progress.
+export const villageStep = (s: State, t?: Tile) =>
+  (s.improvements.training ? 3 : 1) *
+  (t && townCentre(s, t).goldClicks === 0 ? 1 : burstMultiplier(s));
 export function villageNeed(s: State, t: Tile) {
-  const rank = townCentre(s, t).rank ?? 1;
+  const town = townCentre(s, t);
+  const rank = town.rank ?? 1;
   if (rank >= LEVEL_CAP) return 0;
-  return Math.max(
-    1,
-    tuning.villageWork +
-      (rank - 1) * tuning.villageWorkPerLevel -
-      5 * s.improvements.guild,
-  );
+  const target = villageTapTarget(rank, town.x);
+  return target ? Math.max(1, target - 5 * s.improvements.guild) : 0;
 }
 export function villageProgress(s: State, t: Tile) {
   t = townCentre(s, t);
   const total = villageNeed(s, t);
   const done = Math.min(total, t.taps ?? 0);
-  return { total, done, left: Math.ceil((total - done) / villageStep(s)) };
+  // Estimate taps without waiting for another production tick. A final
+  // super tap still yields the full multiplier on a partial reserve.
+  const units = Math.ceil((total - done) / (s.improvements.training ? 3 : 1));
+  const multi = burstMultiplier(s);
+  const boosts =
+    multi === 1
+      ? 0
+      : Math.min(
+          Math.ceil(units / multi),
+          Math.ceil(goldReserve(s, t).available / multi),
+          s.powerTrial ? Infinity : s.gems.charges,
+        );
+  return { total, done, left: boosts + Math.max(0, units - boosts * multi) };
 }
 function promotionPrice(s: State, base: Price) {
   const pct = 100 - s.improvements.townDiscount;
@@ -889,9 +938,7 @@ function promotionPrice(s: State, base: Price) {
       ? 10 ** (Math.floor(Math.log10(gold)) - 1)
       : gold > 1e5
         ? 1000
-        : gold > 1e4
-          ? 100
-          : 1;
+        : 1;
   return { ...base, gold: Math.round(gold / step) * step };
 }
 export function villageCost(s: State, t: Tile): Price {
@@ -899,31 +946,59 @@ export function villageCost(s: State, t: Tile): Price {
   return rank >= LEVEL_CAP ? coins(0) : promotionPrice(s, townCost(rank));
 }
 
-export function tapSettlement(s: State, t: Tile): string | null {
+export function recordedPresses(t: Tile) {
+  // A legacy village meter stores boosted points, not a physical count.
+  return t.presses ?? (t.building === "manor" ? (t.taps ?? 0) : 0);
+}
+
+export function tapSettlement(
+  s: State,
+  t: Tile,
+  report?: Pick<ReturnType<typeof stats>, "roads" | "villages">,
+): string | null {
   if (t.building !== "manor" && t.building !== "village")
     return "Выберите поселение.";
-  const roads = network(s);
+  const roads = report?.roads ?? network(s);
   if (getTile(s, t.x, t.y) !== t || !isConnected(s, t, roads))
     return "Сначала соедините деревню с поместьем.";
   t = townCentre(s, t);
-  collectGold(s, settlementTapGold(s, t, connectedVillages(s, roads)));
-  // The chronicle counts actual presses. Only village development uses power.
-  s.settlementTaps++;
-  s.gems.taps = Math.min(ACTIVE_TAPS, s.gems.taps + 1);
-  const village = t.building === "village";
-  const goal = village ? villageNeed(s, t) : FIRST_TASK_TAPS;
-  if (!goal) return null;
-  t.taps = Math.min(goal, (t.taps ?? 0) + (village ? villageStep(s) : 1));
+  const { available } = goldReserve(s, t);
+  const step = villageStep(s, t);
+  if (available > 0) {
+    collectGold(
+      s,
+      settlementTapGold(s, t, report?.villages ?? connectedVillages(s, roads)),
+    );
+    t.goldClicks = Math.max(0, available - burstMultiplier(s));
+    s.gems.taps = Math.min(MAX_ACTIVITY.taps, s.gems.taps + step);
+    consumeCharge(s);
+  }
+  // A task is a threshold against lifetime progress, never a new wallet.
+  // Freeze bonuses at the time of each press. Neither a promotion nor
+  // a day change spends points. One physical press still counts once.
+  const limit = Number.MAX_SAFE_INTEGER;
+  s.settlementTaps = Math.min(limit, s.settlementTaps + 1);
+  t.presses = Math.min(limit, recordedPresses(t) + 1);
+  t.taps = Math.min(limit, (t.taps ?? 0) + step);
   return null;
 }
-export function villageError(s: State, t: Tile): string | null {
-  if (t.building !== "village" || !isConnected(s, t))
+export function villageError(
+  s: State,
+  t: Tile,
+  info = stats(s),
+): string | null {
+  if (
+    getTile(s, t.x, t.y) !== t ||
+    t.building !== "village" ||
+    !isConnected(s, t, info.roads)
+  )
     return "Деревне нужна дорога.";
   t = townCentre(s, t);
   if ((t.rank ?? 1) >= LEVEL_CAP) return "Деревня достигла предела этой главы.";
-  if ((t.rank ?? 1) >= s.level) return "Сначала повысьте уровень поместья.";
-  if ((t.taps ?? 0) < villageNeed(s, t))
-    return "Нажимайте на деревню, чтобы развить её.";
+  if ((t.rank ?? 1) >= Math.max(3, s.level))
+    return "Сначала повысьте уровень поместья.";
+  const goal = villageGoal(s, t, info);
+  if (goal && !goalMet(goal)) return goal.description;
   if (!canAfford(s, villageCost(s, t))) return PAYMENT_ERROR.village;
   return null;
 }
@@ -933,7 +1008,7 @@ export function upgradeVillage(s: State, t: Tile): string | null {
   t = townCentre(s, t);
   pay(s, villageCost(s, t));
   t.rank = (t.rank ?? 1) + 1;
-  t.taps = 0;
+  delete t.goldClicks;
   return null;
 }
 export type Currency = "gold" | "gems";
@@ -1098,31 +1173,79 @@ export interface Goal {
 }
 
 export function levelGoal(s: State, info = stats(s)): Goal | undefined {
-  if (s.level >= LEVEL_CAP) return;
+  return settlementGoal(s, info, s.level);
+}
+
+// Villages share the chapter milestones. Local tasks use the village hub,
+// independently of the wider 2×2 occupation zone and the capital's rank.
+export function villageGoal(
+  s: State,
+  t: Tile,
+  info = stats(s),
+): Goal | undefined {
+  const town = townCentre(s, t);
+  const rank = town.rank ?? 1;
+  if (town.building !== "village" || rank >= LEVEL_CAP || rank > GROVE_LEVEL)
+    return;
+  const target = villageNeed(s, town);
+  if (target)
+    return {
+      title: "Всем миром",
+      description: "Нажимайте на деревню, чтобы развить её.",
+      label: "Развитие",
+      current: town.taps ?? 0,
+      target,
+    };
+  const shared = settlementGoal(s, info, rank, town);
+  if (shared) delete shared.unlock;
+  return shared;
+}
+
+function settlementGoal(
+  s: State,
+  info: ReturnType<typeof stats>,
+  rank: number,
+  village?: Tile,
+): Goal | undefined {
+  if (rank >= LEVEL_CAP) return;
   const ranks = Object.values(s.improvements).reduce(
     (a, b) => a + b,
     s.gems.rank,
   );
-  switch (s.level) {
+  switch (rank) {
     case 1:
+      if (village)
+        return {
+          title: "Первое поселение",
+          description: "Откройте одно поселение хотя бы первого уровня.",
+          label: "Поселения",
+          current: info.towns.length,
+          target: 1,
+        };
       return {
         title: "Казна поместья",
-        description:
-          "Нажмите на поместье 40 раз. Каждое нажатие приносит золото.",
+        description: "Нажмите на поместье 40 раз. Первое повышение бесплатно.",
         label: "Нажатия",
-        current: getTile(s, 0, 0)!.taps ?? 0,
+        current: recordedPresses(getTile(s, 0, 0)!),
         target: FIRST_TASK_TAPS,
         unlock: "Дороги, малый лес и кошель",
       };
     case 2:
+      if (village)
+        return {
+          title: "Первые открытия",
+          description:
+            "Купите суммарно 6 уровней улучшений. Повторные уровни тоже учитываются.",
+          label: "Уровни улучшений",
+          current: ranks,
+          target: 6,
+        };
       return {
         title: "Земли за туманом",
-        description:
-          "Откройте 16 клеток или купите 6 улучшений. В счёт идут все открытые земли.",
+        description: "Откройте 16 клеток. В счёт идут все открытые земли.",
         label: "Земли",
         current: s.explored,
         target: 16,
-        alternate: { label: "Улучшения", current: ranks, target: 6 },
         unlock: "Дозорная башня и подарок дня",
       };
     case 3:
@@ -1148,11 +1271,10 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
     case 5:
       return {
         title: "Широкие владения",
-        description:
-          "Доведите число открытых земель до 80. Для дальней разведки улучшайте силу.",
+        description: `Доведите число открытых земель до ${village ? 80 : 60}. Для дальней разведки улучшайте силу.`,
         label: "Земли",
         current: s.explored,
-        target: 80,
+        target: village ? 80 : 60,
         unlock: "Пшеничная ферма",
       };
     case 6:
@@ -1161,31 +1283,39 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         description:
           "Доведите пять поселений до 4-го уровня. Поместье входит в число пяти. Фермы дадут еду.",
         label: "Поселения ур. 4",
-        current: info.villages4 + 1,
+        current: info.towns.filter(
+          (t) => (t.building === "manor" ? s.level : (t.rank ?? 1)) >= 4,
+        ).length,
         target: 5,
       };
     case HEART_LEVEL:
-      return {
-        title: "Сердце долины",
-        description:
-          "Откройте все земли в радиусе четырёх клеток от поместья или купите 10 улучшений.",
-        label: "Улучшения",
-        current: ranks,
-        target: 10,
-        alternate: {
-          label: "Радиус 4",
-          current: heart(s).filter((t) => t.revealed).length,
-          target: 41,
-        },
-        unlock: "Лесопилка и королевская шахта",
-      };
+      return village
+        ? {
+            title: "Сердце долины",
+            description:
+              "Откройте все клетки в радиусе 4 от деревни, включая диагонали.",
+            label: "Земли вокруг деревни",
+            current: heart(s, village).filter((t) => t.revealed).length,
+            target: heartSize(village),
+          }
+        : {
+            title: "Сердце долины",
+            description:
+              "Купите суммарно 10 уровней улучшений. Повторные уровни тоже учитываются.",
+            label: "Уровни улучшений",
+            current: ranks,
+            target: 10,
+            unlock: "Лесопилка и королевская шахта",
+          };
     case 8:
       return {
         title: "Королевский замок",
         description:
-          "Соедините и повысьте семь поселений до 5-го уровня. Столица тоже считается.",
+          "Повысьте семь поселений до 5-го уровня. Столица тоже считается.",
         label: "Поселения ур. 5",
-        current: info.villages5 + 1,
+        current: info.towns.filter(
+          (t) => (t.building === "manor" ? s.level : (t.rank ?? 1)) >= 5,
+        ).length,
         target: 7,
         unlock: "Двуручная пила и горное дело",
       };
@@ -1195,17 +1325,16 @@ export function levelGoal(s: State, info = stats(s)): Goal | undefined {
         description:
           "Найдите и откройте десять поселений, включая столицу. Подключать их все дорогами не обязательно.",
         label: "Поселения",
-        current: s.tiles.filter((t) => t.revealed && isTownCentre(t)).length,
+        current: info.towns.length,
         target: 10,
         unlock: "Гильдия и старшие мастера",
       };
     case GROVE_LEVEL:
       return {
         title: "Королевская роща",
-        description:
-          "Откройте или посадите 20 клеток леса в пределах 5 клеток от столицы, включая диагонали.",
-        label: "Лес у столицы",
-        current: grove(s).filter(isForestPlot).length,
+        description: `Откройте 20 клеток леса или воды в радиусе 5 от ${village ? "деревни" : "столицы"}, включая диагонали. Посадки тоже считаются.`,
+        label: village ? "Природа у деревни" : "Природа у столицы",
+        current: grove(s, village).filter(isNaturePlot).length,
         target: 20,
         unlock: "Густой лес и ледник",
       };
@@ -1277,11 +1406,13 @@ export function upgradeError(s: State): string | null {
     return "Накопите ресурсы для следующего уровня.";
   return null;
 }
-export function upgrade(s: State): string | null {
+export function upgrade(s: State, now = s.lastSaved): string | null {
   const error = upgradeError(s);
   if (error) return error;
   pay(s, upgradeCost(s));
   s.level++;
+  delete getTile(s, 0, 0)!.goldClicks;
+  if (s.level === 10) s.gems.shop.levelTenAt ??= now;
   return null;
 }
 

@@ -112,9 +112,12 @@ export interface Tile {
   specialty?: Specialty;
   ruined?: true;
   tier?: number;
-  // Saved as "taps" for compatibility. Villages store development points,
-  // while the manor tracks actual taps for the introductory quest.
+  // Lifetime records belong only to the historic centre of a 2×2 yard.
+  // taps retains the original point balance from legacy task meters.
   taps?: number;
+  presses?: number;
+  // Omitted for new, fully recharged and pre-reserve settlements.
+  goldClicks?: number;
 }
 // Extra upgrades can be previewed in the disposable power demo. No trial
 // setting is imported into a campaign, even from a manually edited save.
@@ -144,10 +147,13 @@ export interface State extends Chart {
   settlementTaps: number;
   banner: Banner;
   bellsMuted?: true;
+  animationsOff?: true;
+  savePower?: true;
   showLandTotal?: true;
   hideCompletedStudies?: true;
   hideLandPrices?: true;
   powerTrial?: PowerTrial;
+  chargeMode?: true;
   improvements: Record<Improvement, number>;
   tickMs: number;
   idleMs: number;

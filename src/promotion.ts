@@ -16,40 +16,16 @@ import {
   townGold,
   towerRadius,
   type Buildable,
-  type Improvement,
   type State,
 } from "./game";
 import { GEM_LEVEL, GEM_STRENGTH_LEVEL, GEM_STRENGTH_STEP } from "./gems";
 import { number } from "./goods-ui";
+import { studyIcon, type StudyIcon } from "./study-icons";
 
-type Entry = { key: string; name: string; detail: string; texture?: string };
-
-const studyIcons: Partial<Record<Improvement, string>> = {
-  purse: "gold",
-  collector: "crown",
-  discount: "tools/inspect",
-  scouts: "compass",
-  earthworks: "tools/clear",
-  strength: "strength",
-  farmRadius: "food",
-  harvest: "food",
-  ledger: "gold",
-  lodging: "house",
-  racks: "wood",
-  townDiscount: "tools/build",
-  saw: "wood",
-  mining: "gold",
-  guild: "tools/build",
-  masterStrength: "strength",
-  steward: "gold",
-  cellar: "food",
-  gift: "gems",
-  cartography: "tools/inspect",
-  logging: "tools/forest",
-  training: "tools/build",
-  homesteads: "tools/road",
-  grading: "tools/clear",
-};
+type Entry = { name: string; detail: string } & (
+  | { key: string; texture?: string }
+  | { study: StudyIcon }
+);
 
 // The unlock notice describes what became available. It doesn't purchase a rank.
 function studies(s: State) {
@@ -64,9 +40,8 @@ function studies(s: State) {
       continue;
     const lock = researchLock(s, id);
     entries.push({
-      key: studyIcons[id] ?? "tools/improve",
+      study: id,
       name: row.name,
-      texture: id === "lodging" ? "house" : undefined,
       detail: lock ? `${row.detail}. ${lock}.` : row.detail,
     });
   }
@@ -76,7 +51,7 @@ function studies(s: State) {
     s.gems.rank < GEM_STRENGTH_PRICES.length
   )
     entries.push({
-      key: "gems",
+      study: "gemStrength",
       name: "Самоцветная кирка",
       detail: `+${GEM_STRENGTH_STEP} к силе клика. Доступна в казне.`,
     });
@@ -121,7 +96,7 @@ function section(kind: string, label: string, rows: Entry[]) {
   return `<section class="level-${kind}"><h3><span>${label}</span></h3><ul>${rows
     .map(
       (r) =>
-        `<li><span class="art">${picture(r.key, r.texture)}</span><div><strong>${r.name}</strong><small>${r.detail}</small></div></li>`,
+        `<li><span class="art">${"study" in r ? studyIcon(r.study) : picture(r.key, r.texture)}</span><div><strong>${r.name}</strong><small>${r.detail}</small></div></li>`,
     )
     .join("")}</ul></section>`;
 }

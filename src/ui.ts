@@ -116,6 +116,9 @@ import {
   isRoute,
   villageProgress,
   villageStep,
+  goldReserve,
+  recordedPresses,
+  villageGoal,
   RANK_TWO_POWER,
   MILL_CAPACITY,
   RACK_CAPACITY,
@@ -131,6 +134,7 @@ import {
   type RoadPlan,
 } from "./roads";
 import { demolitionPlan } from "./demolition";
+import { studyIcon } from "./study-icons";
 
 const paths: Record<string, string> = {
   crown: '<path d="m3 8 4 3 5-7 5 7 4-3-2 12H5L3 8Z"/><path d="M6 17h12"/>',
@@ -235,8 +239,7 @@ export function journal(s: State, info: Info) {
   const goal = levelGoal(s, info);
   if (!goal) {
     const saved = s.level > LEVEL_CAP;
-    return `<span class="quest-symbol">${icon("crown")}</span>
-      <h2>${saved ? "Ваше королевство" : "Глава пройдена"}</h2>
+    return `<h2 class="quest-heading"><span class="quest-symbol">${icon("crown")}</span><span>${saved ? "Ваше королевство" : "Глава пройдена"}</span></h2>
       <p>${saved ? `Сейчас поселения можно развивать до уровня ${LEVEL_CAP}. Ваши постройки и запасы сохранены.` : "Исследуйте новые земли, соединяйте деревни и выращивайте густые леса."}</p>
       <div class="completed">${icon("check")} ${saved ? `Ур. ${s.level} сохранён` : `Уровень ${s.level} из ${LEVEL_CAP}`}</div>`;
   }
@@ -275,13 +278,10 @@ export function journal(s: State, info: Info) {
     s.level === 4
       ? "Лес по всей карте"
       : s.level === 10
-        ? "Лес в радиусе 5 клеток"
-        : s.level === 7
-          ? "Граница в 4 клетки"
-          : "";
+        ? "Природа в радиусе 5"
+        : "";
   const completed = ready && alt && alt.current >= alt.target ? alt : goal;
-  return `${ready ? "" : `<span class="quest-symbol">${icon("flag")}</span>`}
-    <h2>${title}</h2>
+  return `<h2 class="quest-heading">${ready ? "" : `<span class="quest-symbol">${icon("flag")}</span>`}<span>${title}</span></h2>
     ${
       ready
         ? `<div class="goal-met">${icon("check")}${completed.label} · ${completed.target} / ${completed.target}</div>`
@@ -293,7 +293,7 @@ export function journal(s: State, info: Info) {
     ${guide ? `<button id="guide" class="secondary">${icon(guide.road ? "road" : "compass")}${guide.road ? "Выбрать дорогу" : "Показать путь"}</button>` : ""}
     ${fieldWarning}
     ${forecast}
-    ${ready ? `<div class="tap-reward">За нажатие <strong>${tapGold(s)} → ${tapGold(s, s.level + 1)} ${resourceImage("gold")}</strong></div>` : ""}
+    ${ready ? `<div class="tap-reward">За нажатие <strong>${tapGold(s, s.level, true, info.villages)} → ${tapGold(s, s.level + 1, true, info.villages)} ${resourceImage("gold")}</strong></div>` : ""}
     ${goal.unlock ? `<div class="reward-row"><span>ОТКРОЕТСЯ</span><strong>${goal.unlock}</strong></div>` : ""}
     ${!ready && cost.gold ? `<div class="next-price">Уровень ${s.level + 1} <span>${amount(cost, s)}</span></div>` : ""}
     ${ready && !affordable ? upgradeNeeds(s, cost, info.income.food) : ""}
@@ -480,6 +480,9 @@ export function siteMenu(s: State, t: Tile) {
       .map((b) => siteButton(s, t, b))
       .join("")}</div>`;
 }
+
+export const pointGain = (n: number) =>
+  `+${n} ${n === 1 ? "очко" : n < 5 ? "очка" : "очков"}`;
 
 export function tilePanel(
   s: State,
@@ -677,41 +680,65 @@ export function tilePanel(
       tag = "Ждёт вашу дорогу";
       detail = `<div class="connection">${icon("road")}Нет дороги к поместью</div>`;
     } else if (main || b === "village") {
+      const reserve = goldReserve(s, t);
+      yieldPanel = `<div class="gold-reserve${reserve.available ? "" : " empty"}" id="town-limit">
+        <span>${resourceImage("gold")}Клики с золотом</span>
+        <b>${reserve.available} / ${reserve.max}</b>
+        <small>+${reserve.refill} / 9 сек</small></div>`;
       if (main) {
         if (s.level === 4)
           description =
             "Галочкой отмечена каждая открытая клетка леса на всей карте. Даже самая густая роща даёт одну клетку.";
         if (s.level === 10)
           description =
-            "Для королевской рощи засчитываются только клетки леса внутри контура. Галочки показывают, какие уже учтены.";
+            "Внутри контура засчитываются открытые клетки леса и воды. Галочки показывают, какие уже учтены.";
         if (s.level === 7)
           description =
-            "Внутри контура нужно открыть 41 клетку. Можно также купить 10 улучшений.";
+            "Купите суммарно 10 уровней улучшений. Повторные уровни тоже учитываются.";
         if (s.level >= LEVEL_CAP)
           description =
             "Нажимайте на столицу, чтобы собирать золото. Доход от поселений и построек поступает каждые 9 секунд.";
-        detail = `<div class="manor-benefit">${icon("compass")}Сила клика ${strength(s)}<br>Открыто земель — ${number(s.explored)}</div>`;
+        detail = `<div class="manor-benefit">${icon("compass")}Сила клика ${strength(s)}</div>`;
       } else if ((t.rank ?? 1) >= LEVEL_CAP) {
         description =
           "Можно менять занятие жителей и продолжать собирать золото за нажатия.";
         detail = '<div class="connection connected">Высший уровень главы</div>';
       } else {
         const { done, total, left } = villageProgress(s, t);
-        description =
-          "Каждый клик приносит золото и развивает деревню. Отсюда можно продолжить дорогу в любую сторону.";
-        detail = meter(
-          left ? `Развитие · +${villageStep(s)} за клик` : "Шкала заполнена",
-          done,
-          total,
-          "village-progress",
-        );
-        if (left) {
-          detail += `<div class="remaining"><strong>Осталось нажатий — ${left}</strong></div>`;
+        const task = villageGoal(s, t, info);
+        const cost = villageCost(s, t);
+        const complete = !task || goalMet(task);
+        const rank = t.rank ?? 1;
+        if (total) {
+          detail = meter(
+            left
+              ? `Развитие · +${villageStep(s, t)} за клик`
+              : "Шкала заполнена",
+            done,
+            total,
+            "village-progress",
+          );
+          if (left)
+            detail += `<div class="remaining"><strong>Ещё нажатий — ${left}</strong></div>`;
+        } else if (task) {
+          const alt = task.alternate;
+          const met =
+            task.current < task.target && alt && alt.current >= alt.target
+              ? alt
+              : task;
+          detail = complete
+            ? `<div id="village-task" class="goal-met">${icon("check")}${met.label} · ${met.target} / ${met.target}</div>`
+            : `<div id="village-task"><p>${task.description}</p>${meter(task.label, task.current, task.target)}${alt ? meter("или " + alt.label, alt.current, alt.target) : ""}</div>`;
+          if (rank === HEART_LEVEL || rank === GROVE_LEVEL)
+            detail += `<button class="scope-note" id="show-village-task">${icon("compass")}${rank === HEART_LEVEL ? "Земли в радиусе 4" : "Природа в радиусе 5"}</button>`;
+        }
+        if (!complete) {
+          detail += `<div class="next-price">Уровень ${rank + 1} <span>${amount(cost, s)}</span></div>`;
         } else {
-          const blocked = villageError(s, t);
-          const full = (t.rank ?? 1) >= 6;
-          if (full) detail += supplyList(s, villageCost(s, t), true);
-          detail += `<button id="village-upgrade" class="secondary" ${paymentAttrs(blocked, villageCost(s, t))}>Повысить уровень ${full ? "" : amount(villageCost(s, t), s)}</button>${blocked ? `<p class="hint">${blocked}</p>` : ""}`;
+          const blocked = villageError(s, t, info);
+          const full = rank >= 6;
+          if (full) detail += supplyList(s, cost, true);
+          detail += `<button id="village-upgrade" class="secondary" ${paymentAttrs(blocked, cost)}>Повысить уровень ${full ? "" : amount(cost, s)}</button>${blocked ? `<p class="hint">${blocked}</p>` : ""}`;
         }
       }
       detail =
@@ -729,7 +756,7 @@ export function tilePanel(
             : "Специализация";
           description = t.specialty
             ? "Выбранное занятие сохранено. Бонус вернётся, когда деревня достигнет нужного уровня."
-            : "Нажимайте на деревню и повышайте её уровень, чтобы выбрать занятие жителей.";
+            : "Собирайте золото нажатием. Повышайте уровень деревни, чтобы выбрать занятие жителей.";
           detail =
             `<small class="specialty-unlock">${label} с ${HEART_LEVEL}-го уровня деревни</small>` +
             detail;
@@ -753,8 +780,13 @@ export function tilePanel(
           }
         }
       }
+      detail += `<div class="town-record"><span>Нажатия <b>${number(recordedPresses(t))}</b></span><span>Очки <b>${number(t.taps ?? 0)}</b></span></div>`;
       action = "tap";
-      label = `Собрать золото <span>+${settlementTapGold(s, t)}${resourceImage("gold")}</span>`;
+      label = reserve.available
+        ? `Собрать золото <span>+${number(settlementTapGold(s, t, info.villages))}${resourceImage("gold")}</span>`
+        : `Нажать <span>${pointGain(villageStep(s, t))}</span>`;
+      if (!reserve.available)
+        description = `Сейчас нажатия дают только очки. Запас кликов с золотом пополняется каждые ${TICK_SECONDS} сек. Заряды супернажатий сохраняются.`;
     } else {
       detail = `<div class="connection connected">${icon("check")}${connected ? "Связано с поместьем" : "Обзор без дороги"}</div>`;
     }
@@ -1346,8 +1378,9 @@ const gemCost = (n: number) =>
 function gemPowerRow(s: State) {
   const rank = s.gems.rank;
   const price = GEM_STRENGTH_PRICES[rank];
-  return `<button class="menu-row" data-open-gems data-study="gemStrength" ${s.level < GEM_STRENGTH_LEVEL || !price ? "disabled" : ""}>
-    <span><strong>Самоцветная кирка · ${rank} / ${GEM_STRENGTH_PRICES.length}</strong><small>+${GEM_STRENGTH_STEP} к силе клика. Открыть казну</small></span>
+  return `<button class="menu-row study-choice" data-open-gems data-study="gemStrength" ${s.level < GEM_STRENGTH_LEVEL || !price ? "disabled" : ""}>
+    ${studyIcon("gemStrength")}
+    <span class="study-copy"><strong>Самоцветная кирка <b>${rank} / ${GEM_STRENGTH_PRICES.length}</b></strong><small>+${GEM_STRENGTH_STEP} к силе клика. Открыть казну</small></span>
     <span>${s.level < GEM_STRENGTH_LEVEL ? "С уровня " + GEM_STRENGTH_LEVEL : price ? gemCost(price) : "Изучено"}</span></button>`;
 }
 function improvementRow(s: State, id: Improvement) {
@@ -1367,8 +1400,9 @@ function improvementRow(s: State, id: Improvement) {
   const price = gemOnly ? gemCost(row.gemPrice) : amount(coins(row.price), s);
   const alt = !gemOnly && !!row.gemPrice && !lock && !s.powerTrial;
   return `<div class="study-row${alt ? " dual" : ""}" data-study="${id}">
-    <button class="menu-row" ${gemOnly ? "data-study-gems" : "data-improve"}="${id}" ${paymentAttrs(improvementError(s, id, currency), { [currency]: gemOnly ? row.gemPrice : row.price })}>
-      <span><strong>${row.name} · ${rank} / ${Math.max(row.max, rank)}</strong><small>${detail}${id === "earthworks" ? " Глины в запасе — " + number(s.clay) + "." : ""}</small></span>
+    <button class="menu-row study-choice" ${gemOnly ? "data-study-gems" : "data-improve"}="${id}" ${paymentAttrs(improvementError(s, id, currency), { [currency]: gemOnly ? row.gemPrice : row.price })}>
+      ${studyIcon(id)}
+      <span class="study-copy"><strong>${row.name} <b>${rank} / ${Math.max(row.max, rank)}</b></strong><small>${detail}${id === "earthworks" ? " Глины в запасе — " + number(s.clay) + "." : ""}</small></span>
       <span>${lock || price}</span></button>
     ${alt ? `<button class="alternate-gems" data-study-gems="${id}" aria-label="${row.name} за ${row.gemPrice} гемов" ${paymentAttrs(improvementError(s, id, "gems"), { gems: row.gemPrice })}>или ${gemCost(row.gemPrice)}</button>` : ""}
   </div>`;
@@ -1385,7 +1419,7 @@ export function studyConfirmation(
     ? "Условия изменились. Проверьте сумму ещё раз."
     : improvementError(s, id, "gems");
   return `<div class="eyebrow">ИССЛЕДОВАНИЕ · ${rank + 1} / ${row.max}</div>
-    <h2>${row.name}</h2><p>${row.detail}</p>
+    <h2 class="study-title">${studyIcon(id)}<span>${row.name}</span></h2><p>${row.detail}</p>
     <div class="clear-yield"><span>Цена ${gemCost(price)}</span><span>В казне ${gemCost(s.gems.balance)}</span>
     ${!error ? `<span>Останется ${gemCost(s.gems.balance - price)}</span>` : ""}</div>
     ${error ? `<p class="short">${error}</p>` : ""}
@@ -1426,36 +1460,19 @@ export function strengthPanel(s: State, t: Tile) {
   const rank = s.improvements.strength;
   const power = strength(s);
   const land = canReveal(s, t) ? exploration(s, t) : undefined;
-  const village =
-    t.building === "village" &&
-    (townCentre(s, t).rank ?? 1) < LEVEL_CAP &&
-    isConnected(s, t)
-      ? villageProgress(s, t)
-      : undefined;
-  const work = village ?? land;
-  const remaining = work ? work.total - work.done : Math.max(5, 2 * power + 1);
-  const here = land ? landStrength(s, t) : village ? villageStep(s) : power;
-  const improved = land
-    ? landStrength(s, t, rank + 1)
-    : village
-      ? villageStep(s, strength(s, rank + 1))
-      : strength(s, rank + 1);
+  const remaining = land ? land.total - land.done : Math.max(5, 2 * power + 1);
+  const here = land ? landStrength(s, t) : power;
+  const improved = land ? landStrength(s, t, rank + 1) : strength(s, rank + 1);
   const clicks = Math.ceil(remaining / here);
   const next = Math.ceil(remaining / improved);
   const max = rank === IMPROVEMENTS.strength.max;
-  const subject = village
-    ? "Развитие деревни"
-    : land
-      ? "Выбранная клетка"
-      : "Пример";
-  const example = remaining
-    ? `
+  const subject = land ? "Выбранная клетка" : "Пример открытия земли";
+  const example = `
       <strong>${subject} · ${remaining} ед. работы</strong>
       ${here === power ? "" : `<span>Сила на клетке <b>${power} × ${here / power} = ${here}</b></span>`}
       <span>При силе ${here} <b>Нажатий — ${clicks}</b></span>
       ${max ? "" : `<span>При силе ${improved} <b>Нажатий — ${next}</b></span>`}
-      ${land ? `<span class="land-total">До открытия <b>${amount(coins(land.remaining))}</b></span>` : ""}`
-    : "<strong>Шкала развития деревни заполнена.</strong>";
+      ${land ? `<span class="land-total">До открытия <b>${amount(coins(land.remaining))}</b></span>` : ""}`;
   const trial = s.powerTrial;
   const additions = [
     1,
@@ -1473,9 +1490,9 @@ export function strengthPanel(s: State, t: Tile) {
     additions.length > 1 || mults.length
       ? `${breakdown} → ${power}`
       : "Базовая сила 1";
-  return `<div class="resource-heading">${resourceImage("strength")}<div><div class="eyebrow">ЗЕМЛИ И ДЕРЕВНИ</div><h2>Сила клика · ${power}</h2></div></div>
+  return `<div class="resource-heading">${resourceImage("strength")}<div><div class="eyebrow">ОТКРЫТИЕ ЗЕМЕЛЬ</div><h2>Сила клика · ${power}</h2></div></div>
     <div class="production"><strong>${formula}</strong> ${IMPROVEMENTS.strength.name} +${rank}</div>
-    <p>Очко разведки стоит ${landPointPrice(s.improvements.discount)} золота. Сила сокращает число нажатий при той же цене. На реке сила ×${trial?.river === false ? 1 : 2}, на холме ×${trial?.mountain === false ? 1 : 4}. Удерживайте клетку или кнопку для повтора. Золото за нажатие зависит от уровня выбранного поселения. Сила влияет только на прогресс.</p>
+    <p>Очко разведки стоит ${landPointPrice(s.improvements.discount)} золота. Сила сокращает число нажатий при той же цене. На реке сила ×${trial?.river === false ? 1 : 2}, на холме ×${trial?.mountain === false ? 1 : 4}. Удерживайте клетку или кнопку для повтора. Золото за нажатие зависит от уровня выбранного поселения. Сила не меняет золото и очки развития поселения.</p>
     <div class="power-example">${example}</div>
     <label class="quick"><input id="land-total" type="checkbox" ${s.showLandTotal ? "checked" : ""}/> Показывать на карте остаток до открытия</label>
     ${studyHorizon(s) >= IMPROVEMENTS.strength.level ? `<div class="menu-list">${improvementRow(s, "strength")}</div>` : ""}
@@ -1569,7 +1586,7 @@ export function resourcePanel(
   if (id === "food" && s.level >= UNLOCK.farm)
     return foodPanel(s, info, demoFood) + breakdown(info, id);
   const hints = {
-    gold: `Столица даёт ${tapGold(s, s.level, true, villages)} золота за нажатие. ${s.improvements.uniformTax ? "Единая подать позволяет деревням собирать по ставке старшего поселения." : "В деревне ставка зависит от её собственного уровня."} Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота. Первая подключённая деревня добавляет всем +25, вторая ещё +15. Столица получает ещё по 5 за каждую подключённую деревню.${s.improvements.collector ? " Королевская печать удваивает итоговую сумму." : ""}`,
+    gold: `Столица даёт ${tapGold(s, s.level, true, villages)} золота за нажатие. ${s.improvements.uniformTax ? "Единая подать позволяет деревням собирать по ставке старшего поселения." : "В деревне ставка зависит от её собственного уровня."} Золотая полоска показывает запас нажатий. Он пополняется каждые 9 сек и полностью восстанавливается после повышения. Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота. Первая подключённая деревня добавляет всем +25, вторая ещё +15. Столица получает ещё по 5 за каждую подключённую деревню.${s.improvements.collector ? " Королевская печать удваивает итоговую сумму." : ""}`,
     wood: `${capacity(s, "wood") === 0 ? "Для постоянной заготовки древесины постройте лесопилку. " : ""}Лесопилка даёт ${number(timberYield(s))} ед. древесины за клетку леса в квадрате ${2 * productionRadius(s, "lumber") + 1}×${2 * productionRadius(s, "lumber") + 1} до бонусов. Сейчас таких клеток — ${timber.size}. Общий лес даёт древесину один раз, по лучшей лесопилке. Каждая лесопилка добавляет ${MILL_CAPACITY} мест на складе. Вырубка даёт +${WOOD_PER_FOREST} древесины за клетку даже при полном складе.${s.improvements.racks ? ` Поленницы дают ещё ${number(s.improvements.racks * RACK_CAPACITY)} мест.` : ""}`,
     food: `С уровня ${UNLOCK.farm} можно строить фермы. Пшеница растёт на свободных лугах вокруг фермы в квадрате ${s.improvements.farmRadius ? "5×5" : "3×3"}. Большой запас еды даёт до +${TEST_BALANCE.surplusBonus}% к доходу золота и древесины. До уровня ${UNLOCK.farm + 1} нехватка еды на доход не влияет.`,
     population: `В поместье живут ${number(info.manorPopulation)} человек. Подключено деревень — ${villages}. В них живут ${number(info.villagePopulation)} человек. Каждый подключённый дом даёт ещё ${HOUSE.residents} жителей. В домах живут ${info.housing.occupied.size * HOUSE.residents} человек. Золото приносят сами постройки. Число жителей определяет норму запаса еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}. Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды.`,

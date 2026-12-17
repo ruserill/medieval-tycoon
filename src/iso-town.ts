@@ -523,6 +523,7 @@ function greatHall(
   { x, y, w, d }: Plot,
   level: number,
   colour: string,
+  joints?: TownJoints,
 ) {
   const { poly, line, dot } = b;
   const p = corner(x, y, true),
@@ -734,7 +735,9 @@ function greatHall(
     line(upper(1, 0, 2), upper(13, 0, 2), wood);
     thatch(b, upper, 14, 10, 13, 10);
   }
-  pennant(b, p(mid, d - 5, peak + 1), colour);
+  const mast = p(mid, d - 5, peak + 1);
+  if (joints) joints.mast = mast;
+  else pennant(b, mast, colour);
 }
 
 type HouseKind = "cottage" | "hall" | "guest" | "barn";
@@ -747,6 +750,7 @@ function house(
   colour: string,
   plot?: Plot,
   tower = false,
+  joints?: TownJoints,
 ) {
   const { line, poly, dot } = b;
   const secondary = kind === "guest" || kind === "barn",
@@ -970,7 +974,7 @@ function house(
     }
   }
   thatch(b, p, w, d, h, peak - h, flip);
-  if (tower) ridgeTower(b, p, mid, d, peak);
+  if (tower) ridgeTower(b, p, mid, d, peak, joints);
   if (rich) {
     // A projecting hayloft changes the late silhouette while keeping the
     // building a single dwelling with straw roofing.
@@ -1027,6 +1031,13 @@ function house(
   return p(mid, Math.floor(d / 2), peak);
 }
 
+// The optional joints record the exact positions of moving parts for
+// the map. Omitting them keeps the still artwork in menus and previews.
+export interface TownJoints {
+  mast?: Point;
+  bell?: Point;
+}
+
 /** Paint one of the first eleven settlement ranks into the translated frame. */
 export function paintIsoTown(
   c: CanvasRenderingContext2D,
@@ -1034,11 +1045,12 @@ export function paintIsoTown(
   level: number,
   colour: string,
   withYard = false,
+  joints?: TownJoints,
 ) {
   const b = pixelBrush(c, withYard);
   if (withYard) {
     const { house: home, barn, hay } = farmstead(capital, level);
-    if (capital) greatHall(b, home, level, colour);
+    if (capital) greatHall(b, home, level, colour, joints);
     else croft(b, home, level);
     if (capital || level >= 9) {
       house(
@@ -1050,17 +1062,18 @@ export function paintIsoTown(
         teal,
         barn,
         capital && level >= 7,
+        joints,
       );
     }
     if (level >= 6) hayCrib(b, hay);
     if (capital) {
-      hearth(b);
+      hearth(b, !!joints);
       if (level >= 4) portal(b, colour, true);
       if (level >= 5) councilBench(b);
     } else {
-      if (level >= 5) pig(b, -35, 16);
+      if (!joints && level >= 5) pig(b, -35, 16);
       if (level === 7 || level === 8) well(b, 35, -15);
-      tree(b, -72, -2, 11, true);
+      if (!joints) tree(b, -72, -2, 11, true);
       if (level >= 4 && level < 6) {
         b.oval([56, 0], 4, 2, leafDark);
         flowers(b, 50, 5);
@@ -1161,7 +1174,7 @@ function portal(b: Brush, colour: string, compact = false) {
   dot(p(11, 0, 16), pale, 3, 4);
 }
 
-function hearth(b: Brush) {
+function hearth(b: Brush, logsOnly = false) {
   const { oval, line, poly } = b;
   const f = (x: number, y: number): Point => [x + 11, y];
   oval(f(1, 0), 11, 5, soil);
@@ -1176,6 +1189,7 @@ function hearth(b: Brush) {
     oval(f(-6 * s, 1), 2, 2, ink);
     oval(f(-6 * s, 1), 1, 1, honey);
   }
+  if (logsOnly) return;
   poly(
     [
       f(-6, -4),
@@ -1462,24 +1476,32 @@ function councilBench({ line, poly, dot }: Brush) {
   line(p(0, 0, 3), p(17, 0, 3), bark);
 }
 
-function pig(b: Brush, x: number, y: number) {
+export function pig(
+  b: Brush,
+  x: number,
+  y: number,
+  pose?: { nod: number; twitch: number; wag: number; blink: boolean },
+) {
   const { dot, oval, line, poly } = b;
   oval([x + 1, y], 11, 5, grassShadow);
   for (const u of [-5, 5]) {
     dot([x + u - 1, y - 5], ink, 4, 6);
     dot([x + u, y - 5], red, 2, 5);
   }
-  line([x + 8, y - 10], [x + 11, y - 13], berry);
-  dot([x + 9, y - 14], berry, 2, 1);
+  const tail = y - 13 + (pose?.wag ?? 0);
+  line([x + 8, y - 10], [x + 11, tail], berry);
+  dot([x + 9, tail - 1], berry, 2, 1);
   oval([x + 1, y - 8], 10, 6, ink);
   oval([x + 1, y - 8], 9, 5, red);
   oval([x + 1, y - 9], 8, 4, pink);
+  y += pose?.nod ?? 0;
+  const ear = pose?.twitch ?? 0;
   oval([x - 5, y - 7], 6, 6, ink);
   oval([x - 5, y - 7], 5, 5, pink);
   poly(
     [
       [x - 10, y - 9],
-      [x - 11, y - 14],
+      [x - 11 - ear, y - 14 + ear],
       [x - 7, y - 12],
     ],
     red,
@@ -1487,12 +1509,13 @@ function pig(b: Brush, x: number, y: number) {
   poly(
     [
       [x - 3, y - 11],
-      [x + 2, y - 13],
+      [x + 2 + ear, y - 13 + ear],
       [x, y - 8],
     ],
     red,
   );
-  dot([x - 5, y - 9], ink, 1, 2);
+  if (pose?.blink) dot([x - 6, y - 8], ink, 3);
+  else dot([x - 5, y - 9], ink, 1, 2);
   oval([x - 9, y - 5], 4, 3, ink);
   oval([x - 9, y - 5], 3, 2, red);
   dot([x - 11, y - 5], bark);
@@ -1528,6 +1551,7 @@ function ridgeTower(
   mid: number,
   depth: number,
   peak: number,
+  joints?: TownJoints,
 ) {
   const { line, dot, poly } = b;
   const w = 12,
@@ -1586,27 +1610,30 @@ function ridgeTower(
   line(p(w, 0, deck), p(w, d, ceiling), darkWood);
   line(p(0, 0, ceiling - 1), p(w, 0, ceiling - 1), ink);
   const [x, y] = p(w / 2, 0, ceiling - 2);
-  dot([x - 1, y], ink, 3, 4);
-  dot([x, y], honey, 1, 3);
-  poly(
-    [
-      [x - 4, y + 11],
-      [x - 3, y + 9],
-      [x - 2, y + 5],
-      [x, y + 3],
-      [x + 2, y + 5],
-      [x + 3, y + 9],
-      [x + 4, y + 11],
-    ],
-    ochre,
-  );
-  dot([x - 2, y + 7], pale, 2, 4);
-  dot([x - 1, y + 5], sun, 1, 4);
-  dot([x + 1, y + 6], rust, 1, 5);
-  dot([x - 4, y + 10], straw, 9);
-  dot([x - 4, y + 11], wood, 9);
-  dot([x - 1, y + 12], bark, 3, 2);
-  dot([x, y + 12], honey);
+  if (joints) joints.bell = [x, y];
+  else {
+    dot([x - 1, y], ink, 3, 4);
+    dot([x, y], honey, 1, 3);
+    poly(
+      [
+        [x - 4, y + 11],
+        [x - 3, y + 9],
+        [x - 2, y + 5],
+        [x, y + 3],
+        [x + 2, y + 5],
+        [x + 3, y + 9],
+        [x + 4, y + 11],
+      ],
+      ochre,
+    );
+    dot([x - 2, y + 7], pale, 2, 4);
+    dot([x - 1, y + 5], sun, 1, 4);
+    dot([x + 1, y + 6], rust, 1, 5);
+    dot([x - 4, y + 10], straw, 9);
+    dot([x - 4, y + 11], wood, 9);
+    dot([x - 1, y + 12], bark, 3, 2);
+    dot([x, y + 12], honey);
+  }
   for (const [u, v] of [
     [w, 0],
     [0, d],
@@ -1694,7 +1721,14 @@ export function flowers(b: Brush, x: number, y: number) {
   }
 }
 
-export function tree(b: Brush, x: number, y: number, r: number, apple = false) {
+export function tree(
+  b: Brush,
+  x: number,
+  y: number,
+  r: number,
+  apple = false,
+  sway = 0,
+) {
   const { line, oval, dot } = b;
   if (b.grounded && apple) oval([x + 1, y], 8, 3, grassShadow);
   else oval([x + 1, y], r, Math.floor(r / 2), grassShadow);
@@ -1718,7 +1752,8 @@ export function tree(b: Brush, x: number, y: number, r: number, apple = false) {
     [-4, -3],
     [0, -8],
   ]) {
-    const u = x + Math.round((a * r) / 10),
+    const wind = h < -5 ? sway : h < 0 ? Math.sign(sway) : Math.trunc(sway / 2);
+    const u = x + Math.round((a * r) / 10) + wind,
       v = y - height + Math.round((h * r) / 10),
       size = Math.round(r * 0.53);
     oval([u, v], size, size, leafDark);

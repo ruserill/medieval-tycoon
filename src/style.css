@@ -1274,16 +1274,6 @@ dialog:has(.clear-buttons) p {
 .reward-row {
   gap: 12px;
 }
-#map-info {
-  background: #203d34d9;
-  color: #fffce9;
-  font-size: 11px;
-  padding: 8px 13px;
-  border-radius: 20px;
-  letter-spacing: 0.3px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
 .secondary {
   margin-top: 12px;
   display: inline-flex;
@@ -2028,10 +2018,6 @@ dialog:has(.clear-buttons) p {
     inset: 0;
     margin: 0;
   }
-  #map-info {
-    padding: 6px 9px;
-    font-size: 10px;
-  }
   .world-caption {
     top: 8px;
     left: 17px;
@@ -2514,8 +2500,7 @@ dialog:has(.clear-buttons) p {
     font-size: 11px;
   }
 }
-.demo .quest-card .section-label,
-.demo #map-info {
+.demo .quest-card .section-label {
   display: none;
 }
 #exit-demo {

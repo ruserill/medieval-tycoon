@@ -249,13 +249,24 @@ describe("GDD milestones and roads", () => {
       0, 900, 1500, 2500, 4000, 9000, 20000, 35000,
     ]);
   });
-  it("accepts six improvements instead of 16 plots and still charges 900", () => {
-    const s = levelTwo();
-    for (let i = 0; i < 6; i++) expect(buyImprovement(s, "purse")).toBeNull();
+  it("requires the capital to clear 16 plots even after six improvements", () => {
+    const s = levelTwo(classicValley(0));
+    for (let i=0;i<6;i++) expect(buyImprovement(s,"purse")).toBeNull();
     expect(s.resources.gold).toBe(4610);
-    expect(goalMet(levelGoal(s)!)).toBe(true);
+    expect(goalMet(levelGoal(s)!)).toBe(false);
+    expect(upgrade(s)).toBeTruthy();
+    for(let x=-2;x<2;x++) for(let y=-2;y<2;y++) {
+      if(!getTile(s,x,y)!.revealed) {
+        const ax=x<0?-1:0,ay=y<0?-1:0;
+        if(!getTile(s,x,ay)!.revealed)explore(s,x,ay);
+        if(!getTile(s,ax,y)!.revealed)explore(s,ax,y);
+        explore(s,x,y);
+      }
+    }
+    const before=s.resources.gold;
+    expect(s.explored).toBe(16);
     expect(upgrade(s)).toBeNull();
-    expect(s.resources.gold).toBe(3710);
+    expect(s.resources.gold).toBe(before-900);
     expect(s.level).toBe(3);
   });
   it("connects the first settlement via three roads and counts its own taps separately", () => {
@@ -276,67 +287,54 @@ describe("GDD milestones and roads", () => {
     for (let i = 0; i < 39; i++) expect(tapSettlement(s, v)).toBeNull();
     expect(v.taps).toBe(39);
     expect(s.settlementTaps).toBe(79);
-    expect(upgradeVillage(s, v)).toBeTruthy();
+    expect(v.goldClicks).toBe(0);
     tapSettlement(s, v);
     expect(v.taps).toBe(40);
     expect(s.settlementTaps).toBe(80);
     expect(upgradeVillage(s, v)).toBeNull();
     expect(v.rank).toBe(2);
-    expect(v.taps).toBe(0);
+    expect(v.taps).toBe(40);
+    expect(v.presses).toBe(40);
     expect(upgradeVillage(s, v)).toBeTruthy();
   });
-  it("uses the current strength for each village press, with one gold reward per press and no overflow", () => {
-    const { state: s } = playChapter(4, 6);
-    const v = getTile(s, 0, 4)!;
-    const other = getTile(s, -3, 0)!;
-    s.improvements.purse = 0;
-    s.improvements.strength = 5;
-    s.resources.gold = 500 + 900 + 1500; // Isolate the three rank fees from campaign timing.
-    const before = s.resources.gold;
-    const taps = s.settlementTaps;
-    for (const [rank, total, presses] of [
-      [1, 40, 7],
-      [2, 50, 9],
-      [3, 60, 10],
-    ]) {
-      expect(villageProgress(s, v)).toEqual({ done: 0, total, left: presses });
-      for (let i = 1; i < presses; i++) expect(tapSettlement(s, v)).toBeNull();
-      expect(v.taps).toBe(6 * (presses - 1));
-      expect(upgradeVillage(s, v)).toBeTruthy();
-      expect(tapSettlement(s, v)).toBeNull();
-      expect(villageProgress(s, v)).toEqual({ done: total, total, left: 0 });
-      expect(upgradeVillage(s, v)).toBeNull();
-      expect(v.rank).toBe(rank + 1);
-      expect(v.taps).toBe(0);
-    }
-    expect(s.settlementTaps - taps).toBe(26);
-    expect(s.resources.gold - before).toBe(
-      7 * 90 + 9 * 100 + 10 * 110 - (500 + 900 + 1500),
-    );
-    expect(villageProgress(s, other).done).toBe(0);
+  it("uses the first three village requirements without a separate tap grind", () => {
+    const { state:s }=playChapter(4,6);
+    const v=getTile(s,0,4)!;
+    s.improvements.purse=0;
+    s.improvements.strength=5;
+    s.resources.gold=500+900+1500;
+    expect(villageProgress(s,v)).toEqual({done:0,total:0,left:0});
+    expect(upgradeVillage(s,v)).toBeNull();
+    expect(v.rank).toBe(2);
+    expect(upgradeVillage(s,v)).toMatch(/6 уровней/);
+    s.improvements.purse=1;
+    expect(upgradeVillage(s,v)).toBeNull();
+    expect(upgradeVillage(s,v)).toBeNull();
+    expect(v.rank).toBe(4);
+    expect(s.resources.gold).toBe(0);
+    expect(v.presses).toBeUndefined();
   });
-  it("preserves partial development and applies new strength and guild ranks only to remaining work", () => {
-    const { state: original } = playChapter(4, 6);
-    original.improvements.strength = 5;
-    getTile(original, 0, 4)!.taps = 17;
-    const s = parseSave(serialize(original))!;
-    const t = getTile(s, 0, 4)!;
-    s.resources.gold = 84000 + 3000;
-    expect(buyImprovement(s, "guild")).toBe("С уровня 10");
-    s.level = 10;
-    expect(villageProgress(s, t)).toEqual({ total: 40, done: 17, left: 4 });
-    expect(buyImprovement(s, "strength")).toBeNull();
-    expect(buyImprovement(s, "guild")).toBeNull();
-    expect(villageProgress(s, t)).toEqual({ total: 35, done: 17, left: 3 });
-    const start = s.resources.gold;
-    expect(tapSettlement(s, t)).toBeNull();
-    expect(villageProgress(s, t)).toEqual({ total: 35, done: 24, left: 2 });
-    expect(s.resources.gold - start).toBe(120);
+  it("preserves old development and applies guild reductions independently of strength", () => {
+    const { state:original }=playChapter(4,6);
+    original.improvements.strength=5;
+    getTile(original,-4,3)!.taps=17;
+    const s=parseSave(serialize(original))!;
+    const t=getTile(s,-4,3)!;
+    s.resources.gold=84000+3000;
+    expect(buyImprovement(s,"guild")).toBe("С уровня 10");
+    s.level=10;
+    t.rank=8;
+    expect(villageProgress(s,t)).toEqual({total:200,done:17,left:183});
+    expect(buyImprovement(s,"strength")).toBeNull();
+    expect(buyImprovement(s,"guild")).toBeNull();
+    expect(villageProgress(s,t)).toEqual({total:195,done:17,left:178});
+    const start=s.resources.gold;
+    for(let i=0;i<4;i++)expect(tapSettlement(s,t)).toBeNull();
+    expect(villageProgress(s,t)).toEqual({total:195,done:21,left:174});
+    expect(t.presses).toBe(4);
+    expect(s.resources.gold-start).toBe(4*190);
+    expect(s.settlementTaps-original.settlementTaps).toBe(4);
     expect(parseSave(serialize(s))).toEqual(s);
-    for (let i = 0; i < 3; i++) expect(tapSettlement(s, t)).toBeNull();
-    expect(t.taps).toBe(35);
-    expect(s.resources.gold - start).toBe(4 * 120);
-    expect(s.settlementTaps - original.settlementTaps).toBe(4);
   });
   it("links a road through one house and enforces terrain and research gates", () => {
     const s = levelTwo(classicValley(0));

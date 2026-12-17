@@ -67,6 +67,13 @@ export function playChapter(
       wait(0.35);
     }
   }
+  function study(id:"purse"|"strength", target:number) {
+    while(state.improvements[id]<target) {
+      earn(improvementOffer(state,id).price);
+      check(buyImprovement(state,id));
+      wait(2);
+    }
+  }
   function grow() {
     const price = upgradeCost(state);
     earn(price.gold);
@@ -188,6 +195,7 @@ export function playChapter(
   if (stopAt === 6) return { state, report };
   route(0, 0, 0, -3);
   place(0, -4, "farm");
+  study("purse",6);
   for (const t of state.tiles.filter(
     (t) => t.revealed && t.building === "village" && t.partOf === undefined,
   )) {
@@ -203,6 +211,8 @@ export function playChapter(
     }
   }
   grow();
+  study("purse",8);
+  study("strength",2);
   grow();
   // Cross the river, then sow the six grass plots around the second farm.
   for (let x = 4; x <= 8; x++) open(x, 0);
@@ -226,6 +236,13 @@ export function playChapter(
   open(-4, -4);
   place(-4, -4, "forest");
   place(-3, -4, "lumber");
+  // The new roads can cost forest plots. Restore the 25-plot milestone
+  // before requesting rank five from the connected villages.
+  for (const t of rings) {
+    if (stats(state).forests >= 25) break;
+    if (t.revealed && !t.building && t.terrain === "grass" && !stats(state).fields.has(t))
+      place(t.x, t.y, "forest");
+  }
   for (const t of state.tiles.filter(
     (t) => isTownCentre(t) && t.building === "village" && isConnected(state, t),
   )) {

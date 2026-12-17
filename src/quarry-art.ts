@@ -296,9 +296,9 @@ export function paintKnoll(c: Ctx, dormant = false, variant = 0) {
 
 // The low granite knoll retains its grey-violet shoulders. The quarry
 // exposes a lighter, stepped face and a compact hoist over the cutting.
-export function paintHillQuarry(c: Ctx) {
+export function paintHillQuarry(c: Ctx, withLoad = true) {
   const { poly, dot, line, oval } = pixelBrush(c);
-  const { cleft, deep, flank, stone, chalk, lip, sun } = granite;
+  const { cleft, deep, flank, stone, chalk, lip } = granite;
   const face = (tone: string, ...p: Point[]) => poly(p, tone, tone);
 
   // The foot of the cut breaks into an earthen apron along the road.
@@ -384,24 +384,14 @@ export function paintHillQuarry(c: Ctx) {
   }
 
   // A pair of finished blocks on wooden skids and a third in the sling.
-  function block(x: number, y: number, w: number, d: number, h: number) {
-    const p = corner(x, y);
-    poly([p(0, 0), p(w, 0), p(w, 0, h), p(0, 0, h)], chalk, cleft);
-    poly([p(0, 0), p(0, d), p(0, d, h), p(0, 0, h)], flank, cleft);
-    poly([p(0, 0, h), p(w, 0, h), p(w, d, h), p(0, d, h)], lip, deep);
-    line(p(w - 1, 0, h), p(1, 0, h), sun);
-    line(p(0, 1, h - 1), p(0, d - 1, h - 1), stone);
-    line(p(w - 1, 0, 1), p(1, 0, 1), stone);
-    dot(p(3, 0, 2), lip, 2);
-  }
   for (const v of [0, 5]) {
     const x = -9 + v,
       y = 12 - Math.floor(v / 2);
     line([x - 9, y - 4], [x, y], shade);
     line([x - 9, y - 5], [x, y - 1], oak.board);
   }
-  block(-7, 10, 9, 7, 5);
-  block(-7, 5, 9, 7, 5);
+  block(c, -7, 10, 9, 7, 5);
+  block(c, -7, 5, 9, 7, 5);
 
   // Split-braced oak post. The boom and ropes frame the pale suspended
   // block against the shadowed gap between the knoll and the windlass.
@@ -447,20 +437,7 @@ export function paintHillQuarry(c: Ctx) {
     dot([x - 1, y - 1], oak.light);
     dot([x, y], shade);
   }
-  line([-1, -41], [-1, -26], ink);
-  line([0, -41], [0, -26], oak.light);
-  line([1, -41], [1, -26], shade);
-  oval([0, -26], 2, 2, shade);
-  dot([0, -27], oak.rim);
-  line([0, -25], [-5, -19], ink);
-  line([0, -25], [5, -19], ink);
-  line([-1, -25], [-6, -19], oak.rim);
-  line([1, -25], [6, -19], oak.rim);
-  block(0, -11, 7, 7, 5);
-  for (const x of [-5, 5]) {
-    line([x, -19], [x, -13], ink);
-    line([x + 1, -19], [x + 1, -13], oak.rim);
-  }
+  if (withLoad) paintQuarryLoad(c, 0);
 
   // The open wheel stays legible at native size.
   const wheel = [
@@ -501,4 +478,38 @@ export function paintHillQuarry(c: Ctx) {
     dot([x - 1, y - 3], "#64942e", 2, 3);
     dot([x + 1, y - 2], "#aac942", 2, 1);
   }
+}
+
+function block(c: Ctx, x: number, y: number, w: number, d: number, h: number) {
+  const { poly, line, dot } = pixelBrush(c);
+  const { cleft, deep, flank, stone, chalk, lip, sun } = granite;
+  const p = corner(x, y);
+  poly([p(0, 0), p(w, 0), p(w, 0, h), p(0, 0, h)], chalk, cleft);
+  poly([p(0, 0), p(0, d), p(0, d, h), p(0, 0, h)], flank, cleft);
+  poly([p(0, 0, h), p(w, 0, h), p(w, d, h), p(0, d, h)], lip, deep);
+  line(p(w - 1, 0, h), p(1, 0, h), sun);
+  line(p(0, 1, h - 1), p(0, d - 1, h - 1), stone);
+  line(p(w - 1, 0, 1), p(1, 0, 1), stone);
+  dot(p(3, 0, 2), lip, 2);
+}
+
+export function paintQuarryLoad(c: Ctx, rise: number) {
+  const { line, oval, dot } = pixelBrush(c);
+  line([-1, -41], [-1, -26 - rise], ink);
+  line([0, -41], [0, -26 - rise], oak.light);
+  line([1, -41], [1, -26 - rise], shade);
+  c.save();
+  c.translate(0, -rise);
+  oval([0, -26], 2, 2, shade);
+  dot([0, -27], oak.rim);
+  line([0, -25], [-5, -19], ink);
+  line([0, -25], [5, -19], ink);
+  line([-1, -25], [-6, -19], oak.rim);
+  line([1, -25], [6, -19], oak.rim);
+  block(c, 0, -11, 7, 7, 5);
+  for (const x of [-5, 5]) {
+    line([x, -19], [x, -13], ink);
+    line([x + 1, -19], [x + 1, -13], oak.rim);
+  }
+  c.restore();
 }

@@ -186,7 +186,8 @@ export function economy(s: State) {
   const mills = new Map<Tile, number>();
   const producers: { tile: Tile; building: Producer }[] = [];
   const occupied = new Set<Tile>();
-  let built = 0;
+  let built = 0,
+    sawmills = 0;
   const empty = (): Resources => ({ gold: 0, wood: 0, food: 0 });
   const materialBase = emptyStock(),
     rates = productivity(s.level);
@@ -211,14 +212,15 @@ export function economy(s: State) {
   let population = manorPopulation,
     villagePopulation = 0,
     villages = 0,
-    forests = 0,
-    villages4 = 0,
-    villages5 = 0;
+    forests = 0;
+  const towns: Tile[] = [];
   for (const t of s.tiles) {
     if (!t.revealed || t.partOf !== undefined) continue;
     // A disconnected or legacy home keeps its place. Only *new*
     // construction is limited by the number of connected town centres.
+    if (t.building === "manor" || t.building === "village") towns.push(t);
     if (t.building === "house") built++;
+    if (t.building === "lumber") sawmills++;
     if (isForestPlot(t)) {
       forests++;
       sources.woodland.gold += forestKind(t).income;
@@ -245,8 +247,6 @@ export function economy(s: State) {
       case "village": {
         const rank = t.rank ?? 1;
         villages++;
-        if (rank >= 4) villages4++;
-        if (rank >= 5) villages5++;
         villagePopulation += residents(rank);
         population += residents(rank);
         const { base, bonus } = townPayout(rank, false, t.specialty);
@@ -327,6 +327,7 @@ export function economy(s: State) {
     mills,
     sources,
     housing,
+    sawmills,
     baseIncome,
     materialBase,
     manorPopulation,
@@ -334,8 +335,7 @@ export function economy(s: State) {
     population,
     villages,
     forests,
-    villages4,
-    villages5,
+    towns,
   };
 }
 

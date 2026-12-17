@@ -189,7 +189,7 @@
   overscroll-behavior: contain;
 }
 #app #resources-list .supply-heading,
-#app #resources-list button[data-resource] {
+#app #resources-list :is(button[data-resource],#land-count) {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content var(--icon);
@@ -226,7 +226,7 @@
   margin-top: -1px;
   min-height: 36px;
 }
-#app #resources-list button:last-child {
+#app #resources-list #land-count {
   border-bottom: 0;
   box-shadow: none;
 }
@@ -239,7 +239,7 @@
   background: #fff6d2;
   border-radius: 5px;
 }
-#app #resources-list button[data-resource] img {
+#app #resources-list :is(button[data-resource],#land-count) img {
   width: var(--icon);
   height: var(--icon);
   object-fit: contain;
@@ -260,7 +260,7 @@
   white-space: nowrap;
   line-height: 1.15;
 }
-#app #resources-list button strong {
+#app #resources-list :is(button,#land-count) strong {
   display: inline;
   color: #422416;
   text-align: right;
@@ -375,7 +375,7 @@
     --row-gap: 8px;
     padding: 3px 9px 5px;
   }
-  #app #resources-list button[data-resource] {
+  #app #resources-list :is(button[data-resource],#land-count) {
     min-height: 44px;
     font-size: 14px;
     padding-block: 4px;
@@ -467,7 +467,7 @@
     --icon: 29px;
     padding-inline: 7px;
   }
-  #app #resources-list button[data-resource] {
+  #app #resources-list :is(button[data-resource],#land-count) {
     font-size: 13px;
   }
 }

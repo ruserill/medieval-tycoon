@@ -36,8 +36,8 @@ import {
   type Goal,
   type Craft,
 } from "./game.ts";
-export const number = (n: number) => Math.floor(n).toLocaleString("ru-RU");
 const wholeRate = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+export const number = (n: number) => wholeRate.format(Math.floor(n));
 // Tiny changes (e.g. a house lowering income) must not read as zero.
 export const rateNumber = (n: number) =>
   n && Math.abs(n) < 0.5 ? (n < 0 ? "−<1" : "<1") : wholeRate.format(n);

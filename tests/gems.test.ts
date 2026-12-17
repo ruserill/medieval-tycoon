@@ -65,15 +65,19 @@ describe("the kingdom's gem treasury", () => {
     const village = by(s, -3, 0);
     expect(tapSettlement(s, village)).toBeNull();
     expect(s.gems.taps).toBe(1);
-    expect(village.taps).toBe(11);
+    expect(village.taps).toBe(1);
     expect(tapSettlement(s, by(s, 9, -1))).toBeTruthy();
     expect(reveal(s, by(s, 9, -1))).toBeNull();
     expect(s.gems.taps).toBe(1);
     advance(s, 3600, true);
     expect(s.gems.ticks).toBe(0);
-    advance(s, ACTIVE_TICKS * TICK_SECONDS - 0.1);
+    // Spend five paid taps each tick, then wait for the time milestone.
+    for(let i=1;i<ACTIVE_TAPS;i++) {
+      tapSettlement(s,by(s));
+      if(i%5===0)advance(s,TICK_SECONDS);
+    }
+    advance(s,(ACTIVE_TICKS-99)*TICK_SECONDS-0.1);
     expect(s.gems.ticks).toBe(ACTIVE_TICKS - 1);
-    for (let i = 1; i < ACTIVE_TAPS; i++) tapSettlement(s, by(s));
     expect(rewardReady(s, "active")).toBe(false);
     advance(s, 0.1);
     expect(rewardReady(s, "active")).toBe(true);
@@ -84,7 +88,7 @@ describe("the kingdom's gem treasury", () => {
     expect(s.gems.balance).toBe(20);
     advance(s, 18);
     tapSettlement(s, by(s));
-    expect(s.gems).toMatchObject({ taps: 500, ticks: 400 });
+    expect(s.gems).toMatchObject({ taps: 501, ticks: 402 });
     const loaded = parseSave(serialize(s))!;
     expect(claimGems(loaded, "active", start)).toBeTruthy();
     expect(startGemDay(loaded, start + DAY_MS)).toBe(true);
@@ -284,8 +288,8 @@ describe("the kingdom's gem treasury", () => {
       { rank: 6 },
       { gold: 76 },
       { chest: -1 },
-      { taps: 501 },
-      { ticks: 401 },
+      { taps: 2501 },
+      { ticks: 801 },
       { activeTaken: true },
       { exchanged: "yes" },
       { foodReady: -1 },

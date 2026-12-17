@@ -130,7 +130,7 @@ export function paintHouse(c: Ctx) {
   flowers(b, 22, 6);
 }
 
-export function paintWell(c: Ctx) {
+export function paintWell(c: Ctx, lift = 0) {
   const b = pixelBrush(c, true);
   const { line, dot, oval } = b;
   oval([1, 1], 22, 9, "#64803b");
@@ -164,12 +164,16 @@ export function paintWell(c: Ctx) {
     dot([x, -24], a.deep, 2, 6);
     dot([x, -24], a.rim, 1, 5);
   }
-  line([0, -18], [0, -9], shade);
-  line([1, -18], [1, -10], a.board);
-  line([19, -22], [19, -15], ink);
-  line([18, -22], [18, -15], a.board);
-  dot([17, -16], shade, 6, 3);
-  dot([18, -16], a.rim, 4);
+  const ropeEnd = lift ? -11 - lift : -9;
+  if (ropeEnd >= -18) line([0, -18], [0, ropeEnd], shade);
+  if (ropeEnd > -18) line([1, -18], [1, ropeEnd - 1], a.board);
+  const angle = (lift * Math.PI) / 9;
+  const x = 18 + Math.round(5 * Math.sin(angle));
+  const y = -22 + Math.round(7 * Math.cos(angle));
+  line([19, -22], [x + 1, y], ink);
+  line([18, -22], [x, y], a.board);
+  dot([x - 1, y - 1], shade, 6, 3);
+  dot([x, y - 1], a.rim, 4);
   boards(b, corner(0, -22), 18, 18, 5);
   flowers(b, -21, 4);
 }
@@ -341,28 +345,37 @@ export function paintTower(c: Ctx, scout = false) {
   }
   dot([0, -75], ink, 3, 14);
   dot([1, -75], a.rim, 1, 14);
-  poly(
-    [
-      [2, -74],
-      [8, -74],
-      [13, -71],
-      [21, -71],
-      [17, -67],
-      [20, -63],
-      [11, -64],
-      [7, -67],
-      [2, -67],
-    ],
-    a.roof,
-  );
-  line([3, -73], [7, -73], a.edge);
-  line([7, -73], [13, -70], a.tile);
-  dot([3, -72], a.light, 2, 4);
   c.restore();
+  paintTowerFlag(c);
   flowers(b, 20, 5);
 }
 
-export function paintLantern(c: Ctx) {
+export function paintTowerFlag(c: Ctx, fold?: (u: number) => number) {
+  const { dot, poly, line } = pixelBrush(c);
+  c.save();
+  c.translate(0, -4);
+  const flag = (x: number, y: number): Point => [x, y + (fold?.(x - 2) ?? 0)];
+  poly(
+    [
+      flag(2, -74),
+      flag(8, -74),
+      flag(13, -71),
+      flag(21, -71),
+      flag(17, -67),
+      flag(20, -63),
+      flag(11, -64),
+      flag(7, -67),
+      flag(2, -67),
+    ],
+    a.roof,
+  );
+  line(flag(3, -73), flag(7, -73), a.edge);
+  line(flag(7, -73), flag(13, -70), a.tile);
+  dot([3, -72], a.light, 2, 4);
+  c.restore();
+}
+
+export function paintLantern(c: Ctx, swing = 0, glow = 0) {
   const b = pixelBrush(c, true);
   const { poly, line, oval, dot } = b;
   oval([-4, 3], 13, 4, "#64803b");
@@ -377,8 +390,11 @@ export function paintLantern(c: Ctx) {
   dot([-12, -1], shade, 7, 3);
   dot([-12, -1], a.rim, 7);
   dot([-10, -34], a.light, 3);
-  dot([9, -39], shade, 2, 9);
-  dot([9, -39], a.board, 1, 8);
+  line([10, -39], [10 + swing, -31], shade);
+  line([9, -39], [9 + swing, -31], shade);
+  line([9, -39], [9 + swing, -32], a.board);
+  c.save();
+  c.translate(swing, 0);
   // Warm light under a steep clay cap.
   const p = corner(10, -11);
   for (const f of [
@@ -387,8 +403,12 @@ export function paintLantern(c: Ctx) {
   ]) {
     poly([f(0, 0), f(8, 0), f(8, 13), f(0, 13)], "#f47c24");
     for (let i = 2; i <= 6; i++) {
-      line(f(i, 3), f(i, 10), "#ffca38");
-      if (i < 6) line(f(i, 5), f(i, 8), "#fff5b4");
+      line(
+        f(i, 3),
+        f(i, 10),
+        glow < 0 ? "#ffae25" : glow > 0 ? "#ffdc67" : "#ffca38",
+      );
+      if (i < 6) line(f(i, 5 - glow), f(i, 8 + glow), "#fff5b4");
     }
     for (const z of [1, 11]) line(f(1, z), f(8, z), shade);
   }
@@ -415,6 +435,7 @@ export function paintLantern(c: Ctx) {
   line([11, -24], [17, -27], a.tile);
   dot([9, -35], a.board, 3, 2);
   dot([9, -12], a.wood, 2, 4);
+  c.restore();
   flowers(b, -15, 6);
   for (const [x, y] of [
     [4, 4],
@@ -426,7 +447,7 @@ export function paintLantern(c: Ctx) {
   }
 }
 
-export function paintGarden(c: Ctx) {
+export function paintGarden(c: Ctx, breeze?: (x: number, y: number) => number) {
   const b = pixelBrush(c, true);
   const { line, poly, dot, oval } = b;
   const p = corner(0, 13);
@@ -459,17 +480,18 @@ export function paintGarden(c: Ctx) {
       oval([x - 1, y - 5], 4, 3, "#337e39");
       dot([x - 4, y - 8], "#72ac33", 3, 2);
       dot([x + 1, y - 7], "#b2d53e", 3, 2);
-      line([x, y - 4], [x, y - h], "#72ac33");
+      const top = x + (breeze?.(x, y) ?? 0);
+      line([x, y - 4], [top, y - h], "#72ac33");
       const [petal, light] = [
         ["#ef5d49", "#ffac79"],
         ["#ffbd33", "#fff093"],
         ["#fff0cd", "#fff7da"],
         ["#cf3f65", "#ff98a7"],
       ][((u - 3) / 6 + (2 * (v - 3)) / 6) % 4];
-      dot([x - 2, y - h - 1], petal, 5, 3);
-      dot([x - 1, y - h - 2], petal, 3, 5);
-      dot([x - 2, y - h - 1], light, 2, 2);
-      dot([x, y - h], "#af552c");
+      dot([top - 2, y - h - 1], petal, 5, 3);
+      dot([top - 1, y - h - 2], petal, 3, 5);
+      dot([top - 2, y - h - 1], light, 2, 2);
+      dot([top, y - h], "#af552c");
     }
   }
   rails(false);

@@ -1,4 +1,5 @@
 import type Phaser from "phaser";
+import atlas from "./detail-map.json";
 import { type Ctx, type Point, ellipse, line, poly } from "./drawing";
 import { CRAFTS, CRAFT_KEYS, MAX_LEVEL, type Material } from "./levels";
 import { type Specialty } from "./world";
@@ -38,9 +39,50 @@ const settlements = {
   flowers: [969, 1005, 253, 200],
 } as const;
 
-const frames = { ...valley, ...settlements };
-type Icon = keyof typeof frames;
+export const detailFrames = { ...valley, ...settlements };
+type Icon = keyof typeof detailFrames;
 export function pixelKit(scene: Phaser.Scene) {
+  // The game only requests the small atlas. The artwork exporters use
+  // the original sheets below to keep this file reproducible from source.
+  if (scene.textures.exists("map-details")) {
+    const image = scene.textures
+      .get("map-details")
+      .getSourceImage() as HTMLImageElement;
+    const sizes: Partial<Record<Icon, Record<number, number[]>>> = atlas;
+    return (
+      ctx: Ctx,
+      key: Icon,
+      x: number,
+      y: number,
+      width: number,
+      mirror = false,
+    ) => {
+      const entries = sizes[key];
+      if (!entries) return;
+      // Fallback for a newly added size prior to running the art exporter.
+      const w = entries[width]
+        ? width
+        : Math.max(...Object.keys(entries).map(Number));
+      const [u, v, h] = entries[w];
+      const height = Math.round((h * width) / w);
+      ctx.save();
+      ctx.translate(x, y);
+      if (mirror) ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(
+        image,
+        u,
+        v,
+        w,
+        h,
+        -Math.round(width / 2),
+        -height,
+        width,
+        height,
+      );
+      ctx.restore();
+    };
+  }
   if (
     !scene.textures.exists("valley-sprites") ||
     !scene.textures.exists("settlement-sprites")
@@ -60,7 +102,7 @@ export function pixelKit(scene: Phaser.Scene) {
     width: number,
     mirror = false,
   ) => {
-    const [u, v, w, h] = frames[key];
+    const [u, v, w, h] = detailFrames[key];
     const height = Math.round((width * h) / w);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
@@ -1425,7 +1467,7 @@ function building(
           ];
   c.save();
   c.translate(x, y);
-  c.scale(width / frames[kind][2], width / frames[kind][2]);
+  c.scale(width / detailFrames[kind][2], width / detailFrames[kind][2]);
   for (const [a, b, w, h] of windows) {
     c.fillStyle = "#512922";
     c.fillRect(a - w / 2, b - h / 2, w, h);

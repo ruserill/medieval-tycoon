@@ -1,6 +1,5 @@
 import {
   area,
-  distance,
   getTile,
   isConnected,
   isTownCentre,
@@ -16,13 +15,23 @@ import {
   HEART_LEVEL,
   GROVE_LEVEL,
 } from "./balance.ts";
+import { WORLD_RADIUS } from "./regions.ts";
 import { isForestPlot, type economy } from "./economy.ts";
 
-export const grove = (s: State) => area(s, getTile(s, 0, 0)!, GROVE_RADIUS);
-export const heart = (s: State) =>
-  area(s, getTile(s, 0, 0)!, HEART_RADIUS).filter(
-    (t) => distance(t) <= HEART_RADIUS,
-  );
+export const grove = (s: State, hub = getTile(s, 0, 0)!) =>
+  area(s, hub, GROVE_RADIUS);
+export const heart = (s: State, hub = getTile(s, 0, 0)!) =>
+  area(s, hub, HEART_RADIUS);
+// Uncharted neighbours are still required. Clip only at the world edge.
+export function heartSize(hub: Tile) {
+  const size = (n: number) =>
+    1 +
+    Math.min(HEART_RADIUS, WORLD_RADIUS - n) +
+    Math.min(HEART_RADIUS, WORLD_RADIUS + n);
+  return size(hub.x) * size(hub.y);
+}
+export const isNaturePlot = (t: Tile) =>
+  isForestPlot(t) || (t.revealed && t.terrain === "water");
 
 type MapInfo = Pick<ReturnType<typeof economy>, "roads" | "plots">;
 export type TownScope = {
@@ -36,9 +45,21 @@ export function villageScope(
   s: State,
   selected: Tile,
   info: MapInfo,
+  task = false,
 ): TownScope {
   const town = townCentre(s, selected);
   const active = isConnected(s, town, info.roads);
+  if (task && (town.rank === HEART_LEVEL || town.rank === GROVE_LEVEL)) {
+    const forest = town.rank === GROVE_LEVEL;
+    const zone = forest ? grove(s, town) : heart(s, town);
+    return {
+      zone,
+      marked: forest
+        ? zone.filter(isNaturePlot)
+        : zone.filter((t) => t.revealed),
+      active,
+    };
+  }
   const lot = townCells(s, town);
   const radius = specialtyRadius(town.rank);
   if (!radius) return { zone: lot, marked: [], active: false };
@@ -82,19 +103,17 @@ export function capitalScope(
         (t) =>
           t.revealed &&
           isTownCentre(t) &&
-          (s.level === 9 ||
-            (isConnected(s, t, info.roads) &&
-              (t.building === "manor" || (t.rank ?? 1) >= need))),
+          (s.level === 3
+            ? isConnected(s, t, info.roads)
+            : t.building === "manor" || (t.rank ?? 1) >= need),
       );
       return { zone: [], marked, active: true };
     }
     case 4:
       return { zone: [], marked: visible.filter(isForestPlot), active: true };
-    case HEART_LEVEL:
-      return { zone: heart(s), marked: [], active: true };
     case GROVE_LEVEL: {
       const zone = grove(s);
-      return { zone, marked: zone.filter(isForestPlot), active: true };
+      return { zone, marked: zone.filter(isNaturePlot), active: true };
     }
   }
 }

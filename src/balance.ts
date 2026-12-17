@@ -6,6 +6,10 @@ export const DISCOVERY_GOLD = 3000;
 export const VILLAGE_POPULATION = 35;
 export const GOLD_PER_POINT = 100;
 export const FIRST_TASK_TAPS = 40;
+// Only one village task in the first chapter has a local tap threshold.
+// Use the original hub coordinate whichever corner the player selects.
+export const villageTapTarget = (rank: number, x: number) =>
+  rank === 8 && Math.abs(x) % 3 !== 0 ? 200 : 0;
 export const MINE_INCOME = 100;
 export const ROYAL_MINE_INCOME = 250;
 export const HOUSE = {
@@ -43,8 +47,6 @@ export const TEST_BALANCE = {
   start: { gold: 9000, wood: 0, food: 0 },
   tapGold: 50,
   tapGoldPerLevel: 10,
-  villageWork: 40,
-  villageWorkPerLevel: 10,
   storagePerLevel: 5000,
   // The granary is a reserve, not another cost deducted from the harvest.
   residentsPerFood: 2,
@@ -137,7 +139,7 @@ export const IMPROVEMENTS = {
     6,
     5,
     "Артель мастеров",
-    "+1 к силе клика при исследовании земель и развитии деревень",
+    "+1 к силе клика при открытии земель",
     STRENGTH_PRICES,
   ),
   farmRadius: research(
@@ -207,7 +209,7 @@ export const IMPROVEMENTS = {
     8,
     10,
     "Гильдия строителей",
-    "Для роста деревни нужно на 5 очков развития меньше",
+    "Задания деревень на нажатия требуют на 5 очков меньше",
     [
       3000, 3750, 4690, 5860, 7320, 9160, 11440, 14310, 17880, 22350, 27940,
       34920, 43660, 54570, 68210,
@@ -217,7 +219,7 @@ export const IMPROVEMENTS = {
     38,
     10,
     "Старшие мастера",
-    "+2 к силе клика на землях и в деревнях",
+    "+2 к силе клика при открытии земель",
     [
       500000, 750000, 1100000, 1700000, 2500000, 3800000, 5700000, 8500000,
       13000000, 19000000,
@@ -269,7 +271,7 @@ export const IMPROVEMENTS = {
     14,
     10,
     "Строительные чертежи",
-    "Каждое нажатие даёт втрое больше очков развития деревни",
+    "Каждое нажатие по поселению даёт втрое больше очков развития. Доход не меняется",
     [],
     300,
   ),

@@ -32,7 +32,7 @@ test("the entire first ring appears only after the last tap at the eastern edge 
   const game = page.locator("#game");
   await game.focus();
   for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowRight");
-  await expect(page.locator("#coordinates")).toHaveText("20 : 0");
+  await expect(page.locator("#coordinates")).toHaveText("X 20 · Y 0");
   const button = page.locator("#do-action");
   await button.click();
   const first = await read(page);
@@ -64,7 +64,7 @@ test("the entire first ring appears only after the last tap at the eastern edge 
   );
   await game.focus();
   for (let i = 0; i < 25; i++) await page.keyboard.press("ArrowRight");
-  await expect(page.locator("#coordinates")).toHaveText("25 : 0");
+  await expect(page.locator("#coordinates")).toHaveText("X 25 · Y 0");
   await expect(button).toBeDisabled();
   expect((await read(page)).resources.gold).toBe(paid.resources.gold);
 });
@@ -167,7 +167,7 @@ test.describe("phone controls", () => {
         ),
       ).toBe("CANVAS");
       await page.touchscreen.tap(center.x, center.y);
-      await expect(page.locator("#coordinates")).toHaveText(x + " : " + y);
+      await expect(page.locator("#coordinates")).toHaveText(`X ${x} · Y ${y}`);
       if (Math.abs(x) + Math.abs(y) === 3) {
         await expect(page.locator("#tile-progress")).toHaveAttribute(
           "aria-valuenow",
@@ -210,7 +210,7 @@ test.describe("phone controls", () => {
         .evaluate((n) => n.scrollWidth <= n.clientWidth),
     ).toBe(true);
     await page.goto("/?demo=world");
-    await expect(page.locator("#coordinates")).toHaveText("20 : 0");
+    await expect(page.locator("#coordinates")).toHaveText("X 20 · Y 0");
     await page.locator("#do-action").tap();
     await page.locator("#do-action").tap();
     await page.locator("#overview").tap();

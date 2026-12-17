@@ -19,7 +19,7 @@ import { demoGrowth, demoTowns } from "../src/demo.ts";
 import { parseSave, serialize } from "../src/save.ts";
 import { tilePanel, journal } from "../src/ui.ts";
 import { ledgerPanel } from "../src/goods-ui.ts";
-import { capitalScope, villageScope } from "../src/town-scope.ts";
+import { capitalScope, villageScope, isNaturePlot } from "../src/town-scope.ts";
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("town cards and mapped areas", () => {
   it("counts a forest once at any distance in chapter four, and within the actual 11×11 square at level ten", () => {
@@ -42,7 +42,7 @@ describe("town cards and mapped areas", () => {
       const { zone, marked } = capitalScope(s, info, s.tiles)!;
       expect(zone.length).toBe(level === 4 ? 0 : 121);
       expect(marked.length).toBe(goal.current);
-      expect(marked.every(isForestPlot)).toBe(true);
+      expect(marked.every(level===4 ? isForestPlot:isNaturePlot)).toBe(true);
       expect(marked).toContain(corner);
       expect(marked).not.toContain(hidden);
       expect(marked.includes(remote)).toBe(level === 4);
@@ -52,11 +52,9 @@ describe("town cards and mapped areas", () => {
       );
     }
     s.level = 7;
-    const heart = capitalScope(s, stats(s), s.tiles)!.zone;
-    expect(heart).toHaveLength(41);
-    expect(heart.filter((t) => t.revealed).length).toBe(
-      levelGoal(s)!.alternate!.current,
-    );
+    expect(capitalScope(s,stats(s),s.tiles)).toBeUndefined();
+    expect(levelGoal(s)).toMatchObject({target:10,label:"Уровни улучшений"});
+    expect(journal(s,stats(s))).not.toContain("show-goal-area");
     for (const level of [3, 6, 8, 9]) {
       s.level = level;
       const info = stats(s);
