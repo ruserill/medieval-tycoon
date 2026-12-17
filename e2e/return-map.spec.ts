@@ -152,6 +152,7 @@ test("a plot offers both unlocked woods, paid once, and one two-second harvest r
   s.animationsOff = true;
   const gold = s.resources.gold;
   const wood = s.resources.wood;
+  await page.clock.install({ time: now });
   await open(page, s);
   await expect(page.locator(".bottom-bar .tool strong")).toHaveText([
     "Статистика",
@@ -189,13 +190,16 @@ test("a plot offers both unlocked woods, paid once, and one two-second harvest r
   await expect(page.locator("#do-action")).toContainText("+1 древесины");
   await page.locator("#do-action").tap();
   await expect(page.locator(".clear-award")).toContainText("+1 древесины");
+  // Start measuring at the tap, before any WebGL work or driver round trips.
+  await page.clock.pauseAt(now + 1);
   await page.locator("#clear-confirm").tap();
   await expect(page.locator(".timber-gain")).toHaveText("+1 древесины");
   await expect(page.locator("#toast.visible")).toHaveCount(0);
   expect((await saved(page)).resources.wood).toBe(wood + 1);
-  await page.waitForTimeout(1000);
+  await page.clock.fastForward(1999);
   await expect(page.locator(".timber-gain")).toBeVisible();
-  await expect(page.locator(".timber-gain")).toHaveCount(0, { timeout: 2200 });
+  await page.clock.fastForward(1);
+  await expect(page.locator(".timber-gain")).toHaveCount(0);
 });
 
 test("the mine upgrade is explicit and the entire kingdom changes flag colour", async ({
@@ -269,13 +273,15 @@ test("zoom controls and road guidance have separate space and consistent icon ce
 }) => {
   const s = demoGrowth(9);
   s.gems.charges = 10;
+  await page.clock.install({ time: now });
   await open(page, s);
   const controls = page.locator(".map-controls");
   await expect(controls).toBeHidden();
   await page.locator("[data-tool=road]").tap();
+  await page.clock.pauseAt(now + 1);
   for (const size of [portrait, { width: 320, height: 568 }, landscape]) {
     await page.setViewportSize(size);
-    await page.waitForTimeout(300);
+    await page.clock.fastForward(300);
     await page.keyboard.press("-");
     await expect(controls).toBeVisible();
     const defects = await page.evaluate(() => {
@@ -321,11 +327,12 @@ test("zoom controls and road guidance have separate space and consistent icon ce
     expect(defects).toEqual([]);
   }
   await page.keyboard.press("-");
-  await page.waitForTimeout(490);
+  await page.clock.fastForward(490);
   await page.keyboard.press("=");
-  await page.waitForTimeout(610);
+  await page.clock.fastForward(999);
   await expect(controls).toBeVisible();
-  await expect(controls).toBeHidden({ timeout: 1550 });
+  await page.clock.fastForward(1);
+  await expect(controls).toBeHidden();
   await expect(page.locator("#charge-action")).toBeVisible();
   await expect(page.locator("#route-guide")).toBeVisible();
 });
