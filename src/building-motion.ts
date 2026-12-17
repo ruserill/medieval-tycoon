@@ -1,3 +1,4 @@
+import type { Banner } from "./world";
 import type { Ctx, Point } from "./drawing";
 import { flowers as plant, pixelBrush } from "./iso-town";
 import { ink, shade, timber as oak } from "./timber-art";
@@ -390,7 +391,12 @@ function hoist(c: Ctx, rise: number) {
 }
 
 /** Draw a single 125 ms pose onto a fresh copy of the static texture. */
-export function paintBuildingMotion(c: Ctx, key: string, frame: number) {
+export function paintBuildingMotion(
+  c: Ctx,
+  key: string,
+  frame: number,
+  banner: Banner = "amber",
+) {
   const f = ((Math.floor(frame) % 24) + 24) % 24;
   if (!f || !buildingMotionKeys.includes(key)) return;
   c.save();
@@ -416,7 +422,7 @@ export function paintBuildingMotion(c: Ctx, key: string, frame: number) {
       break;
     case "royalMine":
       c.clearRect(-40, -52, 17, 15);
-      paintRoyalFlag(c, pennant(f));
+      paintRoyalFlag(c, pennant(f), banner);
       glint(b, -7, -40, f - 1);
       glint(b, 22, -21, f - 12);
       break;
@@ -427,7 +433,7 @@ export function paintBuildingMotion(c: Ctx, key: string, frame: number) {
     case "tower-scout":
       c.clearRect(3, -80, 19, 10);
       c.clearRect(8, -70, 14, 4);
-      paintTowerFlag(c, pennant(f));
+      paintTowerFlag(c, pennant(f), banner);
       if (key === "tower-scout" && f === 13) b.dot([-10, -36], oak.rim, 6);
       break;
     case "lantern": {

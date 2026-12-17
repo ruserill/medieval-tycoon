@@ -68,7 +68,7 @@ try {
   });
   await page.evaluate(async () => {
     const [
-      { makeTextures },
+      { makeTextures, singleManorTexture },
       { makeBiomeTextures },
       { BANNERS },
       { TOWN_WIDTH, TOWN_HEIGHT, TOWN_GROUND },
@@ -121,6 +121,10 @@ try {
       },
     };
     makeTextures(scene);
+    // Single-cell capitals are only drawn on demand in old saves. Include
+    // every miniature size when collecting the source crops for the atlas.
+    for (let level = 1; level <= 9; level++)
+      singleManorTexture(scene, { level, banner: "amber" });
     (await import("/src/craft-art.ts")).makeCraftTextures(scene);
     makeBiomeTextures(scene);
     await window.publishAtlas(details.pack(scene, canvas));
@@ -203,14 +207,20 @@ try {
         btoa(binary),
       );
     }
+    const { fliesBanner, flagTexture } = await import("/src/heraldry.ts");
     for (const key of buildingMotionKeys) {
-      const source = textures.get(key);
-      if (!source || source.width !== 112 || source.height !== 119)
-        throw Error(key);
-      await bake(key, 112, 119, (c, f) => {
-        c.drawImage(source, 0, 0);
-        paintBuildingMotion(c, key, f);
-      });
+      for (const banner of fliesBanner(key)
+        ? Object.keys(BANNERS)
+        : ["amber"]) {
+        const design = flagTexture(key, banner);
+        const source = textures.get(design);
+        if (!source || source.width !== 112 || source.height !== 119)
+          throw Error(key);
+        await bake(design, 112, 119, (c, f) => {
+          c.drawImage(source, 0, 0);
+          paintBuildingMotion(c, key, f, banner);
+        });
+      }
     }
     for (const flag of ["village", ...Object.keys(BANNERS)])
       for (let rank = 1; rank <= 11; rank++) {

@@ -1,9 +1,10 @@
-import { initialSeed, retiredGoldVein } from "./realms.ts";
+import { CURRENT_GEOGRAPHY, initialSeed } from "./realms.ts";
 import { newWallet, readWallet, startGemDay } from "./gems.ts";
 import {
   type State,
   isGemSite,
   isGoldMine,
+  royalMineGround,
   UNLOCK,
   MOUNTAIN_LEVEL,
   chunkId,
@@ -54,6 +55,8 @@ import {
   townCells,
   townLots,
   offlineCap,
+  offlineRate,
+  foodDecay,
   OLD_RADIUS,
   RESOURCE_KEYS,
   villageTapTarget,
@@ -230,12 +233,7 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     return false;
   if (t.building && !t.revealed && t.building !== "village") return false;
   if (t.building === "tower" && t.terrain !== "hill") return false;
-  if (
-    t.building === "royalMine" &&
-    original.terrain !== "vein" &&
-    !retiredGoldVein(original)
-  )
-    return false;
+  if (t.building === "royalMine" && !royalMineGround(original)) return false;
   if (isGoldMine(t.building) && (t.terrain !== "vein" || isGemSite(original)))
     return false;
   if (
@@ -336,7 +334,7 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     const seeded = data.worldSeed !== undefined;
     if (
       data.geography !== undefined &&
-      (!seeded || !integer(data.geography, 1, 2))
+      (!seeded || !integer(data.geography, 1, CURRENT_GEOGRAPHY))
     )
       return null;
     if (
@@ -586,7 +584,7 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
           !n?.revealed ||
           !carriesRoad(n) ||
           !routeLink(t, n) ||
-          (s.geography === 2 && t.biome && n.terrain === "water")
+          ((s.geography ?? 1) >= 2 && t.biome && n.terrain === "water")
         )
           return null;
       }
@@ -641,6 +639,26 @@ export function parseSave(raw: string) {
   return loadKingdom(raw)?.state ?? null;
 }
 
+// Both a cold launch and a resumed tab credit the same interval once.
+// Keep a snapshot for the receipt: a live tick can roll in before the
+// player closes another panel or reads the summary.
+export function settleOffline(state: State, elapsed: number) {
+  const away = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
+  const seconds = Math.min(offlineCap(state), away);
+  const before = { ...state.resources };
+  const offline = advance(state, seconds, true);
+  const receipt = {
+    away,
+    seconds,
+    before,
+    after: { ...state.resources },
+    rate: Math.round(offlineRate(state) * 100),
+    decay: Math.round(foodDecay(state) * 100),
+    level: state.level,
+  };
+  return { seconds, offline, receipt };
+}
+
 export function restore(raw: string | null, now = Date.now(), seed?: number) {
   const saved = raw ? loadKingdom(raw, now) : null;
   const state = saved?.state ?? newGame(now, seed);
@@ -656,15 +674,14 @@ export function restore(raw: string | null, now = Date.now(), seed?: number) {
     extendWorld(state, state.tiles);
   }
   startGemDay(state, now);
-  const seconds = saved
-    ? Math.min(offlineCap(state), Math.max(0, (now - state.lastSaved) / 1000))
-    : 0;
-  const offline = advance(state, seconds, true);
+  const income = settleOffline(
+    state,
+    saved ? (now - state.lastSaved) / 1000 : 0,
+  );
   state.lastSaved = now;
   return {
     state,
-    offline,
-    seconds,
+    ...income,
     invalid: !!raw && !saved,
     needsBackup: saved?.needsBackup ?? false,
     blocked: saved?.blocked ?? [],

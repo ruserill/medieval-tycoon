@@ -1,0 +1,268 @@
+#app #modal:has(.system-title) {
+  padding: 5px;
+  max-height: calc(100dvh - 24px);
+  width: min(478px, calc(100vw - 20px));
+  scroll-padding-top: 68px;
+  scrollbar-width: thin;
+}
+#app #modal[open]:has(.system-title) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+#app #modal:has(.system-title) :is(#modal-body, #modal-close) {
+  grid-area: 1/1;
+}
+#app #modal:has(.system-title) #modal-close {
+  position: sticky;
+  top: 7px;
+  right: auto;
+  margin: 7px;
+  align-self: start;
+  justify-self: end;
+  z-index: 4;
+}
+#app #modal .system-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: 53px;
+  padding: 6px 40px 6px 10px;
+  background:
+    linear-gradient(90deg, #452118 0%, #48231edd 40%, transparent 80%),
+    #48231e url("/art/resource-dawn.svg") right center / auto 100% no-repeat;
+  image-rendering: pixelated;
+  border: 2px solid #6e331c;
+  box-shadow:
+    inset 0 0 0 1px #e5a749,
+    0 1px #442016;
+}
+#app #modal .system-title img {
+  width: 33px;
+  height: 33px;
+  object-fit: contain;
+}
+#app #modal .system-title h2 {
+  margin: 0;
+  color: #fff1c8;
+  font: 800 clamp(19px, 5vw, 25px) / 1.1 var(--title);
+  text-shadow: 0 2px #351410;
+}
+#app #modal .system-title + ol {
+  margin: 13px 15px 18px 12px;
+  padding-left: 20px;
+  font: 500 13px/1.53 var(--body);
+}
+#app #modal .system-title + ol li {
+  padding: 0 0 10px;
+  margin: 0 0 10px;
+  border-bottom: 1px solid #edc993;
+  line-height: inherit;
+}
+#app #modal .system-title + ol li::marker {
+  color: #92522f;
+  font-weight: 720;
+}
+#app #modal .system-title + ol strong {
+  color: #415b21;
+}
+#app #modal:has(.system-title) #modal-body > p,
+#app #modal .system-settings,
+#app #modal .save-files {
+  margin: 12px;
+}
+#app #modal .switch-list {
+  border: 1px solid #cf9857;
+  border-radius: 5px;
+  padding: 0 10px;
+  background: #fff6d5aa;
+}
+#app #modal .switch-list .quick {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  min-height: 39px;
+  padding: 5px 0;
+  gap: 9px;
+  border-top: 1px solid #e8c180;
+  color: #572e19;
+  font: 650 13px/1.25 var(--body);
+  cursor: pointer;
+}
+#app #modal .switch-list .quick:first-child {
+  border-top: none;
+}
+#app #modal .switch-list input {
+  flex: none;
+  appearance: none;
+  position: relative;
+  margin: 0;
+  width: 38px;
+  height: 21px;
+  background: #785039;
+  border: 2px solid #4f2c1a;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 2px #35251e5f,
+    0 1px #fffceb;
+  cursor: pointer;
+}
+#app #modal .switch-list input::before {
+  content: "";
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: 1px;
+  background: linear-gradient(#fff9c9, #ffce6b);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px #371718;
+}
+#app #modal .switch-list input:checked {
+  background: #557d2c;
+  border-color: #38491e;
+}
+#app #modal .switch-list input:checked::before {
+  transform: translateX(17px);
+}
+#app #modal .switch-list input:focus-visible {
+  outline: 3px solid #007577;
+  outline-offset: 2px;
+}
+#app #modal .switch-list .energy-info {
+  font: 500 11px/1.4 var(--body);
+  margin: 0 0 7px;
+}
+#app #modal .system-settings .banner-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+#app #modal .banner-list button {
+  min-width: 0;
+  min-height: 47px;
+  padding: 5px 1px;
+  font: 680 12px/1.2 var(--body);
+}
+#app #modal .save-files h3 {
+  font: 800 21px/1 var(--title);
+  margin: 16px 0 8px;
+}
+#app #modal .save-files p {
+  margin: 6px 0;
+  font-size: 12px;
+  line-height: 1.35;
+}
+#app #modal .save-files :is(.primary, .secondary, .danger-button) {
+  min-height: 40px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+#app #modal:has(.mine-comparison) .decoration-offer {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: center;
+  display: grid;
+  gap: 7px;
+}
+#app #modal:has(.mine-comparison) .decoration-offer .clear-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  justify-items: center;
+  gap: 0;
+  align-items: center;
+  padding: 0;
+  margin: 0;
+  height: 88px;
+}
+#app #modal:has(.mine-comparison) .decoration-offer .clear-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  transform: translateY(-20%) scale(1.4);
+  image-rendering: pixelated;
+}
+#app #modal:has(.mine-comparison) .decoration-offer .clear-preview svg {
+  width: 16px;
+}
+#app #modal:has(.mine-comparison) .clear-yield {
+  margin: 0;
+}
+@media (max-width: 400px) {
+  #app #modal .system-settings .banner-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app #modal .banner-list button {
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  #app #modal .banner-list button svg {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+}
+@media (max-height: 430px) {
+  #app #modal:has(.mine-comparison) {
+    padding: 9px 14px 12px;
+    max-height: calc(100dvh - 14px);
+  }
+  #app #modal:has(.mine-comparison) :is(p, .clear-buttons, .decoration-offer) {
+    margin: 5px 0 0;
+    line-height: 1.22;
+  }
+  #app #modal:has(.mine-comparison) h2 {
+    margin: 3px 36px 0 0;
+    font-size: 21px;
+  }
+  #app #modal:has(.mine-comparison) .decoration-offer .clear-preview {
+    height: 76px;
+  }
+  #app #modal:has(.mine-comparison) .clear-yield {
+    padding: 4px 8px;
+    gap: 0;
+  }
+  #app #modal:has(.mine-comparison) .clear-yield > span {
+    min-height: 23px;
+    margin: 0;
+    padding: 2px 0;
+  }
+  #app #modal:has(.mine-comparison) .clear-buttons button {
+    min-height: 36px;
+    margin: 0;
+    padding-block: 4px;
+  }
+}
+@media (max-height: 530px) and (min-width: 536px) {
+  #app .game-layout.routing:not(.overview) #route-guide {
+    left: 7px;
+    top: 50px;
+    transform: none;
+    max-width: min(36vw, 270px);
+    padding: 3px 5px 3px 9px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  #app .game-layout.routing:not(.overview) #route-info {
+    white-space: normal;
+    line-height: 1.2;
+  }
+  #app .game-layout.routing .inspector:not(.collapsed) #tile-description {
+    display: none;
+  }
+  #app .game-layout.routing:not(.overview) .inspector:not(.collapsed) {
+    width: min(250px, 36vw);
+  }
+  #app .game-layout.routing:not(.overview) .inspector .inspector-body {
+    padding: 5px 8px;
+  }
+}

@@ -602,13 +602,6 @@
   border-color: #ffefb4;
   box-shadow: 0 2px #471725;
 }
-#app dialog .dialog-emblem {
-  background: url("/art/crest.svg") center/contain no-repeat;
-  border-radius: 0;
-}
-#app dialog .dialog-emblem .icon {
-  visibility: hidden;
-}
 #app dialog :is(ol, ul, li) {
   color: #573420;
 }

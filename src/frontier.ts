@@ -43,6 +43,23 @@ export function outerTerrain(x: number, y: number): Terrain {
 
 export const hasOuterSite = (x: number, y: number) =>
   sample(x, y, 492) % 105 === 0;
+export function landmarkRoll(x: number, y: number) {
+  if (x === -4 && y === -2) return "chapel";
+  if (x === 2 && y === -4) return "windmill";
+  const seed = Math.abs(137 * x + 73 * y + x * y * 17);
+  // Keep the original three-way roll. Vacated sites stay meadows, so
+  // removing an old building type cannot reshuffle mills or chapels.
+  const roll = inValley(x, y)
+    ? Math.abs(x) + Math.abs(y) > 8 && seed % 31 === 0
+      ? (seed / 31) % 3
+      : undefined
+    : hasOuterSite(x, y)
+      ? seed % 3
+      : undefined;
+  if (roll === 0) return "chapel";
+  if (roll === 2) return "windmill";
+}
+
 export const townExclusion = (d: number) =>
   d <= 30
     ? 6

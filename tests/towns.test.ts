@@ -86,7 +86,7 @@ describe("towns occupy four plots but act as one settlement", () => {
       expect(demolish(s, cell)).toBeTruthy();
       for (let i = 0; i < 10; i++) expect(tapSettlement(s, cell)).toBeNull();
     }
-    expect(v).toMatchObject({presses:40,taps:40,goldClicks:0});
+    expect(v).toMatchObject({presses:11,taps:11,goldClicks:0});
     expect(cells.filter(cell=>cell.presses)).toEqual([v]);
     expect(upgradeVillage(s, cells[3])).toBeNull();
     expect(v.rank).toBe(2);

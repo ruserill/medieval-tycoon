@@ -1,3 +1,5 @@
+import { clothColours } from "./heraldry";
+import type { Banner } from "./world";
 import type { Ctx, Point } from "./drawing";
 import { corner, flowers, pixelBrush, reedBundles, tree } from "./iso-town";
 import { ink, shade, timber as a } from "./timber-art";
@@ -263,7 +265,7 @@ export function paintLumber(c: Ctx) {
   line(table(4, 1, 8), table(4, 10, 8), a.light);
 }
 
-export function paintTower(c: Ctx, scout = false) {
+export function paintTower(c: Ctx, scout = false, banner: Banner = "amber") {
   const b = pixelBrush(c, true);
   const { dot, poly, line, oval } = b;
   const p = corner(1, 9);
@@ -346,11 +348,16 @@ export function paintTower(c: Ctx, scout = false) {
   dot([0, -75], ink, 3, 14);
   dot([1, -75], a.rim, 1, 14);
   c.restore();
-  paintTowerFlag(c);
+  paintTowerFlag(c, undefined, banner);
   flowers(b, 20, 5);
 }
 
-export function paintTowerFlag(c: Ctx, fold?: (u: number) => number) {
+export function paintTowerFlag(
+  c: Ctx,
+  fold?: (u: number) => number,
+  banner: Banner = "amber",
+) {
+  const dye = clothColours(banner);
   const { dot, poly, line } = pixelBrush(c);
   c.save();
   c.translate(0, -4);
@@ -367,10 +374,11 @@ export function paintTowerFlag(c: Ctx, fold?: (u: number) => number) {
       flag(7, -67),
       flag(2, -67),
     ],
-    a.roof,
+    dye.cloth,
   );
-  line(flag(3, -73), flag(7, -73), a.edge);
-  line(flag(7, -73), flag(13, -70), a.tile);
+  line(flag(3, -73), flag(7, -73), dye.light);
+  line(flag(7, -73), flag(13, -70), dye.shade);
+  line(flag(11, -65), flag(15, -65), dye.crease);
   dot([3, -72], a.light, 2, 4);
   c.restore();
 }

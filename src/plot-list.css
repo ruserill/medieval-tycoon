@@ -1,0 +1,169 @@
+/* The plot stays selected while the player scrolls the unlocked plans. */
+#app .site-list {
+  min-width: 0;
+}
+#app .site-list #site-menu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: none;
+  border: none;
+  padding: 0 2px;
+  min-height: 30px;
+  width: 100%;
+  color: #874d23;
+  font: 700 13px/1.1 var(--body);
+}
+#app .site-list #site-menu:is(:focus-visible, :hover) {
+  color: #355a27;
+}
+#app .site-list #site-menu svg {
+  width: 16px;
+  height: 16px;
+}
+#app .meadow-plans .site-options {
+  padding: 1px 5px 4px 1px;
+  margin: 0;
+  scrollbar-color: #a2602e #eac994;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#app .inspector .site-list .site-option {
+  gap: 2px 6px;
+  padding: 4px 7px 4px 4px;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  min-height: 54px;
+  border-radius: 5px;
+  font-size: 13px;
+  align-items: center;
+}
+#app .site-list .site-option .site-art {
+  width: 42px;
+  height: 41px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#app .site-option .site-art .building-thumb {
+  transform: translateY(-13%) scale(1.38);
+}
+#app .site-option[data-plan="forest"] .site-art .building-thumb,
+#app .site-option[data-plan="tower"] .site-art .building-thumb {
+  transform: scale(1.05);
+}
+#app .site-option[data-plan="royalMine"] .site-art .building-thumb {
+  transform: translateY(-18%) scale(1.57);
+}
+#app .site-option[data-plan="road"] .site-art img {
+  width: 80%;
+  height: 80%;
+}
+#app .site-option[data-plan="forest"] {
+  border-color: #758139;
+  background: linear-gradient(#fbf6cb, #d5e6a1);
+  box-shadow:
+    inset 0 0 0 1px #fffceb,
+    0 2px #4e5726;
+  color: #354726;
+}
+#app
+  .site-option:is(
+    [data-plan="well"],
+    [data-plan="lantern"],
+    [data-plan="garden"]
+  ) {
+  border-color: #985e5b;
+  background: linear-gradient(#fff5e3, #efcfb8);
+}
+#app .site-list .site-option .site-price {
+  color: #623113;
+  font-size: 12px;
+}
+#app .site-price .short {
+  color: #a32e20;
+}
+#app .site-list .site-option small {
+  font-size: 11px;
+}
+#app
+  .inspector:has(.meadow-plans):not(.collapsed)
+  :is(.tile-art, .eyebrow, .inspector-foot) {
+  display: none;
+}
+#app .inspector:has(.meadow-plans) .inspector-body {
+  padding: 10px 12px;
+}
+#app .inspector:has(.meadow-plans) #tile-description {
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+@media (min-width: 761px) and (min-height: 531px) {
+  #app .meadow-plans .site-options {
+    overflow-y: auto;
+    max-height: clamp(125px, calc(100dvh - 400px), 556px);
+  }
+  #app .inspector:has(.meadow-plans) #tile-title {
+    margin: 3px 0 5px;
+    font-size: 21px;
+  }
+}
+@media (max-width: 760px), (max-height: 530px) {
+  #app
+    .game-layout
+    .inspector:has(.meadow-plans):not(.collapsed)
+    .inspector-body {
+    padding: 5px 9px 7px;
+  }
+  #app .inspector:has(.meadow-plans) .tile-heading {
+    margin-bottom: 0;
+  }
+  #app .site-list #site-menu {
+    font-size: 11px;
+    min-height: 24px;
+  }
+  #app .meadow-plans .site-options {
+    overflow-y: auto;
+    max-height: clamp(94px, 18dvh, 166px);
+    gap: 5px;
+    margin: 0;
+  }
+  #app .inspector .site-list .site-option {
+    min-height: 44px;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    font-size: 12px;
+    gap: 1px 5px;
+    padding: 2px 5px 3px 3px;
+  }
+  #app .site-list .site-option .site-art {
+    width: 34px;
+    height: 34px;
+  }
+  #app .site-list .site-option small {
+    font-size: 10px;
+  }
+  #app .inspector:has(.meadow-plans) #tile-description {
+    font-size: 11px;
+  }
+  #app .inspector:has(.meadow-plans) #tile-action:not(:empty) {
+    margin-top: 5px;
+  }
+  #app .inspector:has(.meadow-plans) #tile-action:empty {
+    display: none;
+  }
+  #app .inspector:has(.meadow-plans):not(.collapsed) #tile-title {
+    margin: 0;
+  }
+}
+@media (max-height: 530px) {
+  #app .meadow-plans .site-options {
+    max-height: clamp(62px, calc(100dvh - 200px), 210px);
+  }
+  #app .inspector:has(.meadow-plans) #tile-action:not(:empty) {
+    margin-top: 2px;
+  }
+  #app
+    .inspector:has(.meadow-plans):has(#tile-action:not(:empty))
+    .site-options {
+    max-height: clamp(55px, calc(100dvh - 242px), 150px);
+  }
+}

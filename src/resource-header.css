@@ -1,13 +1,13 @@
-/* One row of controls. Only the two currencies stay on the map. */
+/* Show spendable balances and tap strength. Stocks open under the chest. */
 #app .topbar {
   /* A fully expanded stock list can extend over the bottom toolbar. */
   z-index: 6;
-  --bar-height: 78px;
-  --control: 52px;
-  --currency-icon: 40px;
-  --units: 20px;
-  --note: 12px;
-  --space: 12px;
+  --bar-height: 58px;
+  --control: 39px;
+  --currency-icon: 29px;
+  --units: 17px;
+  --note: 11px;
+  --space: 7px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
   gap: var(--space);
@@ -20,6 +20,22 @@
 }
 #app .topbar .brand {
   justify-self: start;
+  min-width: 0;
+  gap: 7px;
+}
+#app .topbar .brand .crest {
+  width: 36px;
+  height: 36px;
+}
+#app .topbar .brand > span {
+  font-size: 21px;
+}
+#app .topbar .brand > span small {
+  display: none;
+}
+#app .topbar .income-meter {
+  height: 6px;
+  bottom: 1px;
 }
 #app .topbar .resources {
   display: flex;
@@ -41,14 +57,16 @@
   height: 37px;
   padding: 0;
 }
-#app .topbar :is(#gems-card, .resource.gold, #resources-toggle) {
+#app
+  .topbar
+  :is(#gems-card, .resource.gold, #quick-strength, #resources-toggle) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
   position: relative;
   height: var(--control);
-  padding: 0 16px 0 10px;
+  padding: 0 10px 0 7px;
   overflow: visible;
   transform: none;
   border-radius: 10px;
@@ -57,10 +75,10 @@
   white-space: nowrap;
 }
 #app .topbar .resource.gold {
-  min-width: 182px;
+  min-width: 130px;
 }
 #app #gems-card {
-  min-width: 128px;
+  min-width: 86px;
   border: 2px solid #351627;
   background: linear-gradient(#482042, #733765);
   color: #fff3ff;
@@ -80,7 +98,7 @@
 #app .topbar :is(#gems-card, .resource.gold) > span {
   display: grid;
   align-content: center;
-  gap: 2px;
+  gap: 0;
 }
 #app .topbar :is(#gems-card, .resource.gold) strong,
 #app .topbar :is(#gems-card, .resource.gold) small {
@@ -106,12 +124,12 @@
   position: relative;
 }
 #app .topbar #resources-toggle {
-  padding: 0 15px 0 9px;
+  padding: 0 11px 0 6px;
   justify-content: center;
   border: 2px solid #341d0f;
   background: linear-gradient(#a86630, #7c4420 82%, #69341c 83%);
   color: #fff6d7;
-  font: 650 17px/1.1 var(--body);
+  font: 650 15px/1.1 var(--body);
   box-shadow:
     inset 0 2px #e4a858,
     inset 0 -3px #63301b,
@@ -189,7 +207,7 @@
   overscroll-behavior: contain;
 }
 #app #resources-list .supply-heading,
-#app #resources-list :is(button[data-resource],#land-count) {
+#app #resources-list :is(button[data-resource], #land-count) {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content var(--icon);
@@ -239,7 +257,7 @@
   background: #fff6d2;
   border-radius: 5px;
 }
-#app #resources-list :is(button[data-resource],#land-count) img {
+#app #resources-list :is(button[data-resource], #land-count) img {
   width: var(--icon);
   height: var(--icon);
   object-fit: contain;
@@ -260,7 +278,7 @@
   white-space: nowrap;
   line-height: 1.15;
 }
-#app #resources-list :is(button,#land-count) strong {
+#app #resources-list :is(button, #land-count) strong {
   display: inline;
   color: #422416;
   text-align: right;
@@ -301,21 +319,57 @@
   display: none !important;
 }
 
+#app .topbar #quick-strength {
+  color: #ffedc5;
+  background: linear-gradient(#2c2023, #51352a);
+  border: 2px solid #2e1814;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 2px #1f10159c,
+    0 2px #a5592c;
+  text-shadow: 0 1px #351435;
+  font: 700 var(--units) / 1.1 var(--body);
+}
+#app .topbar #quick-strength img {
+  width: var(--currency-icon);
+  height: var(--currency-icon);
+  filter: drop-shadow(0 1px #29120f);
+  margin: 0;
+}
+#app .topbar #quick-strength:hover {
+  filter: brightness(1.16);
+}
+@media (min-width: 850px) {
+  #app .topbar .resource.gold > span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  #app .topbar .resource.gold #gold-rate {
+    border-left: 1px solid #8e6140;
+    padding: 3px 1px 3px 10px;
+    color: #ffedbf;
+    font-size: 13px;
+  }
+  #app .topbar #gems-card small {
+    display: none;
+  }
+}
 @media (max-width: 1070px) {
   #app .topbar .brand > span {
     display: none;
   }
   #app .topbar .resource.gold {
-    min-width: 162px;
+    min-width: 128px;
   }
 }
 @media (max-width: 760px) {
   #app .topbar {
-    --bar-height: 65px;
-    --control: 43px;
+    --bar-height: 50px;
+    --control: 35px;
     --space: 7px;
-    --currency-icon: 31px;
-    --units: 16px;
+    --currency-icon: 23px;
+    --units: 14px;
     --note: 10px;
     padding-inline: 10px;
     grid-template-columns: auto 1fr auto;
@@ -331,14 +385,16 @@
     width: 34px;
     height: 36px;
   }
-  #app .topbar :is(#gems-card, .resource.gold, #resources-toggle) {
+  #app
+    .topbar
+    :is(#gems-card, .resource.gold, #quick-strength, #resources-toggle) {
     min-width: 0;
     gap: 5px;
     padding: 0 8px 0 5px;
     justify-content: center;
   }
   #app .topbar .resource.gold {
-    min-width: 124px;
+    min-width: 105px;
   }
   #app .topbar #gems-card {
     min-width: 69px;
@@ -375,7 +431,7 @@
     --row-gap: 8px;
     padding: 3px 9px 5px;
   }
-  #app #resources-list :is(button[data-resource],#land-count) {
+  #app #resources-list :is(button[data-resource], #land-count) {
     min-height: 44px;
     font-size: 14px;
     padding-block: 4px;
@@ -389,7 +445,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     padding-inline: 8px;
     --space: 6px;
-    --currency-icon: 28px;
+    --currency-icon: 22px;
   }
   #app .topbar .brand {
     display: none;
@@ -411,7 +467,7 @@
     height: 37px;
   }
 }
-@media (max-width: 454px) {
+@media (max-width: 505px) {
   #app .topbar {
     --units: 15px;
   }
@@ -419,8 +475,8 @@
     display: none;
   }
   #app .topbar #resources-toggle img {
-    width: 32px;
-    height: 32px;
+    width: 25px;
+    height: 25px;
   }
   #app .topbar #resources-toggle {
     gap: 3px;
@@ -435,8 +491,8 @@
     --currency-icon: 23px;
     --units: 14px;
     --note: 9px;
-    --bar-height: 61px;
-    --control: 41px;
+    --bar-height: 48px;
+    --control: 34px;
     padding-inline: 5px;
   }
   #app .topbar .resource.gold,
@@ -467,7 +523,45 @@
     --icon: 29px;
     padding-inline: 7px;
   }
-  #app #resources-list :is(button[data-resource],#land-count) {
+  #app #resources-list :is(button[data-resource], #land-count) {
     font-size: 13px;
+  }
+}
+
+@media (max-width: 535px) {
+  #app
+    .topbar
+    :is(#gems-card, .resource.gold, #quick-strength, #resources-toggle) {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  #app .topbar #quick-strength {
+    min-width: 42px;
+  }
+  #app .topbar #resources-toggle {
+    padding-right: 8px;
+  }
+}
+@media (max-width: 374px) {
+  #app .topbar {
+    padding-inline: 5px;
+    --space: 4px;
+    --units: 13px;
+    --currency-icon: 20px;
+    --note: 9px;
+  }
+  #app .topbar #gems-card {
+    min-width: 58px;
+  }
+  #app .topbar #resources-toggle img {
+    width: 22px;
+    height: 22px;
+  }
+  #app .topbar :is(#gems-card, .resource.gold, #quick-strength) {
+    padding-inline: 3px;
+    gap: 2px;
+  }
+  #app .topbar #quick-strength {
+    min-width: 35px;
   }
 }

@@ -164,7 +164,6 @@ export function paintFigures(
   scene: Phaser.Scene,
   draw: Paint,
   anchors: Record<string, Point>,
-  ranks: number,
 ) {
   function figure(
     name: string,
@@ -184,13 +183,6 @@ export function paintFigures(
   for (const name of ["meadow", "village"]) {
     const [x, y] = anchors[name] ?? [80, 140];
     figure(name, 112, 119, [x * 0.7, y * 0.7], (c) => single(c, draw, name));
-  }
-  for (let rank = 1; rank <= ranks; rank++) {
-    const [x, y] = anchors.manor;
-    figure(`manor${rank}`, 130, 143, [x * 0.65, y * 0.65], (c) => {
-      c.scale(0.65, 0.65);
-      paintCapital(c, draw, rank, "#f4af36");
-    });
   }
 }
 

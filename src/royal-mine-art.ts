@@ -1,3 +1,5 @@
+import { clothColours } from "./heraldry";
+import type { Banner } from "./world";
 import type { Ctx, Point } from "./drawing";
 import { corner, pixelBrush } from "./iso-town";
 import { ink, shade, timber as oak } from "./timber-art";
@@ -15,7 +17,12 @@ const bronze = "#964020",
 
 const mast = -22,
   head = -52;
-export function paintRoyalFlag(c: Ctx, fold?: (u: number) => number) {
+export function paintRoyalFlag(
+  c: Ctx,
+  fold?: (u: number) => number,
+  banner: Banner = "amber",
+) {
+  const dye = clothColours(banner);
   const { dot, poly, line } = pixelBrush(c);
   const plane = (colour: string, ...points: Point[]) =>
     poly(points, colour, colour);
@@ -35,10 +42,10 @@ export function paintRoyalFlag(c: Ctx, fold?: (u: number) => number) {
       cloth(6, 12),
       cloth(1, 13),
     ],
-    "#12424b",
+    dye.edge,
   );
   plane(
-    "#087873",
+    dye.shade,
     cloth(2, 3),
     cloth(6, 2),
     cloth(11, 4),
@@ -50,7 +57,7 @@ export function paintRoyalFlag(c: Ctx, fold?: (u: number) => number) {
     cloth(2, 12),
   );
   plane(
-    "#18af97",
+    dye.cloth,
     cloth(2, 3),
     cloth(6, 2),
     cloth(10, 4),
@@ -58,8 +65,8 @@ export function paintRoyalFlag(c: Ctx, fold?: (u: number) => number) {
     cloth(5, 9),
     cloth(2, 11),
   );
-  line(cloth(8, 4), cloth(10, 12), "#106260");
-  line(cloth(13, 4), cloth(16, 3), "#4ad8ac");
+  line(cloth(8, 4), cloth(10, 12), dye.crease);
+  line(cloth(13, 4), cloth(16, 3), dye.light);
   line(cloth(3, 3), cloth(3, 11), gold);
   line(cloth(3, 3), cloth(6, 2), light);
   line(cloth(12, 12), cloth(15, 12), gold);
@@ -70,7 +77,7 @@ export function paintRoyalFlag(c: Ctx, fold?: (u: number) => number) {
 
 // Ground contact (56,98), 96 × 48 dimetric tile. The tracks and porch
 // share a floor grid. Each post sits below a load on the same axis.
-export function paintRoyalMine(c: Ctx) {
+export function paintRoyalMine(c: Ctx, banner: Banner = "amber") {
   const { dot, line, poly, oval } = pixelBrush(c);
   const plane = (colour: string, ...points: Point[]) =>
     poly(points, colour, colour);
@@ -458,7 +465,7 @@ export function paintRoyalMine(c: Ctx) {
     dot([mast - 1, z], oak.rim, 3);
     dot([mast - 1, z], oak.light);
   }
-  paintRoyalFlag(c);
+  paintRoyalFlag(c, undefined, banner);
   for (const dir of [-1, 1]) {
     for (const [i, tone] of [ink, shade, oak.board, oak.rim, ink].entries()) {
       line(roof(12, -2, i - 2), roof(12 + dir * 15, -2, i - 2), tone);

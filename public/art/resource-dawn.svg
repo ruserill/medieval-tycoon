@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="44" viewBox="0 0 220 44" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="haze">
+      <stop stop-color="#371b1a"/>
+      <stop offset=".18" stop-color="#46201b" stop-opacity=".96"/>
+      <stop offset=".4" stop-color="#4e2018" stop-opacity=".88"/>
+      <stop offset=".7" stop-color="#652919" stop-opacity="0"/>
+    </linearGradient>
+    <path id="fir" d="M4 0h1v3h1v2h1v1H6v1h1v2h1v1H6v1h1v1h1v1h1v1H0v-1h1v-1h1v-1h1v-1H1V9h1V7h1V6H2V5h1V3h1z"/>
+    <path id="roof" d="M0 9h1V7h1V5h1V3h1V1h1V0h1v3h1v2h1v2h1v2h1v1H0z"/>
+  </defs>
+  <!-- Dawn in the valley, on a 220 by 44 pixel grid. -->
+  <path fill="#a34c3f" d="M0 0h220v44H0z"/>
+  <path fill="#d57045" d="M0 5h220v36H0z"/>
+  <path fill="#ef9651" d="M0 10h220v32H0z"/>
+  <path fill="#ffb553" d="M0 15h220v24H0z"/>
+  <path fill="#ffcd69" d="M0 20h220v21H0z"/>
+  <path fill="#ffdf84" d="M135 19h2v-3h3v-3h4v-1h8v1h4v3h3v3h2v10h-26z"/>
+  <path fill="#fff49e" d="M140 20h1v-2h1v-2h3v-1h6v1h3v2h1v2h1v9h-16z"/>
+  <path fill="#fcbd70" d="M87 11h9V9h4V8h7V6h9v1h3v2h9v1h3v1h-17v1H87zM166 6h7V5h4V4h7v1h2v1h3v1h-23zM201 14h6v-2h6v-1h7v4h-19z"/>
+  <path fill="#ffda87" d="M93 12h26v1H93zM111 17h17v-1h8v2h-25zM158 13h8v-2h5v-1h9v1h6v1h3v1h-8v1h-23zM118 5h10v1h-10zM128 8h13v1h-13zM138 3h7v1h-7z"/>
+  <path fill="#813733" d="M137 10h2v1h1v-1h2v1h-1v1h-2v-1h-2zM144 7h2v1h2V7h2v1h-1v1h-4V8h-1zM154 9h1v1h2V9h1v1h-1v1h-2v-1h-1z"/>
+  <path fill="#db8143" d="M0 16h90v1h10v1h6v2h10v-1h6v-2h4v1h4v2h4v1h7v2h9v-1h7v-2h4v-1h5v1h8v1h46v16H0z"/>
+  <path fill="#b85c3c" d="M0 27h112v-2h11v-1h7v-1h7v2h7v1h10v-1h4v-2h7v-1h11v-3h44v13H0z"/>
+  <path fill="#fcb957" d="M119 28h55v1h-11v1h-9v1h-6v1h9v1h10v2h-27v-1h-4v-2h2v-1h5v-1h-24z"/>
+  <path fill="#fff391" d="M142 28h10v1h-10zM146 30h5v1h-5zM141 32h6v1h-6zM150 33h9v1h-9z"/>
+  <!-- The old keep and a flag at the crest of the hill. -->
+  <path fill="#713636" d="M168 27v-9h7v-5h10v5h5v10zM179 11V1h1v10zM172 25V14h1v11z"/>
+  <path fill="#9b3125" d="M180 1h4v1h5v1h-1v1h1v1h-5V4h-4z"/>
+  <path fill="#883d30" d="M174 11h11v14h-11zM169 15h7v11h-7zM185 16h7v11h-7z"/>
+  <path fill="#cf6d39" d="M174 12h4v10h-4zM169 15h2v10h-2zM185 17h2v10h-2z"/>
+  <g fill="#672c33">
+    <use href="#roof" x="174" y="3"/>
+    <use href="#roof" x="167" y="7"/>
+    <use href="#roof" x="183" y="8"/>
+    <path d="M164 26v-5h2v1h2v-1h2v2h3v-3h2v2h2v-2h2v2h2v-2h2v2h2v5zM190 27v-4h3v-2h2v2h2v-2h2v5z"/>
+  </g>
+  <path fill="#ee994b" d="M179 5h1v3h-1v2h-1v2h-2v-2h1V8h1V6h1zM172 9h1v3h-1v2h-1v2h-2v-2h1v-2h1v-2h1z"/>
+  <path fill="#ffd561" d="M180 15h1v3h-1zM172 18h1v2h-1zM188 19h1v2h-1zM176 14h1v2h-1z"/>
+  <g fill="#793433">
+    <path d="M0 23h106v2h16v1h7v2h3v1h8v2h-9v2h-12v3h28v-1h19v-2h-8v-1h-5v-2h6v-2h4v-1h9v-1h27v-4h21v22H0z"/>
+    <use href="#fir" x="114" y="14"/>
+    <use href="#fir" x="120" y="16"/>
+    <use href="#fir" x="194" y="12"/>
+    <use href="#fir" x="200" y="10"/>
+  </g>
+  <path fill="#d7793d" d="M111 33h17v-1h6v1h-2v1h12v1h6v1h12v1h-15v1h-14v-1h-13v-2h-9z"/>
+  <g fill="#4a2428">
+    <path d="M0 23h84v3h12v3h8v2h9v2h9v2h6v1h10v2h9v1h17v-3h6v-1h9v-2h8v-1h5v-3h9v-4h19v19H0z"/>
+    <use href="#fir" x="103" y="17"/>
+    <use href="#fir" x="111" y="20"/>
+    <use href="#fir" x="118" y="22"/>
+    <use href="#fir" x="177" y="24"/>
+    <use href="#fir" x="183" y="22"/>
+    <use href="#fir" x="190" y="19"/>
+    <use href="#fir" x="202" y="15"/>
+    <use href="#fir" x="209" y="13"/>
+  </g>
+  <path fill="url(#haze)" d="M0 0h220v44H0z"/>
+  <path fill="#ffc15f" d="M8 5h1v1H8zM21 39h1v1h-1zM31 3h1v1h-1zM109 5h1v1h-1zM103 8h1v1h-1zM172 29h2v1h-2zM159 40h1v1h-1zM165 38h2v1h-2z"/>
+</svg>

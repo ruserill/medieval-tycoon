@@ -7,7 +7,6 @@ import {
   directions,
   streetLink,
   isSettlement,
-  isRoute,
   townCentre,
 } from "./world.ts";
 import type { Ctx } from "./drawing.ts";
@@ -434,10 +433,11 @@ export function fieldFenceMask(s: State, t: Tile, fields: ReadonlySet<Tile>) {
   let mask = 0;
   for (const [bit, [dx, dy]] of directions.entries()) {
     const next = getTile(s, t.x + dx, t.y + dy);
+    // Only the road to the barn is an entrance. A parallel street must
+    // leave the wheat fenced along its entire length.
     if (
       next &&
-      (fields.has(next) ||
-        (next.revealed && (next.building === "farm" || isRoute(next))))
+      (fields.has(next) || (next.revealed && next.building === "farm"))
     )
       continue;
     mask |= 1 << bit;

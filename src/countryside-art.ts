@@ -11,6 +11,8 @@ import {
   paintGarden,
 } from "./homestead-art";
 import { paintSeam } from "./mine-art";
+import { BANNERS, type Banner } from "./world";
+import { flagTexture } from "./heraldry";
 import { paintRoyalMine } from "./royal-mine-art";
 
 export function countryTextures(
@@ -23,8 +25,13 @@ export function countryTextures(
       paint(c);
     });
   plot("house", paintHouse);
-  plot("tower", paintTower);
-  plot("tower-scout", (c) => paintTower(c, true));
+  for (const banner of Object.keys(BANNERS) as Banner[]) {
+    plot(flagTexture("tower", banner), (c) => paintTower(c, false, banner));
+    plot(flagTexture("tower-scout", banner), (c) =>
+      paintTower(c, true, banner),
+    );
+    plot(flagTexture("royalMine", banner), (c) => paintRoyalMine(c, banner));
+  }
   plot("lantern", paintLantern);
   plot("garden", paintGarden);
   plot("farm", paintFarm);
@@ -32,7 +39,6 @@ export function countryTextures(
   plot("well", paintWell);
   plot("vein", (c) => paintSeam(c, "vein"));
   plot("mine", (c) => paintSeam(c, "mine"));
-  plot("royalMine", paintRoyalMine);
   for (const ruined of [false, true]) {
     const prefix = ruined ? "ruined-" : "";
     plot(prefix + "chapel", (c) => paintChapel(c, ruined));

@@ -285,16 +285,16 @@ describe("GDD milestones and roads", () => {
       villages: 1,
     });
     for (let i = 0; i < 39; i++) expect(tapSettlement(s, v)).toBeNull();
-    expect(v.taps).toBe(39);
-    expect(s.settlementTaps).toBe(79);
+    expect(v.taps).toBe(11);
+    expect(s.settlementTaps).toBe(51);
     expect(v.goldClicks).toBe(0);
     tapSettlement(s, v);
-    expect(v.taps).toBe(40);
-    expect(s.settlementTaps).toBe(80);
+    expect(v.taps).toBe(11);
+    expect(s.settlementTaps).toBe(51);
     expect(upgradeVillage(s, v)).toBeNull();
     expect(v.rank).toBe(2);
-    expect(v.taps).toBe(40);
-    expect(v.presses).toBe(40);
+    expect(v.taps).toBe(11);
+    expect(v.presses).toBe(11);
     expect(upgradeVillage(s, v)).toBeTruthy();
   });
   it("uses the first three village requirements without a separate tap grind", () => {

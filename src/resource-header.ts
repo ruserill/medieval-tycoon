@@ -22,6 +22,7 @@ import {
 import { rewardReady } from "./gems";
 import {
   resourceNames,
+  resourceHeading,
   resourceImage,
   abbreviated,
   number,
@@ -61,6 +62,9 @@ export function resourceHeader() {
    <button class="resource gold" data-resource="gold" aria-haspopup="dialog">${resourceImage("gold")}
     <span><strong id="gold"></strong><small id="gold-rate"></small></span>
    </button>
+   <button id="quick-strength" aria-haspopup="dialog">
+      ${resourceImage("strength")}<strong id="hud-strength"></strong>
+   </button>
    <div class="resources-picker">
      <button id="resources-toggle" aria-expanded="false" aria-controls="resources-list">
        <img alt="" src="/icons/supplies.svg"/><span>Ресурсы</span>
@@ -85,13 +89,19 @@ export function resourceHeader() {
 }
 
 export function clayPanel(state: State) {
-  const tip = state.improvements.earthworks
-    ? "Землекопы уже наняты."
-    : `Для ручной расчистки холмов наймите землекопов за ${number(IMPROVEMENTS.earthworks.price)} золота. Наём оплачивается один раз.`;
-  return `<div class="resource-heading">${resourceImage("clay")}<div><div class="eyebrow">ЗАПАСЫ</div><h2>Глина · ${number(state.clay)}</h2></div></div>
- <div class="production"><strong>+${CLAY_PER_HILL} за холм</strong></div>
- <p>${tip} Ручная расчистка каждого холма стоит ${number(FLATTEN_GOLD)} золота. ${state.improvements.grading ? "Под дорогу холм расчистят бесплатно." : "При прокладке дороги через холм глина тоже поступает в запас."}</p>
- <p>Пока глина только накапливается. Камень для строительства добывают в каменоломне.</p>`;
+  const hired = state.improvements.earthworks;
+  return `<section class="resource-dialog" data-book="clay">
+    ${resourceHeading("clay", "Глина", number(state.clay))}
+    <div class="resource-body">
+      <div class="production"><strong>+${CLAY_PER_HILL} за холм</strong><span>При расчистке</span></div>
+      <div class="resource-paper">
+        <strong>Как добыть глину</strong>
+        <div class="book-row">${resourceImage("population")}<span>Наём землекопов</span><b>${hired ? "Наняты" : number(IMPROVEMENTS.earthworks.price) + " золота"}</b></div>
+        <div class="book-row">${resourceImage("tools/clear")}<span>Расчистка холма</span><b>${number(FLATTEN_GOLD)} золота</b></div>
+        <p>${hired ? "" : "Наём оплачивается один раз. "}При прокладке дороги через холм глина тоже поступает в запас.${state.improvements.grading ? " Под дорогу холм расчистят бесплатно." : ""}</p>
+      </div>
+      <p>Пока глина только накапливается. Камень для строительства добывают в каменоломне.</p>
+    </div></section>`;
 }
 
 const rate = (n: number) =>
@@ -113,6 +123,10 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     if (open) list.scrollTop = 0;
   };
   toggle.addEventListener("click", () => setOpen(list.hidden));
+  resources.querySelector("#quick-strength")!.addEventListener("click", () => {
+    setOpen(false);
+    choose("strength");
+  });
   resources.addEventListener("click", (e) => {
     const button = (e.target as Element).closest<HTMLButtonElement>(
       "button[data-resource]",
@@ -206,8 +220,11 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
         (ready ? " · Забрать награду" : " · Королевская казна"),
     );
     text(el("land-value"), number(state.explored));
-    text(el("strength"), String(strength(state)));
-    label(el("strength-card"), "Сила клика " + strength(state));
+    const power = strength(state);
+    text(el("strength"), String(power));
+    text(el("hud-strength"), String(power));
+    label(el("strength-card"), "Сила клика " + power);
+    label(el("quick-strength"), "Сила клика " + power);
     const hasClay = state.improvements.earthworks > 0 || state.clay > 0;
     el("supply-heading").hidden = state.level < UNLOCK.farm && !hasClay;
     text(

@@ -423,9 +423,8 @@
   font-size: 13px;
 }
 #app #charge-action {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
+  pointer-events: auto;
+  flex: none;
   min-width: 84px;
   width: max-content;
   max-width: 145px;
@@ -453,12 +452,6 @@
 #app #charge-action[aria-pressed="true"] {
   background: var(--forest);
   box-shadow: var(--leaf-edge);
-}
-@media (max-width: 760px) and (min-height: 531px) {
-  #app .game-layout:not(.demo, .overview) #charge-action {
-    bottom: auto;
-    top: calc(100% + 6px);
-  }
 }
 @media (max-width: 500px), (max-height: 680px) {
   #app #modal:has(.treasury) {
@@ -568,42 +561,5 @@
   }
   #app #modal .checkout-actions button {
     font-size: 13px;
-  }
-}
-
-/* A tall demo puts the zoom strip below the inspector. A short demo has
-   a vertical strip beside the map instead. Keep the boost clear of both. */
-@media (max-width: 760px) and (min-height: 731px) {
-  #app .game-layout.demo #charge-action {
-    right: calc(100% + 9px);
-    bottom: 0;
-  }
-}
-@media (max-width: 760px) and (min-height: 531px) and (max-height: 730px) {
-  #app .game-layout.demo #charge-action {
-    bottom: auto;
-    top: calc(100% + 8px);
-  }
-}
-@media (max-width: 535px) and (max-height: 530px) {
-  #app
-    .game-layout:not(.overview)
-    .world
-    .map-controls:has(#charge-action:not([hidden])) {
-    flex-direction: row;
-    top: 46px;
-    bottom: auto;
-    right: 9px;
-    padding: 2px;
-  }
-  #app .game-layout #charge-action {
-    right: calc(100% + 7px);
-    bottom: 0;
-  }
-}
-@media (min-width: 536px) and (max-width: 760px) and (max-height: 530px) {
-  #app .game-layout #charge-action {
-    left: calc(100% + 8px);
-    bottom: 0;
   }
 }

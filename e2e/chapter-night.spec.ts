@@ -269,7 +269,7 @@ test("taps still hit the castle after rotating a sleeping mobile map in both dir
         }),
       )
       .toBe(true);
-    await page.locator("#center").tap();
+    await page.keyboard.press("0");
     const tap = await canvasCenter(page);
     await tap(0, 0);
     await expect(page.locator("#town-limit b")).toHaveText(`${expected} / 46`);
@@ -314,7 +314,7 @@ async function emptyReserveVisible(page: Page) {
     "data:image/png;base64," + png.toString("base64"),
   );
 }
-test("an exhausted castle shows only points and recovers after a reload without paying for the extra presses", async ({
+test("an exhausted castle freezes task progress and recovers 30% on the next tick after a reload", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -328,8 +328,10 @@ test("an exhausted castle shows only points and recovers after a reload without 
     await page.locator("#do-action").dispatchEvent("click");
   await expect(page.locator("#town-limit b")).toHaveText("0 / 46");
   await expect.poll(() => emptyReserveVisible(page)).toBe(true);
-  await expect(page.locator("#do-action")).toContainText("+1 очко");
-  await expect(page.locator(".town-record b")).toHaveText(["47", "47"]);
+  await expect(page.locator("#do-action")).toBeDisabled();
+  await expect(page.locator("#do-action")).toContainText("Запас пуст");
+  await expect(page.locator("#refill-left")).toHaveText("9");
+  await expect(page.locator(".town-record b")).toHaveText(["46", "46"]);
   const total = state.resources.gold + 46 * 50;
   expect((await getSave(page)).resources.gold).toBe(total);
   await page.reload();
@@ -338,10 +340,13 @@ test("an exhausted castle shows only points and recovers after a reload without 
     await canvasCenter(page)
   )(0, 0);
   await expect(page.locator("#town-limit b")).toHaveText("0 / 46");
-  await expect(page.locator(".town-record b")).toHaveText(["48", "48"]);
+  await expect(page.locator(".town-record b")).toHaveText(["46", "46"]);
+  await page.clock.setFixedTime(now + 5080);
+  await expect(page.locator("#refill-left")).toHaveText("4");
   expect((await getSave(page)).resources.gold).toBe(total);
   await page.clock.setFixedTime(now + 9050);
-  await expect(page.locator("#town-limit b")).toHaveText("5 / 46");
+  await expect(page.locator("#town-limit b")).toHaveText("14 / 46");
+  await expect(page.locator("#do-action")).toBeEnabled();
   await expect.poll(() => emptyReserveVisible(page)).toBe(false);
   await expect(page.locator("#do-action")).toContainText("+50");
 });

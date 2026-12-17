@@ -1,4 +1,4 @@
-import type Phaser from "phaser";
+import Phaser from "phaser";
 import { nearest } from "./pixel-sprites";
 
 // Roads, clouds, coastlines and the grid only change when the player moves
@@ -61,14 +61,30 @@ export class GroundLayer {
       return;
     }
     if (this.view?.visible || now < this.after) return;
-    const view = (this.view ??= this.scene.add
-      .renderTexture(0, 0, width, height)
-      .setOrigin(0)
-      .setDepth(-1));
-    // Odd phone viewports need exact dimensions to avoid a half-pixel
-    // shift when switching between the moving and stationary views.
-    if (view.width !== width || view.height !== height)
-      view.resize(width, height, false);
+    // Phaser 3.90 resizes the frame but not the non-auto-resizing WebGL
+    // target inside a RenderTexture. Recreate it once the viewport settles.
+    // Using the exact (possibly odd) size also keeps the grid pixel aligned.
+    if (
+      !this.view ||
+      this.view.width !== width ||
+      this.view.height !== height
+    ) {
+      this.view?.destroy();
+      this.view = this.scene.add
+        .existing(
+          new Phaser.GameObjects.RenderTexture(
+            this.scene,
+            0,
+            0,
+            width,
+            height,
+            false,
+          ),
+        )
+        .setOrigin(0)
+        .setDepth(-1);
+    }
+    const view = this.view;
     view.texture.setFilter(nearest);
     // Phaser rounds the projected origin in Camera.preRender().
     const x = scrollX + width / 2 - Math.round(width / 2) / zoom;

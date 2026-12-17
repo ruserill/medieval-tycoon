@@ -13,6 +13,9 @@ export class ValleyGame extends Phaser.Game {
   // A held action or a passive tick can arrive between the last busy frame
   // and sleep. Keep the repaint pending until Phaser actually presents it.
   private needsFrame = false;
+  // Loading and resizing can both leave an empty canvas behind a dialog.
+  // Allow one full render in that case, then sleep until the dialog closes.
+  private needsBackdrop = true;
   private lastInteraction = 0;
   private sleeping = false;
   private wakeId = 0;
@@ -27,9 +30,13 @@ export class ValleyGame extends Phaser.Game {
     const events = new AbortController();
     const options = { passive: true, capture: true, signal: events.signal };
     const interact = () => this.requestFrame(160);
-    const resize = () => this.requestFrame(650);
+    const resize = () => {
+      this.needsBackdrop = true;
+      this.requestFrame(650);
+    };
     const resume = () => {
-      if (!document.hidden && !dialog.open) resize();
+      if (!document.hidden && (!dialog.open || this.needsBackdrop))
+        this.requestFrame(650);
     };
     for (const type of [
       "pointerdown",
@@ -132,7 +139,11 @@ export class ValleyGame extends Phaser.Game {
     // through a pointer event, scene rebuild or a DOM resize.
     this.wakeId = requestAnimationFrame(() => {
       this.wakeId = 0;
-      if (!this.closing && (document.hidden || this.dialog?.open)) return;
+      if (
+        !this.closing &&
+        (document.hidden || (this.dialog?.open && !this.needsBackdrop))
+      )
+        return;
       this.sleeping = false;
       this.clock.reset();
       this.busyUntil = Math.max(performance.now() + 50, this.busyUntil);
@@ -147,7 +158,7 @@ export class ValleyGame extends Phaser.Game {
     if (!view?.mapReady || this.closing) return super.step(time, delta);
     const motion: Motion = view.motion;
     const hz =
-      document.hidden || this.dialog?.open
+      document.hidden || (this.dialog?.open && !this.needsBackdrop)
         ? 0
         : frameRate(
             motion,
@@ -165,6 +176,7 @@ export class ValleyGame extends Phaser.Game {
     const elapsed = this.clock.next(time, hz);
     if (elapsed !== undefined) {
       this.needsFrame = false;
+      this.needsBackdrop = false;
       super.step(time, elapsed);
     }
     if (hz <= 15) this.idleUntilFrame();

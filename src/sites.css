@@ -229,9 +229,6 @@
     .inspector:not(.collapsed) {
       width: var(--card);
     }
-    .map-controls {
-      right: var(--card-edge);
-    }
     @media (min-height: 531px) {
       .world-caption {
         right: var(--card-edge);
@@ -332,7 +329,7 @@
 }
 /* Leave the warning, price and both actions visible at the same time. */
 @media (max-width: 760px), (max-height: 710px) {
-  #app
+  #app .game-layout:not(.overview)
     .inspector:has(
       .site-options,
       .mine-yield,
@@ -386,7 +383,7 @@
     ):not(.collapsed)
     #tile-description,
   #app
-    .inspector:not(.collapsed):has(.mill-yield, .mine-yield, #plan-mine)
+    .inspector:not(.collapsed):has(.mill-yield, .mine-yield, [data-plan="mine"])
     #tile-description {
     display: block;
     font-size: 12px;
@@ -542,7 +539,7 @@
     margin-bottom: 4px;
   }
   #app
-    .inspector:not(.collapsed):has(.mill-yield, .mine-yield, #plan-mine)
+    .inspector:not(.collapsed):has(.mill-yield, .mine-yield, [data-plan="mine"])
     #tile-description {
     font-size: 11px;
     margin: 4px 0;
@@ -750,10 +747,6 @@
       font-size: 9px;
       padding-inline: 4px;
     }
-    .map-controls {
-      inset: auto auto 7px 8px;
-      flex-direction: row;
-    }
     &.demo .journal {
       inset: 48px calc(var(--card) + 15px) auto 8px;
       max-height: calc(100% - 90px);
@@ -791,5 +784,219 @@
     margin: 0;
     font-size: 10px;
     line-height: 1.15;
+  }
+}
+
+/* Storage is a permanent capacity bonus, separate from the 9-second rate. */
+#app .lumber-storage {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  margin-block: 1px;
+  padding: 3px 6px;
+  background: #ffe4a3;
+  border: 1px solid #d59a4c;
+  box-shadow: inset 0 1px #fff3cb;
+  border-radius: 4px;
+  color: #693817;
+  font: 720 13px/1.2 var(--body);
+}
+#app .lumber-storage span {
+  color: #365920;
+  font-weight: 820;
+}
+#app :is(.lumber-storage, .clear-gain, .clear-award) .resource-symbol {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+  flex: none;
+}
+#app .menu-row .lumber-storage {
+  margin-top: 5px;
+}
+#app .mine-comparison strong {
+  color: #32612b;
+}
+#app #do-action .clear-gain {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: #fff3ba;
+}
+#app #modal .clear-award {
+  padding: 6px 9px;
+  background: #e6edbf;
+  border: 1px solid #aeb474;
+  border-radius: 5px;
+  color: #36491a;
+}
+#app #modal .clear-award img {
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.timber-gain {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  translate: -50% calc(-100% - 12px);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: linear-gradient(#426034, #233d2a);
+  border: 2px solid #edba58;
+  border-radius: 6px;
+  box-shadow: 0 2px 0 #4e291a, 0 3px 8px #2c201374;
+  color: #fff4bc;
+  font: 750 14px/1.2 "Golos Text Variable", sans-serif;
+  text-shadow: 0 1px #352311;
+  white-space: nowrap;
+  padding: 4px 8px;
+}
+ .timber-gain[hidden] { display: none; }
+.timber-gain small { display:block; font-size:11px; }
+.timber-gain img {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.no-motion) .timber-gain {
+    animation: timber-gain 2s ease-out both;
+  }
+}
+@keyframes timber-gain {
+  0% { opacity: 0; transform: translateY(6px); }
+  9% { opacity: 1; }
+  84% { opacity: 1; transform: translateY(-12px); }
+  100% { opacity: 0; transform: translateY(-22px); }
+}
+@media (max-width: 760px), (max-height: 550px) {
+  #app .lumber-storage {
+    font-size: 11px;
+    padding: 1px 5px;
+    gap: 4px;
+  }
+  #app .lumber-storage .resource-symbol {
+    width: 16px;
+    height: 16px;
+  }
+  #app #do-action .clear-gain {
+    font-size: 11px;
+  }
+}
+
+#app #modal:has(.planting-menu) {
+  width: min(460px, calc(100vw - 28px));
+  padding: clamp(14px, 4vw, 24px);
+}
+#app .planting-menu h2 {
+  margin: 6px 24px 16px 0;
+  font-size: clamp(21px, 5.7vw, 28px);
+  text-wrap: balance;
+}
+#app .planting-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(6px, 2vw, 12px);
+}
+#app .planting-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  padding: 9px 5px 6px;
+  color: #542f19;
+  background: linear-gradient(#fff9da 0 42%, #f9dfa0);
+  border: 2px solid #925328;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 2px #fff3cc, 0 2px #482417;
+  font: 680 13px/1.3 var(--body);
+}
+#app .planting-card:is(:hover, :focus-visible) {
+  border-color: #3a6520;
+  box-shadow: inset 0 0 0 2px #bad063, 0 2px #26411b;
+}
+#app .planting-card strong {
+  text-align: center;
+  font: 800 clamp(15px, 4.3vw, 19px)/1.2 var(--title);
+}
+#app .planting-art {
+  width: 100%;
+  height: clamp(70px, 13dvh, 105px);
+  margin: 5px 0 8px;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+#app .plant-income {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: clamp(11px, 3vw, 13px);
+  color: #395d2e;
+  margin-bottom: 4px;
+}
+#app .plant-price {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin-top: 5px;
+  padding: 5px;
+  border-radius: 4px;
+  background: linear-gradient(#573221, #673c1e);
+  box-shadow: inset 0 1px 3px #30180b;
+}
+#app .plant-price .cost {
+  font: 800 16px/1.25 var(--body);
+  color: #ffe198;
+}
+#app .plant-price .cost.short {
+  color: #ffaf8a;
+}
+#app .planting-card .resource-symbol {
+  width: 20px;
+  height: 20px;
+}
+#app .planting-menu p {
+  margin: 16px 0 0;
+  line-height: 1.35;
+  font-size: 13px;
+}
+@media (max-height: 400px) and (min-width: 500px) {
+  #app #modal:has(.planting-menu) {
+    padding: 10px 16px;
+  }
+  #app .planting-menu .eyebrow {
+    display: none;
+  }
+  #app .planting-menu h2 {
+    margin: 0 25px 6px 0;
+    font-size: 20px;
+  }
+  #app .planting-card {
+    grid-template-columns: 35% 65%;
+    padding: 4px;
+  }
+  #app .planting-art {
+    grid-column: 1;
+    grid-row: 2 / 4;
+    margin: 0;
+    height: 56px;
+  }
+  #app .planting-card strong, #app .plant-price {
+    grid-column: 1 / -1;
+  }
+  #app .plant-income {
+    font-size: 11px;
+    margin: 0;
+  }
+  #app .planting-menu p {
+    margin-top: 8px;
+    font-size: 12px;
   }
 }

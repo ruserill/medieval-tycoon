@@ -1,12 +1,14 @@
 import {
   type Biome,
   type Geography,
+  CURRENT_GEOGRAPHY,
   acceptsTown,
   townRadius,
   fixedIn,
   generateTile,
   gemYield,
   initialSeed,
+  retiredGoldVein,
 } from "./realms.ts";
 import type { Improvement } from "./balance.ts";
 import { newWallet, type Wallet } from "./gems.ts";
@@ -36,7 +38,7 @@ import {
 import {
   country,
   outerTerrain,
-  hasOuterSite,
+  landmarkRoll,
   sample,
   planVillages,
 } from "./frontier.ts";
@@ -255,20 +257,7 @@ function landmarkAt(t: Tile): Landmark | undefined {
       t.biome === "coast")
   )
     return;
-  if (x === -4 && y === -2) return "chapel";
-  if (x === 2 && y === -4) return "windmill";
-  const seed = Math.abs(137 * x + 73 * y + x * y * 17);
-  // Keep the original three-way roll. Vacated sites stay meadows, so
-  // removing an old building type cannot reshuffle mills or chapels.
-  const roll = inValley(x, y)
-    ? distance(t) > 8 && seed % 31 === 0
-      ? (seed / 31) % 3
-      : undefined
-    : hasOuterSite(x, y)
-      ? seed % 3
-      : undefined;
-  if (roll === 0) return "chapel";
-  if (roll === 2) return "windmill";
+  return landmarkRoll(x, y);
 }
 // Water under a bridge and water outside a loaded chart both count. Inspecting
 // a neighbouring chart must not explore it or roll any new villages.
@@ -288,7 +277,7 @@ export function dryMillSite(s: State, t: Pick<Tile, "x" | "y">) {
       const terrain =
         getTile(s, x, y)?.terrain ??
         (isModernChart(s, chunkId(x, y))
-          ? generateTile(s.worldSeed!, x, y, s.geography).terrain
+          ? generateTile(s.worldSeed!, x, y, s.geography === 1 ? 1 : 2).terrain
           : outerTerrain(x, y));
       if (terrain === "water") return false;
     }
@@ -402,7 +391,7 @@ function terrainAt(x: number, y: number): Terrain {
 export function seedValley(
   now = Date.now(),
   worldSeed?: number,
-  geography: Geography = 2,
+  geography: Geography = CURRENT_GEOGRAPHY,
 ): State {
   const tiles: Tile[] = [];
   for (let y = MAP_MIN; y <= MAP_MAX; y++) {
@@ -931,6 +920,12 @@ export const isMountain = (t: Tile) =>
 export const isGemSite = (t: Tile) =>
   t.building === "gemMine" ||
   (!!t.biome && t.terrain === "vein" && gemYield(t) > 0);
+// Only charge gems for a site the save reader will accept. A historical
+// vein may still be in use despite the newer buffer around settlements.
+export const royalMineGround = (original: Tile) =>
+  (original.terrain === "vein" && !isGemSite(original)) || retiredGoldVein(original);
+export const isRoyalMinePlot = (s: State, t: Tile) =>
+  t.terrain === "vein" && !isGemSite(t) && royalMineGround(naturalGround(s,t.x,t.y));
 export const isGoldMine = (b: Tile["building"] | Buildable): b is GoldMine =>
   b === "mine" || b === "royalMine";
 export const isGoldSite = (t: Tile) =>

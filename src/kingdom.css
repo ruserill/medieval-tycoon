@@ -731,9 +731,6 @@ dialog h3,
 #app .game-layout.overview :is(.journal, .inspector) {
   display: none;
 }
-#app .game-layout.overview .map-controls {
-  right: 18px;
-}
 #app .game-layout.overview .world-caption {
   left: 18px;
   right: 18px;
@@ -806,10 +803,6 @@ dialog h3,
   #app .game-layout:not(.overview) #route-guide {
     top: calc(var(--gap) + 55px);
     max-width: calc(100% - var(--side-offset) * 2);
-  }
-  #app .game-layout:not(.overview) .map-controls {
-    right: var(--side-offset);
-    bottom: calc(var(--gap) + 45px);
   }
   #app .map-controls .icon-button {
     width: 32px;
@@ -1321,9 +1314,6 @@ dialog h3,
     padding: 5px;
     margin: 5px 0;
   }
-  #app .map-controls {
-    bottom: 12px;
-  }
   #app .tool strong {
     font: 700 clamp(8px, 2.4vw, 12px) / 1.1 var(--body);
     letter-spacing: -0.03em;
@@ -1439,12 +1429,6 @@ dialog h3,
   }
   #app .art-trial .demo-nav {
     display: none;
-  }
-  #app .map-controls {
-    bottom: auto;
-  }
-  #app .game-layout:not(.demo) .map-controls {
-    top: 46px;
   }
   #app .inspector {
     display: block;
@@ -1651,19 +1635,6 @@ dialog h3,
   }
   #app .game-layout:not(.demo) .journal:has(#upgrade) .quest-card {
     padding: 4px 6px;
-  }
-  #app .game-layout:not(.demo) .journal:has(#upgrade) + .world .map-controls {
-    top: 46px;
-    right: 8px;
-    flex-direction: column-reverse;
-  }
-  #app
-    .game-layout:not(.demo)
-    .journal:has(#upgrade)
-    + .world
-    .map-controls
-    :is(i, #zoom) {
-    display: none;
   }
   #app .game-layout:not(.demo) .journal:has(#upgrade) #upgrade {
     margin-top: 3px;

@@ -1,0 +1,539 @@
+/* Each book starts with a view over the same valley as the return window. */
+#app #modal:has(.resource-dialog) {
+  width: min(458px, calc(100vw - 24px));
+  max-width: none;
+  padding: 5px;
+  max-height: calc(100dvh - 26px);
+  overscroll-behavior: contain;
+  scroll-padding-top: clamp(70px, 20vw, 90px);
+  scrollbar-width: thin;
+}
+/* Let the dialog own the scroll position across 9-second balance updates.
+   Both controls stay reachable while reading a long ledger. */
+#app #modal[open]:has(.resource-dialog) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+
+  #modal-body,
+  #modal-close {
+    grid-area: 1 / 1;
+  }
+  #modal-close {
+    position: sticky;
+    top: 6px;
+    right: auto;
+    margin: 6px;
+    align-self: start;
+    justify-self: end;
+    z-index: 3;
+  }
+}
+#app #modal:has(.resource-dialog)::backdrop {
+  background: #26182992;
+  backdrop-filter: blur(1px);
+}
+#app #modal .resource-dialog {
+  --gain: #355d21;
+  --loss: #9f311e;
+  --paper-edge: #c99651;
+  --rule: #e7c68c;
+  --gutter: clamp(7px, 2.7vw, 13px);
+  --line: clamp(12px, 3.45vw, 14px);
+  --figure: 20px;
+  font: 560 var(--line) / 1.32 var(--body);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  color: var(--ink);
+  .resource-heading {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: clamp(8px, 2.5vw, 13px);
+    min-height: clamp(65px, 19.5vw, 85px);
+    margin: 0;
+    padding: 8px 48px 8px var(--gutter);
+    color: #ffefc3;
+    background: #371b1a url("/art/resource-dawn.svg") center right / 100% 100%
+      no-repeat;
+    image-rendering: pixelated;
+    border: 2px solid #6c381e;
+    box-shadow:
+      0 -6px #ffefcd,
+      inset 0 1px #e9b358,
+      inset 0 -2px #ad6427,
+      0 1px #fff3ae;
+    text-shadow: 0 2px #36150e;
+  }
+  .resource-heading:has(.resource-total.long) {
+    background-image:
+      linear-gradient(90deg, transparent 39%, #40201c90 67%, transparent 83%),
+      url("/art/resource-dawn.svg");
+  }
+  .resource-heading .resource-symbol {
+    flex: none;
+    width: clamp(40px, 12.5vw, 56px);
+    height: auto;
+    image-rendering: pixelated;
+  }
+  .resource-heading .eyebrow {
+    color: #ffcf74;
+    font: 780 clamp(11px, 3.1vw, 14px) / 1.2 var(--body);
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+  }
+  .resource-heading h2.resource-total {
+    color: #fff3cd;
+    margin: 2px 0 0;
+    font: 790 clamp(21px, 6.35vw, 29px) / 1.06 var(--body);
+    letter-spacing: -0.025em;
+    text-shadow:
+      0 2px #34130f,
+      0 0 4px #481d13;
+    overflow-wrap: anywhere;
+  }
+  .resource-heading h2.resource-total.medium {
+    font-size: clamp(17px, 5.2vw, 23px);
+  }
+  .resource-heading h2.resource-total.long {
+    font-size: clamp(15px, 4vw, 18px);
+  }
+  .resource-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(7px, 2vw, 10px);
+    padding: var(--gutter);
+  }
+  .resource-body > * {
+    min-width: 0;
+    margin: 0;
+  }
+  .production,
+  .supply-status {
+    display: flex;
+    flex-flow: row wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink);
+    border: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    font-size: var(--line);
+    font-weight: 680;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .production {
+    flex-direction: row-reverse;
+    padding: 0 2px;
+  }
+  .production > strong,
+  .supply-status b {
+    color: #fffad4;
+    font-weight: 760;
+    font-size: clamp(13px, 4.05vw, 17px);
+    padding: 4px 10px;
+    border: 1px solid #3b4e14;
+    border-radius: 5px;
+    background: linear-gradient(#648629, #41671f);
+    box-shadow:
+      inset 0 2px #a2b95f,
+      inset 0 -2px #2f5016,
+      0 1px #fff5d0;
+    text-shadow: 0 1px #2b4615;
+  }
+  .resource-paper {
+    margin: 0;
+    padding: 8px var(--gutter);
+    color: var(--ink);
+    border: 1px solid var(--paper-edge);
+    border-radius: 5px;
+    box-shadow:
+      inset 0 2px #fff7da,
+      0 1px #fff9d1;
+    background: #fff5d39e;
+    font-size: var(--line);
+    line-height: 1.32;
+  }
+  p,
+  .harvest span {
+    display: block;
+    margin: 0;
+    font: 520 clamp(12px, 3.15vw, 13px) / 1.36 var(--body);
+    color: #694126;
+  }
+  .resource-paper p {
+    margin-top: 5px;
+  }
+  .book-pair,
+  .book-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+  .book-pair span {
+    color: #825025;
+    font-size: 0.94em;
+  }
+  .book-pair b {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--gain);
+    font-size: 1.12em;
+    text-align: right;
+  }
+  .book-pair img {
+    width: 21px;
+    height: 21px;
+  }
+  .book-row {
+    padding: 2px 0;
+    min-height: calc(var(--figure) + 4px);
+  }
+  .book-row span {
+    margin-right: auto;
+    min-width: 0;
+  }
+  .book-row img,
+  .supply-rates img {
+    object-fit: contain;
+    width: var(--figure);
+    height: var(--figure);
+    image-rendering: pixelated;
+    flex: none;
+  }
+  .book-row b {
+    color: #4a2d16;
+    font-weight: 780;
+    text-align: right;
+  }
+  .income-lines {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .income-lines .book-pair {
+    background: #ebbd6759;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 6px var(--gutter);
+    border-bottom: 1px solid var(--rule);
+    border-radius: 4px 4px 0 0;
+  }
+  .book-row + .book-row,
+  .supply-rates > div + div {
+    border-top: 1px solid #eed39b94;
+  }
+  .income-lines .book-total {
+    color: var(--gain);
+    border-radius: 0 0 4px 4px;
+    border-top: 1px solid var(--rule);
+    border-bottom: none;
+    background: #ffe3a366;
+  }
+  .book-row .bonus,
+  .bonus {
+    color: var(--gain);
+  }
+  .book-row .penalty,
+  .book-pair .penalty,
+  .penalty {
+    color: var(--loss);
+  }
+  .supply-link[data-granary] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) max-content auto;
+    gap: clamp(4px, 1.6vw, 9px);
+    padding: 7px 9px;
+    font-size: var(--line);
+    min-height: 41px;
+    line-height: 1.18;
+    text-align: left;
+  }
+  .supply-link .resource-symbol {
+    width: var(--figure);
+    height: var(--figure);
+  }
+  .supply-link .icon {
+    width: 16px;
+  }
+  .supply-meter {
+    margin: 9px 0 6px;
+    background: #754731;
+    box-shadow:
+      inset 0 2px #30170d75,
+      0 1px #fffce5;
+    border-radius: 4px;
+    border: 2px solid #58341d;
+    height: 12px;
+  }
+  .supply-meter i {
+    background: linear-gradient(#fff4a8 20%, #ffcf50 20% 75%, #ee9137 75%);
+    border-radius: 2px;
+  }
+  .supply-meter b {
+    height: 14px;
+    top: -3px;
+  }
+  .supply-scale {
+    position: static;
+    color: #71431c;
+    font-size: 0.95em;
+    font-weight: 650;
+    gap: 6px;
+  }
+  .supply-scale span:last-child {
+    position: static;
+    transform: none;
+    text-align: right;
+  }
+  .supply-rates {
+    gap: 0;
+  }
+  .supply-rates > div {
+    grid-template-columns: 1.2fr 1fr 1fr;
+    font-size: var(--line);
+    padding: 3px 0;
+  }
+  .supply-rates > div:first-child {
+    padding-top: 0;
+    border: none;
+    font-size: 0.94em;
+    font-weight: 700;
+    color: #805127;
+  }
+  .supply-rates > div:last-child {
+    padding-bottom: 0;
+  }
+  .supply-rates span:first-child {
+    text-align: left;
+  }
+  .supply-rates b {
+    color: var(--gain);
+  }
+  .granary-column {
+    display: contents;
+  }
+  .granary-column > p {
+    order: 1;
+  }
+  .granary-column > .food-presets {
+    margin: 0;
+  }
+  .harvest {
+    gap: 4px;
+  }
+  .harvest strong {
+    color: #693e18;
+  }
+  .stock-locate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .ledger-line {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .ledger-line strong {
+    grid-column: auto;
+    text-align: right;
+    max-width: 9ch;
+  }
+  .ledger-line:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+  .ledger-line:last-child {
+    padding-bottom: 0;
+  }
+  .power-example {
+    display: grid;
+    gap: 4px;
+  }
+  .quick {
+    font-size: var(--line);
+    font-weight: 620;
+    min-height: 40px;
+  }
+}
+#app #modal .resource-dialog.low {
+  .supply-status b {
+    background: linear-gradient(#ba4a2c, #992b1e);
+    box-shadow:
+      inset 0 2px #f17d46,
+      inset 0 -2px #79241e;
+    text-shadow: 0 1px #722117;
+    border-color: #772017;
+  }
+  .supply-rates b {
+    color: var(--loss);
+  }
+}
+#app
+  #modal
+  .resource-dialog:is(.stock-book, .growth-ledger)
+  .resource-heading
+  h2.resource-total.long {
+  font: 800 clamp(16px, 4.8vw, 23px) / 1.05 var(--title);
+  max-width: 13ch;
+}
+#app #modal:has(.stock-list .stock-row + .stock-row) {
+  width: min(670px, calc(100vw - 24px));
+}
+@media (max-width: 365px) {
+  #app #modal .resource-dialog {
+    .resource-heading .resource-symbol {
+      width: 38px;
+    }
+    .resource-body {
+      gap: 6px;
+      padding-block: 6px;
+    }
+    .income-lines .book-pair {
+      padding-block: 4px;
+    }
+    .book-row {
+      min-height: 21px;
+      padding-block: 0;
+    }
+    p,
+    .harvest span {
+      line-height: 1.28;
+    }
+    .reserve-guide p + p {
+      margin-top: 3px;
+    }
+    .reserve-guide {
+      padding-block: 6px;
+    }
+    .supply-link[data-granary] {
+      padding-inline: 5px;
+      font-size: 11.5px;
+    }
+    .book-row {
+      gap: 5px;
+    }
+  }
+}
+@media (max-height: 480px) and (min-width: 620px) {
+  #app #modal:has(.resource-dialog) {
+    width: min(745px, calc(100vw - 28px));
+    max-height: calc(100dvh - 18px);
+    scroll-padding-top: 55px;
+  }
+  #app #modal .resource-dialog {
+    --line: 12px;
+    --gutter: 9px;
+
+    .resource-heading {
+      min-height: 50px;
+      background-size: auto 120%;
+      padding-block: 4px;
+    }
+    .resource-heading .resource-symbol {
+      width: 37px;
+    }
+    .resource-heading h2.resource-total {
+      font-size: 21px;
+    }
+    .resource-heading .eyebrow {
+      font-size: 11px;
+    }
+    .resource-body {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px 10px;
+      align-items: start;
+      padding-block: 6px;
+    }
+    .income-lines .book-pair {
+      padding-block: 2px;
+    }
+    .book-row {
+      min-height: 20px;
+      padding-block: 0;
+    }
+    .production strong,
+    .supply-status b {
+      font-size: 14px;
+    }
+    p,
+    .harvest span {
+      font-size: 12px;
+    }
+    .income-lines {
+      grid-column: 2;
+      grid-row: 1 / span 3;
+    }
+    &[data-book="wood"] .income-lines {
+      grid-row: 1;
+    }
+    &[data-book="wood"] .supply-link {
+      grid-column: 2;
+      grid-row: 3;
+    }
+    &[data-book="wood"] .resource-body > p {
+      grid-column: 2;
+      grid-row: 2;
+    }
+    &[data-book="wood"] .resource-body > .resource-paper:not(.income-lines) {
+      grid-column: 1;
+      grid-row: 2 / span 2;
+    }
+    &[data-book="wood"] .production {
+      align-self: center;
+    }
+    &[data-book="clay"] .resource-paper {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+    }
+    .granary-column {
+      display: grid;
+      gap: 5px;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .granary-column:first-child {
+      gap: 3px;
+    }
+    .granary-column .supply-meter {
+      margin-block: 6px 3px;
+    }
+    .granary-column .supply-status b {
+      padding-block: 3px;
+    }
+    .granary-column .income-lines {
+      grid-area: auto;
+    }
+    .granary-column .resource-paper:not(.income-lines) {
+      padding-block: 4px;
+    }
+    .granary-column .supply-rates > div {
+      padding-block: 1px;
+    }
+    .granary-column :is(p, .harvest span) {
+      line-height: 1.24;
+    }
+    .resource-body > :is(.stock-list, .stock-intro, .power-lab, .menu-list) {
+      grid-column: 1 / -1;
+    }
+    .power-example {
+      grid-row: 2;
+    }
+    .power-example + .resource-paper {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+    }
+    .ledger-footer {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+    }
+  }
+}

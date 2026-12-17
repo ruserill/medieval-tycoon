@@ -1,4 +1,6 @@
 import detailMap from "./detail-map.png?url";
+import { flagTexture } from "./heraldry";
+import { Restoration } from "./restoration";
 import { GroundLayer } from "./ground-layer";
 import type { Motion } from "./frame-budget";
 import { BuildingPlayer } from "./building-player";
@@ -24,6 +26,7 @@ import {
 } from "./drawing";
 import {
   makeTextures,
+  singleManorTexture,
   drawRoad,
   drawTerrainDetails,
   drawFieldFences,
@@ -71,7 +74,6 @@ import {
   goldReserve,
   HOLD_DELAY,
   revealError,
-  manorArt,
 } from "./game";
 
 import { MILL_AXLE, MILL_SAIL_SIZE } from "./windmill-art";
@@ -256,6 +258,7 @@ export class ValleyScene extends Phaser.Scene {
   private objects?: Phaser.GameObjects.Container;
   private walkTime = 0;
   private ground = new GroundLayer(this);
+  private restoration = new Restoration();
   private buildings = new BuildingPlayer(this);
   public requestFrame?: (duration?: number) => void;
 
@@ -303,6 +306,7 @@ export class ValleyScene extends Phaser.Scene {
     overview: boolean,
     global?: boolean,
   ) => void;
+  public userZoomed?: () => void;
   public outsideAtlas?: () => void;
 
   constructor(
@@ -420,9 +424,7 @@ export class ValleyScene extends Phaser.Scene {
         if (a.isDown && b.isDown) {
           const distance = Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
           if (this.pinching && this.pinchDistance > 0)
-            this.setZoom(
-              (this.cameras.main.zoom * distance) / this.pinchDistance,
-            );
+            this.zoomBy(distance / this.pinchDistance);
           this.pinchDistance = distance;
           this.pinching = true;
           this.moved = true;
@@ -478,7 +480,7 @@ export class ValleyScene extends Phaser.Scene {
     this.input.on(
       "wheel",
       (_p: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) =>
-        this.setZoom(this.cameras.main.zoom * (dy > 0 ? 0.9 : 1.1)),
+        dy && this.zoomBy(dy > 0 ? 0.9 : 1.1),
     );
     this.scale.on("resize", () => {
       this.lastView = undefined;
@@ -593,7 +595,11 @@ export class ValleyScene extends Phaser.Scene {
     const s = this.state();
     const land = !tile.revealed;
     if (
-      land ? !canReveal(s, tile) : !isSettlement(tile) || !isConnected(s, tile)
+      land
+        ? !canReveal(s, tile)
+        : !isSettlement(tile) ||
+          !isConnected(s, tile) ||
+          !goldReserve(s, tile).available
     )
       return;
     const repeat = () => {
@@ -608,7 +614,12 @@ export class ValleyScene extends Phaser.Scene {
         return;
       onRepeat();
       this.select(tile, true);
-      if (land && (tile.revealed || revealError(s, tile))) return;
+      if (
+        land
+          ? tile.revealed || revealError(s, tile)
+          : !goldReserve(s, tile).available
+      )
+        return;
       this.repeatTimer = window.setTimeout(
         repeat,
         HOLD_DELAY / (s.powerTrial?.rapid ? 4 : 1),
@@ -775,7 +786,9 @@ export class ValleyScene extends Phaser.Scene {
     this.zoomChanged?.(zoom, true, this.globalAtlas);
   }
   public zoomBy(factor: number) {
-    if (this.ready) this.setZoom(this.cameras.main.zoom * factor);
+    if (!this.ready) return;
+    this.setZoom(this.cameras.main.zoom * factor);
+    this.userZoomed?.();
   }
   private setZoom(zoom: number, minZoom = Math.min(0.55, this.normalZoom)) {
     this.requestFrame?.(200);
@@ -814,6 +827,7 @@ export class ValleyScene extends Phaser.Scene {
     cam.centerOn((px - py) * W, (px + py) * H);
   }
   update(_time: number, delta: number) {
+    this.restoration.update(!this.overview && !this.still);
     if (!this.still) {
       this.walkTime += delta;
       this.buildings.update(this.walkTime);
@@ -1211,13 +1225,7 @@ export class ValleyScene extends Phaser.Scene {
           : Math.abs(t.x * 3 + t.y) % 4 === 0
             ? "meadow"
             : "";
-      if (t.building)
-        texture =
-          t.building === "road"
-            ? ""
-            : t.building === "manor"
-              ? manorArt(s)
-              : t.building;
+      if (t.building) texture = t.building === "road" ? "" : t.building;
       if (!texture) continue;
       if (t.terrain === "forest" && !t.building) texture = forestTexture(t);
       if (t.building === "quarry") texture = quarryTexture(t);
@@ -1230,6 +1238,7 @@ export class ValleyScene extends Phaser.Scene {
         this.textures.exists("tower-scout")
       )
         texture = "tower-scout";
+      texture = flagTexture(texture, s.banner);
       const mill =
         t.building === "windmill" &&
         !t.ruined &&
@@ -1237,6 +1246,8 @@ export class ValleyScene extends Phaser.Scene {
         !this.overview;
       if (mill) texture = "mill-base";
       const wide = isTownCentre(t) && townCells(s, t).length === 4;
+      if (!wide && t.building === "manor")
+        texture = singleManorTexture(this, s);
       const at = wide ? position(townMidpoint(s, t)) : p;
       const img = wide
         ? this.add
@@ -2032,6 +2043,12 @@ export class ValleyScene extends Phaser.Scene {
       this.still,
       this.objects,
     );
+  }
+  public restorePulse(t: Tile) {
+    if (!this.ready || this.overview || this.still) return;
+    const p = position(t);
+    this.restoration.add(this, p.x, p.y, t.revealed);
+    this.requestFrame?.(t.revealed ? 720 : 540);
   }
   public burst(t: Tile) {
     if (!this.ready || this.still) return;

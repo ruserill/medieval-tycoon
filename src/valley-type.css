@@ -293,7 +293,7 @@
   #app :is(#toast, #toast.visible),
   #app:has(#gems-card:not([hidden])) #toast {
     top: auto;
-    bottom: min(41dvh, 286px);
+    bottom: var(--above-card, min(41dvh, 286px));
     left: 50%;
     right: auto;
     width: max-content;
@@ -390,12 +390,12 @@
 /* In a short viewport, keep the map between two scrollable panels. */
 @media (max-height: 530px) {
   #app .topbar {
-    --bar-height: 56px;
-    --control: 39px;
-    --currency-icon: 30px;
-    --units: 15px;
+    --bar-height: 46px;
+    --control: 33px;
+    --currency-icon: 24px;
+    --units: 14px;
     --note: 10px;
-    --space: 6px;
+    --space: 5px;
   }
   #app .bottom-bar {
     padding: 6px 7px max(6px, env(safe-area-inset-bottom));
@@ -554,18 +554,6 @@
   #app .game-layout .inspector #tile-action .primary {
     flex-basis: 100%;
   }
-  #app .game-layout:not(.overview) .world .map-controls,
-  #app .game-layout:not(.demo) .journal:has(#upgrade) + .world .map-controls {
-    left: 8px;
-    bottom: 8px;
-    right: auto;
-    top: auto;
-    flex-direction: row;
-    padding: 2px;
-  }
-  #app .game-layout .map-controls i {
-    display: none;
-  }
   #app .game-layout #route-guide {
     left: 8px;
     max-width: var(--wing);
@@ -606,8 +594,5 @@
   #app .first-steps .inspector .town-base {
     margin-block: 4px;
     padding-block: 4px;
-  }
-  #app .game-layout:not(.overview) .map-controls {
-    bottom: 10px;
   }
 }

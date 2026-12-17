@@ -9,10 +9,11 @@ import {
   isMountain,
   MOUNTAIN_LEVEL,
   isCraft,
-  CRAFT_KEYS,
   CRAFTS,
   MATERIAL_NAME,
   forestOffer,
+  type ForestLevel,
+  plantableForests,
   forestKind,
   FORESTS,
   productivity,
@@ -70,6 +71,7 @@ import {
   capacity,
   coins,
   COSTS,
+  earthworksPlan,
   fieldsForStock,
   harvestsToStock,
   foodSupply,
@@ -117,6 +119,7 @@ import {
   villageProgress,
   villageStep,
   goldReserve,
+  CLICK_REFILL_PERCENT,
   recordedPresses,
   villageGoal,
   RANK_TWO_POWER,
@@ -175,6 +178,7 @@ import {
   percentLabel,
   resourceImage,
   resourceNames,
+  resourceHeading,
   amount,
   paymentAttrs,
   missingResources,
@@ -378,6 +382,10 @@ function housePanel(s: State, t: Tile, info: Info) {
   return `<div class="house-yield">${result}<span>${slots}${jobs}</span>${harvest}</div>`;
 }
 
+function lumberStorage() {
+  return `<b class="lumber-storage">${resourceImage("supplies")}Склад древесины <span>+${number(MILL_CAPACITY)}</span></b>`;
+}
+
 function productionPanel(s: State, t: Tile, b: "farm" | "lumber", info: Info) {
   const p = productionPreview(s, t, b, info);
   const cells: string[] = [];
@@ -416,6 +424,7 @@ function productionPanel(s: State, t: Tile, b: "farm" | "lumber", info: Info) {
   const shared = p.sources.length - p.fresh.length;
   return `<div class="production-panel"><div class="neighbours${radius > 1 ? " extended" : ""}" aria-hidden="true">${cells.join("")}</div><div>
     <strong>${output}</strong>
+    ${b === "lumber" ? lumberStorage() : ""}
     <span>${b === "farm" ? "Полей" : "Лесных клеток"} — ${p.fresh.length}${shared ? " · общих " + shared : ""}</span>
     <small>${!p.connected ? "Нужна дорога по стороне" : !p.sources.length ? (b === "farm" ? "Нет свободных лугов" : "Рядом нет леса") : b === "lumber" && p.food < 0 ? "Урожай уменьшится на " + rateNumber(-p.food) : s.improvements.homesteads ? "Работает без дороги" : "Дорога подключена"}</small>
     ${shared ? `<small>Общие ${b === "farm" ? "поля" : "клетки леса"} учитываются один раз. Работает более производительная ${b === "farm" ? "ферма" : "лесопилка"}.</small>` : ""}
@@ -447,42 +456,131 @@ function minePanel(
     <small>${effects.join(" · ")}</small></div>`;
 }
 
-function siteButton(s: State, t: Tile, b: Buildable) {
+function mineComparison(s: State, t: Tile, info: Info) {
+  const prior = isConnected(s, t, info.roads)
+    ? adjustedRate(goldMineYield(s, "mine", t.tier), info.supply.percent)
+    : 0;
+  const next = adjustedRate(goldMineYield(s, "royalMine"), info.supply.percent);
+  return `${rateNumber(prior)} → ${rateNumber(next)} золота / ${TICK_SECONDS} сек`;
+}
+
+function siteButton(
+  s: State,
+  t: Tile,
+  b: Buildable,
+  info: Info,
+  level: ForestLevel = 1,
+) {
+  const promotion = b === "royalMine" && t.building === "mine";
   const art =
     b === "quarry"
       ? quarryTexture(t)
       : b === "forest"
-        ? forestTexture(t, 1)
-        : b;
-  const title =
-    b === "road"
+        ? forestTexture(t, level)
+        : b === "tower" && s.improvements.scouts
+          ? "tower-scout"
+          : b;
+  const title = promotion
+    ? "Улучшить до королевской"
+    : b === "road"
       ? "Начать дорогу"
       : b === "forest"
-        ? "Посадить лес"
+        ? FORESTS[level].name
         : BUILDINGS[b].name;
-  const caption = isGoldMine(b)
-    ? `+${rateNumber(goldMineYield(s, b))} за ${TICK_SECONDS} сек · ${b === "royalMine" ? "без дороги" : "у дороги"}`
-    : b === "tower"
-      ? `Обзор · радиус ${towerRadius(s)}`
-      : b === "road" && t.terrain !== "grass"
-        ? "С расчисткой"
-        : "";
-  return `<button class="site-option" data-plan="${b}" id="plan-${b}">
+  const work = b === "road" ? earthworksPlan(s, [t]) : undefined;
+  const cost = work
+    ? coins(COSTS.road.gold + work.price)
+    : buildCost(s, b, level);
+  const caption = promotion
+    ? mineComparison(s, t, info)
+    : isGoldMine(b)
+      ? `+${rateNumber(goldMineYield(s, b))} за ${TICK_SECONDS} сек · ${b === "royalMine" ? "без дороги" : "у дороги"}`
+      : b === "tower"
+        ? `Обзор · радиус ${towerRadius(s)}`
+        : b === "road"
+          ? work?.price
+            ? work.hire
+              ? "С расчисткой и наймом"
+              : "С расчисткой"
+            : t.terrain === "forest"
+              ? "С вырубкой леса"
+              : t.terrain === "hill"
+                ? "С расчисткой"
+                : "Цена за клетку"
+          : b === "forest"
+            ? `+${rateNumber(adjustedRate(FORESTS[level].income, info.supply.percent))} золота / ${TICK_SECONDS} сек`
+            : b === "house"
+              ? info.housing.free
+                ? `+${HOUSE.residents} жителя у дороги`
+                : "Нет свободных мест"
+              : b === "farm"
+                ? `+${number(fieldYield(s))} еды с поля`
+                : b === "lumber"
+                  ? `Склад древесины +${number(MILL_CAPACITY)}`
+                  : b === "gemMine"
+                    ? `+${gemYield(t)} гем. в день`
+                    : isCraft(b)
+                      ? MATERIAL_NAME[CRAFTS[b].material] + " · у дороги"
+                      : "Украшение";
+  return `<button type="button" class="site-option" data-plan="${b}" ${b === "forest" ? `data-tree="${level}"` : ""} ${promotion ? paymentAttrs(buildError(s, t, b), cost) : ""}>
     <span class="site-art">${b === "road" ? '<img class="road-mark" src="/icons/tools/road.svg" alt=""/>' : `<img class="building-thumb" data-art="${art}" alt=""/>`}</span>
-    <span><strong>${title}</strong>${caption ? `<small>${caption}</small>` : ""}</span>
-    <span class="site-price">${b === "road" ? icon("arrow") : amount(buildCost(s, b), s)}</span>
+    <span><strong>${title}</strong><small>${caption}</small></span>
+    <span class="site-price">${amount(cost, s)}</span>
   </button>`;
 }
 
-export function siteMenu(s: State, t: Tile) {
-  return `<div class="eyebrow">УЧАСТОК · ${t.x} / ${t.y}</div><h2>Построить здесь</h2>
-    <div class="site-options">${sitePlans(s, t)
-      .map((b) => siteButton(s, t, b))
-      .join("")}</div>`;
+function siteOptions(s: State, t: Tile, info: Info, plans: Buildable[]) {
+  // Put the two road / growing actions first on a meadow. Forest ranks are
+  // separate quotes here and still share the toolbar's planting rules.
+  const sorted =
+    t.terrain === "grass"
+      ? [...plans].sort((a, b) => {
+          const order = (v: Buildable) =>
+            v === "road" ? 0 : v === "forest" ? 1 : 2;
+          return order(a) - order(b);
+        })
+      : plans;
+  return sorted.flatMap((b) =>
+    b === "forest"
+      ? plantableForests(s)
+          .reverse()
+          .map((level) => siteButton(s, t, b, info, level))
+      : [siteButton(s, t, b, info)],
+  );
 }
 
-export const pointGain = (n: number) =>
-  `+${n} ${n === 1 ? "очко" : n < 5 ? "очка" : "очков"}`;
+export function plantingMenu(s: State, t: Tile) {
+  return `<section class="planting-menu">
+    <div class="eyebrow">ЛЕСНИЧЕСТВО</div>
+    <h2>Какой лес посадить?</h2>
+    <div class="planting-options">${plantableForests(s)
+      .map((level) => {
+        const tree = FORESTS[level];
+        return `<button type="button" class="planting-card" data-plant="${level}">
+        <strong>${tree.name}</strong>
+        <img class="planting-art" data-art="${forestTexture(t, level)}" alt="${FOREST_CAPTIONS[level]}">
+        <span class="plant-income">${resourceImage("gold")}+${tree.income} золота</span>
+        <span class="plant-income">${resourceImage("wood")}+${rateNumber(timberYield(s))} древесины</span>
+        <span class="plant-price">${amount(buildCost(s, "forest", level), s)}</span>
+      </button>`;
+      })
+      .join("")}</div>
+    <p>Доход за ${TICK_SECONDS} сек до бонуса за еду. Для древесины нужна лесопилка. Выберите лес, затем свободный луг.</p>
+  </section>`;
+}
+
+export function quickSwitch(s: State, quick: boolean) {
+  return s.level >= 4
+    ? `<label class="quick"><input id="quick" type="checkbox" ${quick ? "checked" : ""}/> Быстрая стройка на нескольких клетках</label>`
+    : "";
+}
+
+export function siteMenu(s: State, t: Tile, quick: boolean) {
+  const options = siteOptions(s, t, stats(s), sitePlans(s, t));
+  return `<div class="eyebrow">УЧАСТОК · X ${t.x} · Y ${t.y}</div><h2>Построить здесь</h2>
+    ${quickSwitch(s, quick)}
+    <div class="site-options">${options.join("")}</div>`;
+}
 
 export function tilePanel(
   s: State,
@@ -491,6 +589,7 @@ export function tilePanel(
   info: Info,
   start?: Tile,
   sight?: RuinSight,
+  planting: ForestLevel = 1,
 ) {
   if (tool === "clear") {
     const crew = IMPROVEMENTS.earthworks;
@@ -664,6 +763,11 @@ export function tilePanel(
       tag = "Защищено от сноса";
       kicker = "ДОБЫЧА ЗОЛОТА";
       yieldPanel = minePanel(s, b, info, connected, t.tier);
+      if (
+        (tool === "inspect" || tool === "royalMine") &&
+        sitePlans(s, t).includes("royalMine")
+      )
+        detail = `<div class="site-options mine-promotion">${siteButton(s, t, "royalMine", info)}</div>`;
       description =
         b === "royalMine"
           ? "Добывает золото без дороги."
@@ -712,7 +816,9 @@ export function tilePanel(
         if (total) {
           detail = meter(
             left
-              ? `Развитие · +${villageStep(s, t)} за клик`
+              ? reserve.available
+                ? `Развитие · +${villageStep(s, t)} за клик`
+                : "Развитие · ждём золота"
               : "Шкала заполнена",
             done,
             total,
@@ -784,9 +890,10 @@ export function tilePanel(
       action = "tap";
       label = reserve.available
         ? `Собрать золото <span>+${number(settlementTapGold(s, t, info.villages))}${resourceImage("gold")}</span>`
-        : `Нажать <span>${pointGain(villageStep(s, t))}</span>`;
+        : `Запас пуст <span>+${reserve.refill} через <time id="refill-left">${TICK_SECONDS - Math.floor(s.tickMs / 1000)}</time> сек</span>`;
       if (!reserve.available)
-        description = `Сейчас нажатия дают только очки. Запас кликов с золотом пополняется каждые ${TICK_SECONDS} сек. Заряды супернажатий сохраняются.`;
+        description =
+          "Нажатия засчитываются только при сборе золота. Заряды супернажатий сохраняются.";
     } else {
       detail = `<div class="connection connected">${icon("check")}${connected ? "Связано с поместьем" : "Обзор без дороги"}</div>`;
     }
@@ -921,11 +1028,14 @@ export function tilePanel(
       }
       if (isMountain(t) && !plans.length && s.level < MOUNTAIN_LEVEL)
         description = "Пока строить на горе нельзя. Проведите дорогу в обход.";
-      if (plans.length)
-        detail +=
-          t.terrain === "grass"
-            ? `<button id="site-menu" class="secondary">${icon("plus")}Построить здесь · ${plans.length}</button>`
-            : `<div class="site-options">${plans.map((b) => siteButton(s, t, b)).join("")}</div>`;
+      if (plans.length) {
+        const options = siteOptions(s, t, info, plans);
+        const grass = t.terrain === "grass";
+        detail += `<div class="site-list${grass ? " meadow-plans" : ""}">
+          ${grass ? `<button type="button" id="site-menu" aria-haspopup="dialog"><span>Построить здесь · ${options.length}</span>${icon("arrow")}</button>` : ""}
+          <div class="site-options">${options.join("")}</div>
+        </div>`;
+      }
     }
     if (tool === "inspect" && info.fields.has(t)) {
       action = "demolish";
@@ -946,8 +1056,8 @@ export function tilePanel(
     ) {
       action = "build";
       label = tool === "forest" ? "Посадить лес" : "Построить";
-      cost = buildCost(s, tool);
-      error = buildError(s, t, tool);
+      cost = buildCost(s, tool, planting);
+      error = buildError(s, t, tool, false, planting);
       detail = `<strong class="planned">${BUILDINGS[tool].name}</strong>`;
       if (isCraft(tool)) {
         title = BUILDINGS[tool].name;
@@ -966,6 +1076,18 @@ export function tilePanel(
             : "Шахта займёт жилу навсегда. Снести её нельзя.";
         detail = "";
         if (onGold) yieldPanel = minePanel(s, tool, info, true);
+        if (cost.gems) label = "К покупке";
+      } else if (tool === "forest" && t.terrain === "grass") {
+        const tree = FORESTS[planting];
+        title = tree.name;
+        kicker = "ПОСАДКА ЛЕСА";
+        tag = FOREST_CAPTIONS[planting];
+        description =
+          "Золото поступает без дороги. Для древесины нужна лесопилка.";
+        detail = info.fields.has(t)
+          ? '<p class="hint">Посадка заменит пшеничное поле.</p>'
+          : "";
+        yieldPanel = `<div class="forest-yield"><div>${resourceImage("gold")}<b>+${rateNumber(adjustedRate(tree.income, info.supply.percent))} золота</b><span>/ ${TICK_SECONDS} сек</span></div></div>`;
         if (cost.gems) label = "К покупке";
       } else if (cost.gems && t.terrain === "grass") {
         title = BUILDINGS[tool].name;
@@ -1014,13 +1136,17 @@ export function tilePanel(
     yieldPanel = `<div class="forest-yield mill-yield"><div>${resourceImage("food")}<b>${active ? "С полей" : "Возможная прибавка"} +${rateNumber(bonus)}</b><span>/ ${TICK_SECONDS} сек</span></div>
       <small>${shared ? "Общие поля удваиваются один раз." : "Урожай ×2 · радиус " + WINDMILL_RADIUS + " клеток"}</small></div>`;
   }
+  const woodReward =
+    action === "clear" && t.terrain === "forest"
+      ? `<span class="clear-gain">${resourceImage("wood")}+${WOOD_PER_FOREST} древесины</span>`
+      : "";
   const actions =
     action === "demolish"
       ? `<button id="do-action" class="secondary demolish" data-action="demolish">${icon("remove")}${label}</button>`
       : action
         ? `
     ${cost ? `<div class="build-cost"><span>${action === "reveal" ? "ЗА НАЖАТИЕ" : "ЦЕНА"}</span><div>${amount(cost, s)}</div></div>` : ""}
-    <button id="do-action" class="primary" data-action="${action}" ${paymentAttrs(error, cost)}>${label}${action !== "tap" ? icon("arrow") : ""}</button>
+    <button id="do-action" class="primary" data-action="${action}" ${paymentAttrs((action === "tap" && t.goldClicks === 0) || error, cost)}>${label}${woodReward || (action !== "tap" ? icon("arrow") : "")}</button>
     ${error ? `<p class="action-hint">${error}</p>` : ""}`
         : "";
   const clearOption =
@@ -1080,19 +1206,24 @@ export function gemBuildingConfirmation(
   t: Tile,
   building: Buildable,
   price: number,
+  planting: ForestLevel = 1,
 ) {
+  const forest = building === "forest";
   const mine = building === "royalMine";
-  return `<div class="eyebrow">${mine ? "ЗОЛОТАЯ ЖИЛА" : "УКРАШЕНИЕ"} · ${t.x} / ${t.y}</div>
-    <h2>${BUILDINGS[building].name}</h2>
+  const promotion = mine && t.building === "mine";
+  const info = stats(s);
+  return `<div class="eyebrow">${forest ? "ПОСАДКА ЛЕСА" : promotion ? "УЛУЧШЕНИЕ ШАХТЫ" : mine ? "ЗОЛОТАЯ ЖИЛА" : "УКРАШЕНИЕ"} · X ${t.x} · Y ${t.y}</div>
+    <h2>${forest ? FORESTS[planting].name : BUILDINGS[building].name}</h2>
     <div class="decoration-offer">
-    <div class="clear-preview"><img data-art="${building}" alt=""/></div>
+    <div class="clear-preview">${promotion ? `<img data-art="mine" alt="Обычная шахта"/>${icon("arrow")}` : ""}<img data-art="${forest ? forestTexture(t, planting) : building}" alt=""/></div>
     <div class="clear-yield"><span>Цена ${gemCost(price)}</span>
       <span>В казне ${gemCost(s.gems.balance)}</span>
       <span>Останется ${gemCost(s.gems.balance - price)}</span></div></div>
-    ${stats(s).fields.has(t) ? '<p class="short">Здесь растёт пшеница. Украшение займёт поле и уменьшит урожай.</p>' : ""}
+    ${promotion ? `<p class="mine-comparison"><strong>${mineComparison(s, t, info)}</strong><br>Шахта на этой жиле станет королевской. Вернуть прежнюю шахту нельзя.</p>` : ""}
+    ${info.fields.has(t) ? '<p class="short">Здесь растёт пшеница. Участок перестанет давать урожай.</p>' : ""}
     <p class="hint">${mine ? `База · ${number(goldMineBase(s, building))} золота за ${TICK_SECONDS} сек. Работает без дороги. Снести шахту нельзя.` : "При сносе гемы не возвращаются."}</p>
     <div class="clear-buttons"><button id="decoration-cancel" class="secondary">Отмена</button>
-    <button id="decoration-confirm" class="primary">Купить за ${gemCost(price)}</button></div>`;
+    <button id="decoration-confirm" class="primary">${promotion ? "Улучшить" : "Купить"} за ${gemCost(price)}</button></div>`;
 }
 
 export function demolitionPanel(s: State, t: Tile) {
@@ -1215,14 +1346,14 @@ export function clearancePanel(s: State, t: Tile) {
   const enough = canAfford(s, cost);
   const effect =
     t.terrain === "forest"
-      ? "На свободном лугу можно снова посадить лес."
+      ? "Лес можно посадить заново."
       : mountains
         ? "Восстановить гору после сноса нельзя."
         : "На этом участке больше нельзя будет поставить дозорную башню.";
   return `<div class="eyebrow">РАСЧИСТКА · ${t.x} / ${t.y}</div>
     <h2>${clearLabel(t)}?</h2>
     <div class="clear-preview"><img data-art="${t.terrain === "forest" ? forestTexture(t) : mountains ? mountainTexture(t) : t.terrain}" alt=""/>${icon("arrow")}<img data-art="${income.food ? "field" : "grass0"}" alt=""/></div>
-    ${mountains ? "" : `<p>Разово <strong>${clearanceReward(s, plan)}</strong></p>`}
+    ${mountains ? "" : `<p class="clear-award">${resourceImage(plan.wood ? "wood" : "clay")}Разово <strong>${clearanceReward(s, plan)}</strong></p>`}
     <p>${effect} ${income.food ? "Ферма сразу засеет поле пшеницей." : "Здесь появится свободный луг."}</p>
     ${incomeChange(income)}
     ${plan.locked ? `<p class="short">${mountains ? "Снос горы" : "Наём землекопов"} с ${mountains ? MOUNTAIN_LEVEL : IMPROVEMENTS.earthworks.level}-го уровня столицы.</p>` : ""}
@@ -1242,17 +1373,6 @@ export function clearancePanel(s: State, t: Tile) {
     </div>`;
 }
 
-export const extraTools: Buildable[] = [
-  "house",
-  "tower",
-  "mine",
-  "royalMine",
-  "gemMine",
-  "farm",
-  "lumber",
-  ...DECORATIONS,
-  ...CRAFT_KEYS,
-];
 function buildingDescription(s: State, b: Buildable) {
   if (b === "house") {
     const { free, limit } = stats(s).housing;
@@ -1267,33 +1387,47 @@ function buildingDescription(s: State, b: Buildable) {
     const place = `На лугу${free ? ", дорога не нужна" : " у дороги"}. Вокруг ${side}×${side} клеток.`;
     return b === "farm"
       ? `${place} По ${number(fieldYield(s))} еды с поля до бонусов.`
-      : `${place} По ${number(timberYield(s))} ед. древесины с клетки леса. Склад +${MILL_CAPACITY}.`;
+      : `${place} По ${number(timberYield(s))} ед. древесины с клетки леса.`;
   }
   return BUILDINGS[b].description;
 }
-export function buildingsMenu(s: State, quick: boolean) {
-  return `<div class="eyebrow">МАСТЕРСКАЯ</div><h2>Постройки</h2>
-  ${s.level >= 4 ? `<label class="quick"><input id="quick" type="checkbox" ${quick ? "checked" : ""}/> Быстрая стройка одним нажатием по земле</label>` : ""}
-  ${stockLink(s)}
-  <div class="menu-list">${extraTools
-    .filter(
-      (b) =>
-        !isCraft(b) &&
-        ((b !== "gemMine" && b !== "royalMine") || s.level >= UNLOCK[b]),
-    )
-    .map(
-      (b) => `
-    ${b === "well" ? `<div class="eyebrow research-heading">Украшения${s.level >= UNLOCK.well ? " за гемы" : ""}</div>` : ""}
-    <button class="menu-row" data-build="${b}" ${s.level < UNLOCK[b] ? "disabled" : ""}>
-      <img class="building-thumb" data-art="${b}" alt=""/><span><strong>${BUILDINGS[b].name}</strong><small>${buildingDescription(s, b)}</small></span>
-      <span>${s.level < UNLOCK[b] ? "Ур. " + UNLOCK[b] : amount(buildCost(s, b), s)}</span>
-    </button>`,
-    )
-    .join("")}</div>
-    <div class="eyebrow research-heading">Знамя королевства</div>
-    <div class="banner-list">${(Object.keys(BANNERS) as Banner[]).map((id) => `<button data-banner="${id}" style="--cloth:${BANNERS[id][1]}" aria-pressed="${s.banner === id}">${icon("flag")}${BANNERS[id][0]}</button>`).join("")}</div>
-    <a class="album-link" target="_blank" rel="noopener" href="?gallery=towns">${icon("book")} Альбом поселений ${icon("arrow")}</a>`;
+export function realmStats(s: State) {
+  const info = stats(s);
+  // Older saves may have a total without a per-village breakdown.
+  const clicks = Math.max(
+    s.settlementTaps,
+    info.towns.reduce((sum, t) => sum + recordedPresses(t), 0),
+  );
+  const ranks = Object.values(s.improvements).reduce((sum, n) => sum + n, 0);
+  const row = (image: string, name: string, value: string) =>
+    `<div class="book-row">${resourceImage(image)}<span>${name}</span><b>${value}</b></div>`;
+  return `<section class="resource-dialog kingdom-report">
+    ${resourceHeading("tools/stats", "Статистика", "Уровень " + s.level)}
+    <div class="resource-body">
+      <div class="production"><span>Доход долины</span><strong>За ${TICK_SECONDS} сек</strong></div>
+      <div class="resource-paper">
+        ${row("gold", "Золото", "+" + rateNumber(info.income.gold))}
+        ${s.level >= UNLOCK.farm ? row("food", "Урожай", "+" + rateNumber(info.income.food)) : ""}
+        ${s.level >= UNLOCK.lumber ? row("wood", "Древесина", "+" + rateNumber(info.income.wood)) : ""}
+      </div>
+      <strong>Владения</strong>
+      <div class="resource-paper">
+        ${row("tools/inspect", "Открыто земель", number(s.explored))}
+        ${row("population", "Жители", number(info.population))}
+        ${row("road", "Деревни на связи", number(info.villages) + " из " + number(Math.max(0, info.towns.length - 1)))}
+        ${row("tools/forest", "Лесные клетки", number(info.forests))}
+        ${row("tools/improve", "Уровни улучшений", number(ranks))}
+        ${row("strength", "Клики по поселениям", number(clicks))}
+      </div>
+      ${stockLink(s)}
+    </div></section>`;
 }
+
+export function bannerPicker(s: State) {
+  return `<div class="eyebrow research-heading">Знамя королевства</div>
+    <div class="banner-list">${(Object.keys(BANNERS) as Banner[]).map((id) => `<button data-banner="${id}" style="--cloth:${BANNERS[id][1]}" aria-pressed="${s.banner === id}">${icon("flag")}${BANNERS[id][0]}</button>`).join("")}</div>`;
+}
+
 export function sightRange(s: State) {
   const n = ruinRadius(s);
   return n + (n === 1 ? " клетка" : " клетки");
@@ -1490,14 +1624,22 @@ export function strengthPanel(s: State, t: Tile) {
     additions.length > 1 || mults.length
       ? `${breakdown} → ${power}`
       : "Базовая сила 1";
-  return `<div class="resource-heading">${resourceImage("strength")}<div><div class="eyebrow">ОТКРЫТИЕ ЗЕМЕЛЬ</div><h2>Сила клика · ${power}</h2></div></div>
-    <div class="production"><strong>${formula}</strong> ${IMPROVEMENTS.strength.name} +${rank}</div>
-    <p>Очко разведки стоит ${landPointPrice(s.improvements.discount)} золота. Сила сокращает число нажатий при той же цене. На реке сила ×${trial?.river === false ? 1 : 2}, на холме ×${trial?.mountain === false ? 1 : 4}. Удерживайте клетку или кнопку для повтора. Золото за нажатие зависит от уровня выбранного поселения. Сила не меняет золото и очки развития поселения.</p>
-    <div class="power-example">${example}</div>
+  return `<section class="resource-dialog power-book">
+    ${resourceHeading("strength", "Сила клика", number(power))}
+    <div class="resource-body">
+    <div class="production"><strong>${formula}</strong><span>${IMPROVEMENTS.strength.name} +${rank}</span></div>
+    <div class="power-example resource-paper">${example}</div>
+    <div class="resource-paper">
+      <div class="book-row">${resourceImage("gold")}<span>Очко разведки</span><b>${landPointPrice(s.improvements.discount)} золота</b></div>
+      <div class="book-row">${resourceImage("tools/inspect")}<span>Сила на реке</span><b>×${trial?.river === false ? 1 : 2}</b></div>
+      <div class="book-row">${resourceImage("stone")}<span>Сила на холме</span><b>×${trial?.mountain === false ? 1 : 4}</b></div>
+      <p>Чем выше сила, тем меньше нажатий при той же цене. Удерживайте клетку или кнопку для повтора. Сила не меняет золото и очки развития поселения.</p>
+    </div>
     <label class="quick"><input id="land-total" type="checkbox" ${s.showLandTotal ? "checked" : ""}/> Показывать на карте остаток до открытия</label>
     ${studyHorizon(s) >= IMPROVEMENTS.strength.level ? `<div class="menu-list">${improvementRow(s, "strength")}</div>` : ""}
     ${studyHorizon(s) >= IMPROVEMENTS.masterStrength.level ? `<div class="menu-list">${improvementRow(s, "masterStrength")}</div>` : ""}
-    ${trial ? testPowerPanel(trial, power) : s.level >= GEM_LEVEL ? `<button class="secondary supply-link" data-open-gems>${resourceImage("gems")}Самоцветная кирка · +${s.gems.rank * GEM_STRENGTH_STEP} к силе ${icon("arrow")}</button>` : ""}`;
+    ${trial ? testPowerPanel(trial, power) : s.level >= GEM_LEVEL ? `<button class="secondary supply-link" data-open-gems>${resourceImage("gems")}Самоцветная кирка · +${s.gems.rank * GEM_STRENGTH_STEP} к силе ${icon("arrow")}</button>` : ""}
+    </div></section>`;
 }
 export const foodPresets = [0, 50, 100, 150] as const;
 export const presetStock = (normal: number, ratio: number) =>
@@ -1531,13 +1673,13 @@ function foodPanel(s: State, info: Info, demo: boolean) {
   const goal = target === normal ? "нормы" : "бонуса +" + maxBonus + "%";
   const tip =
     missing > 0
-      ? `Для ${goal} не хватает ${number(Math.ceil(missing))} еды за цикл. Освободите луга вокруг фермы или постройте ещё одну.`
+      ? `${stock >= target ? "Запас пока есть, но убывает. " : ""}Для ${goal} не хватает ${number(Math.ceil(missing))} еды за цикл. Освободите луга вокруг фермы или постройте ещё одну.`
       : stock < target
         ? `До ${goal} осталось собрать ${number(Math.ceil(target - stock))} еды. Урожая хватает.`
         : "Урожая хватает для максимального бонуса.";
   const reserve = foodReserve(s, income.food);
   const estimate = reserve
-    ? `При таком урожае из пустого амбара можно накопить около ${number(reserve)} еды.`
+    ? `С нуля можно накопить около ${number(reserve)} еды.`
     : "Урожая пока нет. Откройте луга у работающей фермы.";
   const scale = (100 * normal) / abundant;
   const fill = Math.min(100, (100 * stock) / abundant);
@@ -1552,16 +1694,20 @@ function foodPanel(s: State, info: Info, demo: boolean) {
           ? "Есть запас"
           : "Норма";
   const mood = percent < 0 ? "low" : percent > 0 ? "high" : "normal";
-  return `<section class="granary ${mood}">
-    <div class="resource-heading">${resourceImage("food")}<div><div class="eyebrow">ЗАПАС ЕДЫ · ${number(population)} ЖИТ.</div><h2>${number(stock)} <span>/ ${number(normal)}</span></h2></div></div>
+  return `<section class="resource-dialog granary ${mood}">
+    ${resourceHeading("food", "Запас еды", `${number(stock)} / ${number(normal)}`)}
+    <div class="resource-body">
+    <div class="granary-column">
+    <div class="resource-paper stores">
     <div class="supply-status"><strong>${state}</strong><b>Доход ${percentLabel(percent)}</b></div>
     <div class="supply-meter" role="meter" aria-label="Запас еды" aria-valuenow="${Math.min(stock, abundant)}" aria-valuemin="0" aria-valuemax="${abundant}" aria-valuetext="${stock} еды при норме ${normal}">
       <i style="width:${fill}%"></i><b style="left:${scale}%"></b>
     </div>
-    <div class="supply-scale"><span>0</span><span style="left:${scale}%">Норма ${number(normal)}</span><span>+${maxBonus}% от ${number(abundant)}</span></div>
+    <div class="supply-scale"><span>Норма ${number(normal)}</span><span>+${maxBonus}% от ${number(abundant)}</span></div>
+    </div>
     ${demo ? `<div class="food-presets"><div class="eyebrow">ПРОБНАЯ КАРТА · ЗАПАС ОТ НОРМЫ</div><div role="group" aria-label="Изменить запас еды">${foodPresets.map((ratio) => `<button data-food="${ratio}" aria-pressed="${stock === presetStock(normal, ratio)}">${ratio}%</button>`).join("")}</div></div>` : ""}
-    <div class="supply-rates">
-      <div><span>За 9 сек</span><span>Базовый доход</span><span>Сейчас</span></div>
+    <div class="supply-rates resource-paper">
+      <div><span>За 9 сек</span><span>База</span><span>Сейчас</span></div>
       ${(["gold", "wood"] as const)
         .filter((r) => r === "gold" || s.level >= UNLOCK.lumber)
         .map(
@@ -1570,10 +1716,56 @@ function foodPanel(s: State, info: Info, demo: boolean) {
         )
         .join("")}
     </div>
-    <div class="harvest"><strong>Урожай +${rateNumber(income.food)} · Порча −${loss}</strong>${s.level <= CHAPTER_LEVELS ? `<span id="harvest-estimate">${estimate}</span>` : ""}<span>${tip}</span></div>
-    <p>Норма — 1 еда на ${TEST_BALANCE.residentsPerFood} жителей. До сбора портится ${Math.round(decay * 100)}% запаса, потери округляются вниз. Еда нужна и для роста поместья.</p>
-    <p>${s.level === UNLOCK.farm ? "На этом уровне доход защищён. " : ""}С ${UNLOCK.farm + 1}-го уровня нехватка еды снижает доход максимум на ${TEST_BALANCE.shortagePenalty}%. Жители, урожай и золото за клик сохраняются.</p>
-  </section>`;
+    <p>Жителей — ${number(population)}. Норма — 1 еда на ${TEST_BALANCE.residentsPerFood} жителей. Порча — ${Math.round(decay * 100)}% запаса до сбора с округлением вниз.</p>
+    <p>${s.level === UNLOCK.farm ? "На этом уровне доход защищён. " : ""}С ${UNLOCK.farm + 1}-го уровня штраф за нехватку еды до ${TEST_BALANCE.shortagePenalty}%. Урожай и золото за клик сохраняются.</p>
+    </div>
+    <div class="granary-column">
+    <div class="harvest resource-paper">
+      <strong>Урожай +${rateNumber(income.food)} · Порча −${number(loss)}</strong>
+      ${s.level <= CHAPTER_LEVELS ? `<span id="harvest-estimate">${estimate}</span>` : ""}
+      <span>${tip}</span>
+    </div>
+    ${breakdown(info, "food")}
+    </div>
+    </div></section>`;
+}
+
+function resourceNote(s: State, id: keyof typeof resourceNames, info: Info) {
+  const { supply, timber, villages } = info;
+  switch (id) {
+    case "gold": {
+      const rate = tapGold(s, s.level, true, villages);
+      const network = rate - tapGold(s, s.level, true, 0);
+      const reserve = goldReserve(s, getTile(s, 0, 0)!);
+      return `<div class="resource-paper reserve-guide">
+        <div class="book-pair"><strong>Клик по замку</strong><b>${reserve.available ? `+${number(rate)} ${resourceImage("gold")}` : '<span class="penalty">Запас пуст</span>'}</b></div>
+        <p>За ${TICK_SECONDS} сек замок восстанавливает ${CLICK_REFILL_PERCENT.manor}% запаса кликов, деревня — ${CLICK_REFILL_PERCENT.village}%. Без запаса нет ни золота, ни очков.</p>
+        <p>${s.improvements.uniformTax ? "«Единая подать» даёт деревням ставку старшего поселения." : "В деревне ставка зависит от её уровня."}${network ? ` За связь с деревнями в ставке замка уже учтено +${number(network)}.` : ""}${s.improvements.collector ? " Королевская печать удваивает сумму." : ""}</p>
+      </div>`;
+    }
+    case "wood": {
+      const width = 2 * productionRadius(s, "lumber") + 1;
+      const limit = capacity(s, "wood");
+      const fill = limit ? Math.min(100, (100 * s.resources.wood) / limit) : 0;
+      return `<div class="resource-paper">
+        <div class="book-pair"><strong>Склад древесины</strong><b>${number(s.resources.wood)} / ${number(limit)}</b></div>
+        ${limit ? `<div class="supply-meter"><i style="width:${fill}%"></i></div>` : ""}
+        <div class="book-row"><img src="/icons/resources/lumber.png" alt=""><span>За лесопилку</span><b>+${number(MILL_CAPACITY)} мест</b></div>
+        ${s.improvements.racks ? `<div class="book-row">${resourceImage("supplies")}<span>Поленницы</span><b>+${number(s.improvements.racks * RACK_CAPACITY)} мест</b></div>` : ""}
+        <p>${!limit ? "Постройте лесопилку для постоянной заготовки. " : ""}Вырубка даёт +${WOOD_PER_FOREST} древесины за клетку даже при полном складе.</p>
+      </div>
+      <p>В зоне ${width}×${width} лесопилки собирают по ${number(timberYield(s))} ед. древесины с клетки до бонусов. Общий лес учитывается один раз. Всего клеток — ${number(timber.size)}.</p>`;
+    }
+    case "population":
+      return `<div class="resource-paper">
+        <div class="book-row"><img src="/icons/resources/village.png" alt=""><span>Подключено деревень</span><b>${number(villages)}</b></div>
+        <div class="book-row"><img src="/icons/resources/house.png" alt=""><span>За дом с дорогой</span><b>+${HOUSE.residents} жит.</b></div>
+        <p>Число жителей определяет запас еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}.</p>
+      </div>
+      <p>Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды. Золото приносят сами постройки.</p>`;
+    case "food":
+      return `<p>С уровня ${UNLOCK.farm} можно строить фермы. Пшеница растёт на свободных лугах вокруг фермы в квадрате ${s.improvements.farmRadius ? "5×5" : "3×3"}. Большой запас еды даёт до +${TEST_BALANCE.surplusBonus}% к доходу золота и древесины. До уровня ${UNLOCK.farm + 1} нехватка еды на доход не влияет.</p>`;
+  }
 }
 
 export function resourcePanel(
@@ -1582,19 +1774,27 @@ export function resourcePanel(
   demoFood = false,
 ) {
   const info = stats(s);
-  const { income, population, villages, timber, supply } = info;
+  const { income, population, supply } = info;
   if (id === "food" && s.level >= UNLOCK.farm)
-    return foodPanel(s, info, demoFood) + breakdown(info, id);
-  const hints = {
-    gold: `Столица даёт ${tapGold(s, s.level, true, villages)} золота за нажатие. ${s.improvements.uniformTax ? "Единая подать позволяет деревням собирать по ставке старшего поселения." : "В деревне ставка зависит от её собственного уровня."} Золотая полоска показывает запас нажатий. Он пополняется каждые 9 сек и полностью восстанавливается после повышения. Каждый уровень добавляет ${TEST_BALANCE.tapGoldPerLevel} золота. Первая подключённая деревня добавляет всем +25, вторая ещё +15. Столица получает ещё по 5 за каждую подключённую деревню.${s.improvements.collector ? " Королевская печать удваивает итоговую сумму." : ""}`,
-    wood: `${capacity(s, "wood") === 0 ? "Для постоянной заготовки древесины постройте лесопилку. " : ""}Лесопилка даёт ${number(timberYield(s))} ед. древесины за клетку леса в квадрате ${2 * productionRadius(s, "lumber") + 1}×${2 * productionRadius(s, "lumber") + 1} до бонусов. Сейчас таких клеток — ${timber.size}. Общий лес даёт древесину один раз, по лучшей лесопилке. Каждая лесопилка добавляет ${MILL_CAPACITY} мест на складе. Вырубка даёт +${WOOD_PER_FOREST} древесины за клетку даже при полном складе.${s.improvements.racks ? ` Поленницы дают ещё ${number(s.improvements.racks * RACK_CAPACITY)} мест.` : ""}`,
-    food: `С уровня ${UNLOCK.farm} можно строить фермы. Пшеница растёт на свободных лугах вокруг фермы в квадрате ${s.improvements.farmRadius ? "5×5" : "3×3"}. Большой запас еды даёт до +${TEST_BALANCE.surplusBonus}% к доходу золота и древесины. До уровня ${UNLOCK.farm + 1} нехватка еды на доход не влияет.`,
-    population: `В поместье живут ${number(info.manorPopulation)} человек. Подключено деревень — ${villages}. В них живут ${number(info.villagePopulation)} человек. Каждый подключённый дом даёт ещё ${HOUSE.residents} жителей. В домах живут ${info.housing.occupied.size * HOUSE.residents} человек. Золото приносят сами постройки. Число жителей определяет норму запаса еды. Сейчас норма — ${number(supply.normal)}, для бонуса +${TEST_BALANCE.surplusBonus}% нужно ${number(supply.abundant)}. Бонус действует с ${UNLOCK.farm}-го уровня. Жители не расходуют запасы и остаются в долине при нехватке еды.`,
-  };
-  return `<div class="resource-heading">${resourceImage(id)}<div><div class="eyebrow">${resourceNames[id]}</div><h2 class="resource-total">${number(id === "population" ? population : s.resources[id])}</h2></div></div>
-    ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за 9 сек</strong> ${id !== "gold" ? `Запас до ${number(capacity(s, id))}` : ""}</div>`}
-    ${breakdown(info, id)}<p>${hints[id]}</p>${stockLink(s)}
-    ${s.level >= UNLOCK.farm ? `<button class="secondary supply-link" data-granary>${resourceImage("food")}Запас ${number(supply.stock)} / ${number(supply.normal)} · Доход ${percentLabel(supply.percent)}${icon("arrow")}</button>` : ""}`;
+    return foodPanel(s, info, demoFood);
+  const total = id === "population" ? population : s.resources[id];
+  const effect = supply.percent < 0 ? "penalty" : "bonus";
+  return `<section class="resource-dialog" data-book="${id}">
+    ${resourceHeading(id, resourceNames[id], number(total))}
+    <div class="resource-body">
+      ${id === "population" ? "" : `<div class="production"><strong>+${rateNumber(income[id])} за ${TICK_SECONDS} сек</strong><span>${id === "wood" ? "Заготовка" : "Доход долины"}</span></div>`}
+      ${breakdown(info, id)}
+      ${resourceNote(s, id, info)}
+      ${stockLink(s)}
+      ${
+        s.level >= UNLOCK.farm
+          ? `<button class="secondary supply-link" data-granary>
+        ${resourceImage("food")}<span>Запас ${number(supply.stock)} / ${number(supply.normal)}</span>
+        <b class="${effect}">Доход ${percentLabel(supply.percent)}</b>${icon("arrow")}
+      </button>`
+          : ""
+      }
+    </div></section>`;
 }
 
 export function specialtyPanel(s: State, selected: Tile) {
@@ -1628,44 +1828,72 @@ export function workshopPanel(s: State, t: Tile) {
  <div class="clear-buttons"><button id="workshop-cancel" class="secondary">Отмена</button><button id="workshop-confirm" class="primary" ${paymentAttrs(o.error, o.cost)}>Улучшить</button></div>`;
 }
 
+const sourceLabels: Record<keyof Info["sources"], [string, string]> = {
+  manor: ["Поместье", resourceImage("crown")],
+  villages: ["Деревни", '<img src="/icons/resources/village.png" alt="">'],
+  houses: ["Дома", '<img src="/icons/resources/house.png" alt="">'],
+  woodland: ["Все открытые леса", resourceImage("tools/forest")],
+  mines: ["Золотые шахты", '<img src="/icons/resources/mine.png" alt="">'],
+  royalMines: [
+    "Королевские шахты",
+    '<img src="/icons/resources/royalMine.png" alt="">',
+  ],
+  fields: ["Пшеничные поля", resourceImage("food")],
+  fertile: [
+    "Плодородная почва",
+    '<img src="/icons/resources/fertile.png" alt="">',
+  ],
+  forests: ["Лесопилки", '<img src="/icons/resources/lumber.png" alt="">'],
+  chapel: ["Часовни", '<img src="/icons/resources/chapel.png" alt="">'],
+  windmill: ["Мельницы", '<img src="/icons/resources/windmill.png" alt="">'],
+  milling: ["Удвоение урожая", '<img src="/icons/studies/harvest.png" alt="">'],
+  upgrades: ["Улучшения производств", resourceImage("tools/improve")],
+  specialties: ["Занятия жителей", resourceImage("population")],
+  ledger: ["Книга сборщика", '<img src="/icons/studies/ledger.png" alt="">'],
+};
+
 function breakdown(info: Info, id: keyof Resources | "population") {
-  const lines: Array<[string, number]> = [];
+  const lines: Array<[string, string, number, string?]> = [];
   if (id === "population") {
     const villagePeople = info.villagePopulation;
     lines.push(
-      ["Поместье", info.manorPopulation],
-      ["Деревни", villagePeople],
-      ["Дома", info.population - info.manorPopulation - villagePeople],
+      [...sourceLabels.manor, info.manorPopulation],
+      [...sourceLabels.villages, villagePeople],
+      [
+        ...sourceLabels.houses,
+        info.population - info.manorPopulation - villagePeople,
+      ],
     );
   } else {
-    const labels: Record<keyof Info["sources"], string> = {
-      manor: "Поместье",
-      villages: "Деревни",
-      houses: "Дома",
-      woodland: "Все открытые леса",
-      mines: "Золотые шахты",
-      royalMines: "Королевские шахты",
-      fields: "Пшеничные поля",
-      fertile: "Плодородная почва",
-      forests: "Лесопилки",
-      chapel: "Часовни",
-      windmill: "Мельницы",
-      milling: "Удвоение урожая",
-      upgrades: "Улучшения производств",
-      specialties: "Занятия жителей",
-      ledger: "Книга сборщика",
-    };
-    for (const k of Object.keys(labels) as Array<keyof typeof labels>)
-      lines.push([labels[k], info.sources[k][id]]);
+    for (const k of Object.keys(sourceLabels) as Array<
+      keyof typeof sourceLabels
+    >)
+      lines.push([...sourceLabels[k], info.sources[k][id]]);
     if (id !== "food")
       lines.push([
         "Запас еды · " + percentLabel(info.supply.percent),
+        resourceImage("food"),
         info.income[id] - info.baseIncome[id],
+        info.supply.percent > 0 ? "bonus" : "penalty",
       ]);
   }
   const total = id === "population" ? info.population : info.income[id];
-  const rows = lines.filter(([, v]) => v !== 0);
-  return rows.length
-    ? `<section class="income-lines"><div class="eyebrow">${id === "population" ? "Расселение" : "Источники за 9 секунд"}</div>${rows.map(([name, qty]) => `<div><span>${name}</span><b>${qty < 0 ? "−" : "+"}${rateNumber(Math.abs(qty))}</b></div>`).join("")}<div><strong>Всего</strong><strong>${rateNumber(total)}</strong></div></section>`
-    : "";
+  const signed = (qty: number) => {
+    if (qty < 0 && qty > -0.5) return "− менее 1";
+    const sign = qty < 0 ? "−" : id === "population" ? "" : "+";
+    return sign + rateNumber(Math.abs(qty));
+  };
+  const rows = lines.filter(([, , v]) => v !== 0);
+  if (!rows.length) return "";
+  return `<section class="income-lines resource-paper">
+    <div class="book-pair"><strong>${id === "population" ? "Расселение" : id === "food" ? "Урожай" : "Источники"}</strong><span>${id === "population" ? "Жители" : `За ${TICK_SECONDS} сек`}</span></div>
+    ${rows
+      .map(
+        ([name, glyph, qty, mood]) => `<div class="book-row">
+      ${glyph}<span>${name}</span><b class="${mood ?? ""}">${signed(qty)}</b>
+    </div>`,
+      )
+      .join("")}
+    <div class="book-pair book-total"><strong>Всего</strong><b>${rateNumber(total)}</b></div>
+  </section>`;
 }

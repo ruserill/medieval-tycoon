@@ -9,6 +9,7 @@ import {
   CRAFTS,
   CRAFT_KEYS,
   FORESTS,
+  type ForestLevel,
   forCrafts,
   isCraft,
   nextForest,
@@ -37,6 +38,7 @@ import {
   canDemolish,
   isGoldSite,
   isGoldMine,
+  isRoyalMinePlot,
   isGemSite,
   surveySettlements,
   hasRoad,
@@ -191,7 +193,21 @@ export const UNLOCK: Record<Buildable, number> = {
 function chapterPrice(s: State, price: Price): Price {
   return s.level < WOOD_LEVEL && price.wood ? { ...price, wood: 0 } : price;
 }
-export const buildCost = (s: State, b: Buildable) => chapterPrice(s, COSTS[b]);
+const forestLevels = Object.keys(FORESTS).map(Number) as ForestLevel[];
+export function plantableForests(s: State) {
+  return forestLevels.filter((n) => FORESTS[n].unlock <= s.level);
+}
+export function buildCost(
+  s: State,
+  b: Buildable,
+  planting: ForestLevel = 1,
+): Price {
+  if (b === "forest" && planting !== 1) {
+    const { gold, gems } = FORESTS[planting];
+    return gems ? { ...coins(gold), gems } : coins(gold);
+  }
+  return chapterPrice(s, COSTS[b]);
+}
 export function restorationCost(s: State, b: Landmark) {
   const { gold, wood } = RESTORATION[b];
   return chapterPrice(s, { gold, wood, food: 0 });
@@ -320,17 +336,17 @@ export const canReplaceWithRoad = (t: Tile) =>
 // Show every unlocked use of this plot, even when the price or the road
 // is still missing. buildError checks those conditions again on purchase.
 export function sitePlans(s: State, t: Tile): Buildable[] {
-  if (
-    !t.revealed ||
-    t.building ||
-    t.partOf !== undefined ||
-    getTile(s, t.x, t.y) !== t
-  )
+  if (!t.revealed || t.partOf !== undefined || getTile(s, t.x, t.y) !== t)
     return [];
+  if (t.building) return canPromoteMine(s, t) ? ["royalMine"] : [];
   let options: Buildable[] = [];
   if (isMountain(t)) options = ["quarry"];
   else if (t.terrain === "vein")
-    options = isGemSite(t) ? ["gemMine"] : ["mine", "royalMine"];
+    options = isGemSite(t)
+      ? ["gemMine"]
+      : isRoyalMinePlot(s, t)
+        ? ["mine", "royalMine"]
+        : ["mine"];
   else if (t.terrain === "hill") {
     options = ["tower", "quarry"];
     if (!earthworksPlan(s, [t]).locked) options.push("road");
@@ -347,20 +363,38 @@ export function sitePlans(s: State, t: Tile): Buildable[] {
   } else if (t.terrain === "forest" && !roadSiteError(t)) options = ["road"];
   return options.filter((b) => UNLOCK[b] <= s.level);
 }
+// This is a one-way change of mine type, independent of the legacy
+// workshop tiers. The existing structure is never demolished or refunded.
+function canPromoteMine(s: State, t: Tile) {
+  return (
+    t.building === "mine" &&
+    t.partOf === undefined &&
+    s.level >= UNLOCK.royalMine &&
+    isRoyalMinePlot(s, t)
+  );
+}
 export function buildError(
   s: State,
   t: Tile,
   b: Buildable,
   replace = false,
+  planting: ForestLevel = 1,
 ): string | null {
-  if (s.level < UNLOCK[b]) return `Откроется на уровне ${UNLOCK[b]}.`;
+  if (b === "forest" && !forestLevels.includes(planting))
+    return "Неизвестный вид леса.";
+  const unlock = b === "forest" ? FORESTS[planting].unlock : UNLOCK[b];
+  if (s.level < unlock) return `Откроется на уровне ${unlock}.`;
   if (!t.revealed || getTile(s, t.x, t.y) !== t)
     return "Сначала исследуйте землю.";
   if (b === "road") {
     const error = roadSiteError(t);
     if (error) return error;
   }
-  if (t.building && !(replace && b === "road" && canReplaceWithRoad(t)))
+  if (
+    t.building &&
+    !(b === "royalMine" && canPromoteMine(s, t)) &&
+    !(replace && b === "road" && canReplaceWithRoad(t))
+  )
     return "На этой клетке уже есть постройка.";
   if (isMountain(t) && b !== "quarry") return roadSiteError(t);
   if (t.terrain === "water")
@@ -389,7 +423,10 @@ export function buildError(
     return "Выберите луг рядом с открытым лесом.";
   if (b === "tower" && t.terrain !== "hill") return "Поставьте башню на холме.";
   if (b === "gemMine" && !isGemSite(t)) return "Найдите самоцветную жилу.";
-  if (isGoldMine(b) && (t.terrain !== "vein" || isGemSite(t)))
+  if (
+    (b === "royalMine" && !isRoyalMinePlot(s, t)) ||
+    (isGoldMine(b) && (t.terrain !== "vein" || isGemSite(t)))
+  )
     return "Найдите золотую жилу.";
   if (
     (b === "forest" || b === "house" || DECORATIONS.some((d) => d === b)) &&
@@ -408,7 +445,9 @@ export function buildError(
         ? "Дом лишит соседей работы и снизит доход. Выберите другой луг."
         : "Доход упадёт из-за нехватки еды. Пополните запас или смените луг.";
   }
-  const cost = buildCost(s, b);
+  const cost = buildCost(s, b, planting);
+  if (!canAfford(s, cost) && b === "forest")
+    return cost.gems ? PAYMENT_ERROR.forestGems : PAYMENT_ERROR.forestGold;
   if (!canAfford(s, cost))
     return cost.gems ? PAYMENT_ERROR.decoration : PAYMENT_ERROR.build;
   return null;
@@ -418,14 +457,15 @@ export function build(
   t: Tile,
   b: Buildable,
   replace = false,
+  planting: ForestLevel = 1,
 ): string | null {
-  const error = buildError(s, t, b, replace);
+  const error = buildError(s, t, b, replace, planting);
   if (error) return error;
   if (b === "road") {
     const blocked = prepareGround(s, [t]);
     if (blocked) return blocked;
   }
-  pay(s, buildCost(s, b));
+  pay(s, buildCost(s, b, planting));
   delete t.fallow;
   delete t.tier;
   delete t.ruined;
@@ -433,6 +473,7 @@ export function build(
   if (b === "forest") {
     t.terrain = "forest";
     t.planted = true;
+    if (planting !== 1) t.forestLevel = planting;
   } else {
     t.building = b;
     delete t.planted;
@@ -882,14 +923,17 @@ export function tapGold(
     burstMultiplier(s)
   );
 }
+export const CLICK_REFILL_PERCENT = { manor: 30, village: 50 } as const;
+
 export function goldReserve(s: State, t: Tile) {
   const town = townCentre(s, t);
   const capital = town.building === "manor";
   const level = capital ? s.level : (town.rank ?? 1);
   const max = capital ? Math.min(150, 45 + level) : Math.min(50, 10 + level);
-  const refill = capital
-    ? 5 + Math.round((15 * level) / 100)
-    : 1 + Math.round((5 * level) / 100);
+  // Refill from capacity, not the missing balance. Round only once per
+  // cycle so a background catch-up matches the same number of live ticks.
+  const percent = CLICK_REFILL_PERCENT[capital ? "manor" : "village"];
+  const refill = Math.round((max * percent) / 100);
   return { max, refill, available: town.goldClicks ?? max };
 }
 
@@ -903,7 +947,7 @@ export function settlementTapGold(s: State, t: Tile, villages?: number) {
 // The land tool's strength is never a multiplier on settlement progress.
 export const villageStep = (s: State, t?: Tile) =>
   (s.improvements.training ? 3 : 1) *
-  (t && townCentre(s, t).goldClicks === 0 ? 1 : burstMultiplier(s));
+  (t && townCentre(s, t).goldClicks === 0 ? 0 : burstMultiplier(s));
 export function villageNeed(s: State, t: Tile) {
   const town = townCentre(s, t);
   const rank = town.rank ?? 1;
@@ -915,8 +959,8 @@ export function villageProgress(s: State, t: Tile) {
   t = townCentre(s, t);
   const total = villageNeed(s, t);
   const done = Math.min(total, t.taps ?? 0);
-  // Estimate taps without waiting for another production tick. A final
-  // super tap still yields the full multiplier on a partial reserve.
+  // Only paid presses count. Future presses may require a refill first,
+  // but a final super tap still yields its full multiplier on a partial bar.
   const units = Math.ceil((total - done) / (s.improvements.training ? 3 : 1));
   const multi = burstMultiplier(s);
   const boosts =
@@ -924,7 +968,6 @@ export function villageProgress(s: State, t: Tile) {
       ? 0
       : Math.min(
           Math.ceil(units / multi),
-          Math.ceil(goldReserve(s, t).available / multi),
           s.powerTrial ? Infinity : s.gems.charges,
         );
   return { total, done, left: boosts + Math.max(0, units - boosts * multi) };
@@ -963,16 +1006,17 @@ export function tapSettlement(
     return "Сначала соедините деревню с поместьем.";
   t = townCentre(s, t);
   const { available } = goldReserve(s, t);
+  // An exhausted settlement can still be selected. No wallet, task,
+  // lifetime or daily counter changes until a press actually yields gold.
+  if (!available) return null;
   const step = villageStep(s, t);
-  if (available > 0) {
-    collectGold(
-      s,
-      settlementTapGold(s, t, report?.villages ?? connectedVillages(s, roads)),
-    );
-    t.goldClicks = Math.max(0, available - burstMultiplier(s));
-    s.gems.taps = Math.min(MAX_ACTIVITY.taps, s.gems.taps + step);
-    consumeCharge(s);
-  }
+  collectGold(
+    s,
+    settlementTapGold(s, t, report?.villages ?? connectedVillages(s, roads)),
+  );
+  t.goldClicks = Math.max(0, available - burstMultiplier(s));
+  s.gems.taps = Math.min(MAX_ACTIVITY.taps, s.gems.taps + step);
+  consumeCharge(s);
   // A task is a threshold against lifetime progress, never a new wallet.
   // Freeze bonuses at the time of each press. Neither a promotion nor
   // a day change spends points. One physical press still counts once.
@@ -1415,5 +1459,3 @@ export function upgrade(s: State, now = s.lastSaved): string | null {
   if (s.level === 10) s.gems.shop.levelTenAt ??= now;
   return null;
 }
-
-export const manorArt = (s: State) => `manor${Math.min(9, s.level)}`;

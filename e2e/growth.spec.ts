@@ -301,7 +301,7 @@ test("growth demo respects the release limit or shows the first stone cost in th
   await expect(page.locator(".stock-row")).toHaveCount(1);
   await page.locator("[data-workplace=quarry]").click();
   await expect(page.locator("#tile-title")).toHaveText("Каменоломня");
-  await page.locator("#center").click();
+  await page.keyboard.press("0");
   await page.locator("#do-action").click();
   await page.locator("[data-ledger=manor]").click();
   await expect(
@@ -438,9 +438,9 @@ test("stock and currency controls line up without clipping on small phones and w
               ".topbar .brand",
               "#gems-card",
               "button.gold",
+              "#quick-strength",
               "#resources-toggle",
               "#help",
-              "#settings",
             ]
               .map(el)
               .filter((e) => e.clientWidth > 0);

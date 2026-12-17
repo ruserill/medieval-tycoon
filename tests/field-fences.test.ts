@@ -54,20 +54,36 @@ describe("field fences", () => {
     expect(fieldFenceMask(s, at(2, 1), after)).toBe(0);
   });
 
-  it("leaves road and bridge entrances open and keeps fences beside the entire town", () => {
+  it("fences both sides of a road through wheat and leaves the barn entrance clear", () => {
     const { s, at } = farmyard();
-    const field = at(1, 0),
-      entrance = at(2, 0);
+    s.improvements.farmRadius = 1;
+    for (const x of [1, 2, 3]) at(x, 0).building = "road";
     const { fields } = stats(s);
-    expect(fieldFenceMask(s, field, fields)).toBe(1);
-    for (const kind of ["road", "bridge"] as const) {
-      entrance.building = kind;
-      entrance.revealed = true;
-      expect(fieldFenceMask(s, field, fields)).toBe(0);
-      entrance.revealed = false;
-      expect(fieldFenceMask(s, field, fields)).toBe(1);
+    for (const x of [1, 2]) {
+      expect(fieldFenceMask(s, at(x, -1), fields) & 4).toBe(4);
+      expect(fieldFenceMask(s, at(x, 1), fields) & 8).toBe(8);
+      expect(fieldFenceMask(s, at(x, 0), fields)).toBe(0);
     }
+    expect(fieldFenceMask(s, at(0, 0), fields)).toBe(0);
   });
+
+  it.each(["road", "bridge"] as const)(
+    "keeps the entire field boundary beside a %s",
+    (kind) => {
+      const { s, at } = farmyard();
+      for (const [bit, [dx, dy]] of directions.entries()) {
+        for (const k of [-1, 0, 1]) {
+          const next = at(dx * 2 + k * dy, dy * 2 + k * dx);
+          next.building = kind;
+          if (kind === "bridge") next.terrain = "water";
+          const field = at(dx + k * dy, dy + k * dx);
+          expect(fieldFenceMask(s, field, stats(s).fields) & (1 << bit)).toBe(
+            1 << bit,
+          );
+        }
+      }
+    },
+  );
 
   it.each(["village", "manor"] as const)(
     "fences all eight edges next to a 2×2 %s",

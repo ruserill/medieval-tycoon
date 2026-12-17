@@ -6,7 +6,13 @@ import { type Point, type Ctx, poly, ellipse, line } from "./drawing";
 import { countryTextures } from "./countryside-art";
 import { paintKnoll } from "./quarry-art";
 import { makeRuins } from "./ruins";
-import { paintFigures, pixelKit, ruinedHut } from "./pixel-sprites";
+import { BANNERS, type State } from "./world";
+import {
+  paintFigures,
+  paintCapital,
+  pixelKit,
+  ruinedHut,
+} from "./pixel-sprites";
 import { paintLandTextures } from "./pixel-terrain";
 import { paintMist, mistFrame } from "./mist";
 export { drawTerrainDetails, drawRoad, drawFieldFences } from "./pixel-terrain";
@@ -362,13 +368,105 @@ function fence(c: Ctx, x: number, y: number, length: number) {
   );
 }
 
-// The single-cell manor sprites are legacy thumbnails. Full-size 2×2 towns
-// use the player's actual level and are created lazily by townTexture().
-const manorMiniatures = 9;
+// Single-cell manors can remain on old crowded maps. Only draw a
+// miniature if such a map is loaded, and cache it by rank and banner.
+export function singleManorTexture(scene: Phaser.Scene, s: State) {
+  const level = Math.min(9, s.level);
+  const name = `manor${level}-${s.banner}`;
+  if (!scene.textures || scene.textures.exists(name)) return name;
+  const draw = pixelKit(scene);
+  const scale = draw ? 0.65 : 2;
+  const tex = scene.textures.createCanvas(name, 200 * scale, 220 * scale)!;
+  const c = tex.context;
+  const colour = BANNERS[s.banner][1];
+  if (draw) {
+    const [x, y] = footings.manor;
+    c.translate(Math.round(x * scale), Math.round(y * scale));
+    c.scale(scale, scale);
+    paintCapital(c, draw, level, colour);
+    tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  } else {
+    c.scale(scale, scale);
+    paintLegacyManor(c, level, colour);
+  }
+  tex.refresh();
+  return name;
+}
+
+function paintLegacyManor(c: Ctx, level: number, colour: string) {
+  yard(c, "manor", 58, "#c5bb91");
+  if (level >= 5) house(c, 100, 161, 0.72 + (level - 5) * 0.1, "#697d76", true);
+  if (level >= 6) house(c, 67, 174, 0.68, "#a34935", true);
+  if (level >= 7) house(c, 131, 173, 0.72, "#697d76", true);
+  if (level >= 2) house(c, 121, 175, 0.85, "#957450", level >= 3);
+  house(c, 91, 190, 1.15, "#b36b4e", level >= 3);
+  if (level >= 4) house(c, 65, 185, 0.65, "#b36b4e", true);
+  if (level >= 8) {
+    poly(
+      c,
+      [
+        [53, 169],
+        [91, 188],
+        [91, 200],
+        [53, 181],
+      ],
+      "#d7cdb5",
+    );
+    poly(
+      c,
+      [
+        [91, 188],
+        [138, 165],
+        [138, 177],
+        [91, 200],
+      ],
+      "#aba68e",
+    );
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = "#eae1c9";
+      c.fillRect(54 + i * 6, 166 + i * 3, 4, 7);
+      c.fillStyle = "#bdbba7";
+      c.fillRect(94 + i * 8, 182 - i * 4, 5, 8);
+    }
+    if (level >= 9) house(c, 104, 197, 0.6, "#6f7a75", true);
+  }
+  tree(c, 139, 184, 0.7, 1);
+  fence(c, 47, 177, 24);
+  // Start the pole on a roof ridge at every level, including the cottage.
+  const flagX = level < 5 ? 92 : 101;
+  const ridge =
+    level < 3
+      ? 116
+      : level < 5
+        ? 88
+        : Math.round(161 - (0.72 + (level - 5) * 0.1) * 89);
+  const finial = ridge - 34;
+  line(
+    c,
+    [
+      [flagX, ridge],
+      [flagX, finial],
+    ],
+    "#786d51",
+    2,
+  );
+  poly(
+    c,
+    [
+      [flagX + 1, finial + 1],
+      [flagX + 22, finial + 5],
+      [flagX + 15, finial + 11],
+      [flagX + 1, finial + 10],
+    ],
+    colour,
+  );
+  ellipse(c, flagX, finial, 2, 2, "#e4c876");
+}
+
 export function makeTextures(scene: Phaser.Scene) {
   makePeopleSheet(scene);
   const draw = pixelKit(scene);
-  if (draw) paintFigures(scene, draw, footings, manorMiniatures);
+  if (draw) paintFigures(scene, draw, footings);
   function texture(
     name: string,
     width: number,
@@ -429,78 +527,6 @@ export function makeTextures(scene: Phaser.Scene) {
     tree(c, 113, 149, 0.55, 1);
     fence(c, 31, 141, 25);
   });
-  for (let level = 1; level <= manorMiniatures; level++) {
-    texture(`manor${level}`, 200, 220, (c) => {
-      yard(c, "manor", 58, "#c5bb91");
-      if (level >= 5)
-        house(c, 100, 161, 0.72 + (level - 5) * 0.1, "#697d76", true);
-      if (level >= 6) house(c, 67, 174, 0.68, "#a34935", true);
-      if (level >= 7) house(c, 131, 173, 0.72, "#697d76", true);
-      if (level >= 2) house(c, 121, 175, 0.85, "#957450", level >= 3);
-      house(c, 91, 190, 1.15, "#b36b4e", level >= 3);
-      if (level >= 4) house(c, 65, 185, 0.65, "#b36b4e", true);
-      if (level >= 8) {
-        poly(
-          c,
-          [
-            [53, 169],
-            [91, 188],
-            [91, 200],
-            [53, 181],
-          ],
-          "#d7cdb5",
-        );
-        poly(
-          c,
-          [
-            [91, 188],
-            [138, 165],
-            [138, 177],
-            [91, 200],
-          ],
-          "#aba68e",
-        );
-        for (let i = 0; i < 6; i++) {
-          c.fillStyle = "#eae1c9";
-          c.fillRect(54 + i * 6, 166 + i * 3, 4, 7);
-          c.fillStyle = "#bdbba7";
-          c.fillRect(94 + i * 8, 182 - i * 4, 5, 8);
-        }
-        if (level >= 9) house(c, 104, 197, 0.6, "#6f7a75", true);
-      }
-      tree(c, 139, 184, 0.7, 1);
-      fence(c, 47, 177, 24);
-      // Start the pole on a roof ridge at every level, including the cottage.
-      const flagX = level < 5 ? 92 : 101;
-      const ridge =
-        level < 3
-          ? 116
-          : level < 5
-            ? 88
-            : Math.round(161 - (0.72 + (level - 5) * 0.1) * 89);
-      const finial = ridge - 34;
-      line(
-        c,
-        [
-          [flagX, ridge],
-          [flagX, finial],
-        ],
-        "#786d51",
-        2,
-      );
-      poly(
-        c,
-        [
-          [flagX + 1, finial + 1],
-          [flagX + 22, finial + 5],
-          [flagX + 15, finial + 11],
-          [flagX + 1, finial + 10],
-        ],
-        "#d7b858",
-      );
-      ellipse(c, flagX, finial, 2, 2, "#e4c876");
-    });
-  }
   texture(
     "hill",
     112,

@@ -50,11 +50,11 @@ function presses(s: State, t: Tile, count: number) {
 }
 describe("independent settlement reserves and cumulative town objectives", () => {
   it.each([
-    { purse: 0, training: 0, charge: false, first: 15385, second: 1865 },
-    { purse: 8, training: 0, charge: false, first: 21305, second: 2585 },
-    { purse: 0, training: 1, charge: false, first: 15385, second: 1865 },
-    { purse: 0, training: 0, charge: true, first: 16225, second: 3700 },
-    { purse: 0, training: 1, charge: true, first: 16225, second: 3700 },
+    { purse: 0, training: 0, charge: false, first: 15385, second: 5395 },
+    { purse: 8, training: 0, charge: false, first: 21305, second: 7555 },
+    { purse: 0, training: 1, charge: false, first: 15385, second: 5395 },
+    { purse: 0, training: 0, charge: true, first: 16225, second: 6750 },
+    { purse: 0, training: 1, charge: true, first: 16225, second: 6750 },
   ])(
     "pays only the eligible presses in two series of 501 ($purse, $training, $charge)",
     ({ purse, training, charge, first, second }) => {
@@ -75,32 +75,34 @@ describe("independent settlement reserves and cumulative town objectives", () =>
       expect(pool()).toEqual([0, 0, charge ? 10 : 14]);
       expect(s.gems.taps).toBe((charge ? 80 : 74) * multi);
       expect(s.gems.charges).toBe(charge ? 34 : 50);
-      expect([home, a, b].map((t) => t.presses)).toEqual([250, 250, 1]);
-      expect([home, a, b].map((t) => t.taps)).toEqual(
-        (charge ? [294, 266, 5] : [250, 250, 1]).map((n) => n * multi),
+      expect([home, a, b].map((t) => t.presses)).toEqual(
+        charge ? [11, 4, 1] : [55, 18, 1],
       );
-      expect(s.settlementTaps - previous).toBe(501);
-      expect(villageProgress(s, a).left).toBe(0);
+      expect([home, a, b].map((t) => t.taps)).toEqual(
+        (charge ? [55, 20, 5] : [55, 18, 1]).map((n) => n * multi),
+      );
+      expect(s.settlementTaps - previous).toBe(charge ? 16 : 74);
+      expect(villageProgress(s, a).left).toBeGreaterThan(0);
       advance(s, 8.999);
       expect(pool()[0]).toBe(0);
       advance(s, 0.001);
-      expect(pool()).toEqual([7, 1, charge ? 11 : 15]);
+      expect(pool()).toEqual([17, 9, 15]);
       expect(series()).toBe(second);
-      expect(s.gems.taps).toBe((charge ? 100 : 83) * multi);
-      expect(s.gems.charges).toBe(charge ? 30 : 50);
-      expect(s.settlementTaps - previous).toBe(1002);
-      expect(pool()).toEqual([0, 0, charge ? 6 : 14]);
+      expect(s.gems.taps).toBe((charge ? 115 : 101) * multi);
+      expect(s.gems.charges).toBe(charge ? 27 : 50);
+      expect(s.settlementTaps - previous).toBe(charge ? 23 : 101);
+      expect(pool()).toEqual([0, 0, charge ? 10 : 14]);
       const loaded = parseSave(serialize(s))!;
       expect(loaded).toBeTruthy();
       expect(loaded.chargeMode).toBeUndefined();
       expect(at(loaded, -4, 3)).toMatchObject({
-        presses: 500,
-        taps: a.taps,
+        presses: charge ? 6 : 27,
+        taps: (charge ? 30 : 27) * multi,
         goldClicks: 0,
       });
       expect(at(loaded)).toMatchObject({
-        presses: 500,
-        taps: home.taps,
+        presses: charge ? 15 : 72,
+        taps: (charge ? 75 : 72) * multi,
         goldClicks: 0,
       });
     },
@@ -115,6 +117,11 @@ describe("independent settlement reserves and cumulative town objectives", () =>
     expect(presses(s, a, 2)).toBe(1000);
     expect(a.taps).toBe(30);
     expect(presses(s, a, 56)).toBe(100);
+    expect(a).toMatchObject({ presses: 3, taps: 33, goldClicks: 0 });
+    for (let i = 0; i < 5; i++) {
+      advance(s, 18);
+      expect(presses(s, a, 11)).toBe(1100);
+    }
     expect(a).toMatchObject({ presses: 58, taps: 198, goldClicks: 0 });
     expect(home.presses).toBeUndefined();
     expect(b.presses).toBeUndefined();
@@ -149,20 +156,44 @@ describe("independent settlement reserves and cumulative town objectives", () =>
     s.improvements.training = 1;
     s.gems.charges = 100;
     s.chargeMode = true;
-    expect(villageProgress(s, a)).toEqual({ total: 200, done: 0, left: 51 });
+    expect(villageProgress(s, a)).toEqual({ total: 200, done: 0, left: 14 });
     expect(presses(s, a, 4)).toBe(3200);
     expect(a.taps).toBe(60);
     expect(goldReserve(s, a).available).toBe(0);
+    const exhausted = serialize(s);
     expect(presses(s, a, 46)).toBe(0);
-    expect(villageProgress(s, a).left).toBe(1);
-    expect(presses(s, a, 1)).toBe(0);
-    expect(goalMet(villageGoal(s, a)!)).toBe(true);
+    expect(serialize(s)).toEqual(exhausted);
+    expect(villageProgress(s, a).left).toBe(10);
+    expect(goalMet(villageGoal(s, a)!)).toBe(false);
     expect(s.gems.charges).toBe(96);
     expect(s.gems.taps).toBe(60);
     advance(s, 9);
     expect(presses(s, a, 1)).toBe(800);
     expect(s.gems.charges).toBe(95);
-    expect(a.taps).toBe(216);
+    expect(a.taps).toBe(75);
+  });
+  it("restores 30% of the castle and 50% of each village capacity every 9 seconds", () => {
+    const { s, home, a, b } = capitalAndVillages();
+    const castle = [14, 14, 14, 15, 15, 15, 16, 16, 16, 17, 17];
+    const village = [6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11];
+    for (let i = 0; i < 11; i++) {
+      s.level = a.rank = i + 1;
+      home.goldClicks = a.goldClicks = 0;
+      b.goldClicks = 14;
+      s.tickMs = 0;
+      advance(s, 8.999);
+      expect([home.goldClicks, a.goldClicks, b.goldClicks]).toEqual([0, 0, 14]);
+      advance(s, 0.001);
+      expect([home.goldClicks, a.goldClicks, b.goldClicks]).toEqual([
+        castle[i],
+        village[i],
+        undefined,
+      ]);
+      advance(s, 9);
+      expect(a.goldClicks).toBeUndefined();
+      advance(s, 18);
+      expect(home.goldClicks).toBeUndefined();
+    }
   });
   it("uses rounded offline cycles above three and never discounts the refill", () => {
     const { s, a, b, home } = capitalAndVillages();
@@ -171,7 +202,9 @@ describe("independent settlement reserves and cumulative town objectives", () =>
     expect(isConnected(isolated, v)).toBe(false);
     v.goldClicks = 0;
     advance(isolated, 36);
-    expect(goldReserve(isolated, v).available).toBe(4);
+    expect(goldReserve(isolated, v).available).toBe(
+      goldReserve(isolated, v).max,
+    );
     for (const [seconds, n] of [
       [4, 0],
       [27, 0],
@@ -187,9 +220,9 @@ describe("independent settlement reserves and cumulative town objectives", () =>
       const before = s.gems.ticks;
       advance(s, seconds, true);
       expect([home, a, b].map((t) => goldReserve(s, t).available)).toEqual([
-        Math.min(55, 7 * n),
-        Math.min(18, n),
-        Math.min(15, n),
+        Math.min(55, 17 * n),
+        Math.min(18, 9 * n),
+        Math.min(15, 8 * n),
       ]);
       expect(s.gems.ticks).toBe(before);
     }
@@ -204,7 +237,11 @@ describe("independent settlement reserves and cumulative town objectives", () =>
     presses(s, home, 1);
     expect(upgradeCost(s).gold).toBe(0);
     expect(upgrade(s)).toBeNull();
-    expect(goldReserve(s, home)).toEqual({ max: 47, available: 47, refill: 5 });
+    expect(goldReserve(s, home)).toEqual({
+      max: 47,
+      available: 47,
+      refill: 14,
+    });
     const group = capitalAndVillages();
     presses(group.s, group.a, 3);
     presses(group.s, group.home, 7);

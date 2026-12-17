@@ -1,4 +1,5 @@
 import type { Tile } from "./world.ts";
+import { hillGroups } from "./hill-groups.ts";
 import { sample } from "./frontier.ts";
 import { WORLD_RADIUS, chunkId, tileIndex } from "./regions.ts";
 
@@ -232,7 +233,8 @@ function zone(kind: Zone, x: number, y: number) {
 }
 // A sparse save regenerates unseen land from this version, including at a
 // chart seam. Old kingdoms retain their original banks and crossings.
-export type Geography = 1 | 2;
+export type Geography = 1 | 2 | 3;
+export const CURRENT_GEOGRAPHY: Geography = 3;
 function legacyRiver(x: number, y: number) {
   // Crossings north of the manor and to the south-west of the first road.
   const north =
@@ -341,11 +343,11 @@ tributary(36, 0);
 tributary(76, -30);
 tributary(137, -99);
 
-export function generateTile(
+function baseTile(
   seed: number,
   x: number,
   y: number,
-  geography: Geography = 2,
+  geography: Geography,
 ): Tile {
   const d = Math.abs(x) + Math.abs(y),
     id = tileIndex(x, y);
@@ -381,7 +383,7 @@ export function generateTile(
   const marsh = d >= 42 && zone("marsh", x, y);
   const moor = d >= 239 && zone("moor", x, y);
   if (d >= 14 && zone("lake", x, y) && !market) return tile("water", "lake");
-  if (geography === 2 && channels.has(id)) {
+  if (geography >= 2 && channels.has(id)) {
     // Let a mouth meet the ocean, even where a random dune, ore deposit
     // or mountain would otherwise interrupt the channel.
     return tile(
@@ -412,6 +414,48 @@ export function generateTile(
   if (d > 4 && salt(35) < 460) return tile("hill", "downs");
   if (salt(36) < forestChance(d) * 100) return tile("forest", "grove");
   return tile("grass", fjord ? "fjord" : islet ? "island" : "meadow");
+}
+
+// Keep only the handful of substitutions per chart, never mutable game tiles.
+// Data from a different campaign cannot affect the result of a fresh roll.
+let hillSeed: number | undefined;
+const groups = new Map<number, ReturnType<typeof hillGroups>>();
+
+export function generateTile(
+  seed: number,
+  x: number,
+  y: number,
+  geography: Geography = CURRENT_GEOGRAPHY,
+): Tile {
+  const tile = baseTile(seed, x, y, geography);
+  if (
+    geography < 3 ||
+    Math.abs(x) + Math.abs(y) <= 15 ||
+    (tile.biome !== "grove" &&
+      tile.biome !== "meadow" &&
+      tile.terrain !== "hill")
+  )
+    return tile;
+  const id = chunkId(x, y);
+  if (hillSeed !== seed) {
+    groups.clear();
+    hillSeed = seed;
+  }
+  let layout = groups.get(id);
+  if (!layout) {
+    layout = hillGroups(
+      seed,
+      id,
+      (x, y) => baseTile(seed, x, y, geography),
+      (x, y) =>
+        fixedYards.has(tileIndex(x, y)) ||
+        (Math.abs(x) + Math.abs(y) >= 69 && zone("mountain", x, y)),
+    );
+    groups.set(id, layout);
+  }
+  const replacement = layout.get(tileIndex(x, y));
+  if (replacement) Object.assign(tile, replacement);
+  return tile;
 }
 
 // Only a former gold roll can give natural grass in the downs biome.
