@@ -19,6 +19,7 @@ import {
   raisedHall,
   gateway,
   flowerGarden,
+  animatedDetail,
   fountain,
   FOUNTAIN_START,
 } from "./stone-town";
@@ -57,7 +58,11 @@ const ink = "#38212c",
   jade = "#51b895",
   sky = "#88e5d6";
 
-export function pixelBrush(c: CanvasRenderingContext2D, grounded = false) {
+export function pixelBrush(
+  c: CanvasRenderingContext2D,
+  grounded = false,
+  details?: TownJoints["details"],
+) {
   function dot([x, y]: Point, colour: string, w = 1, h = 1) {
     c.fillStyle = colour;
     c.fillRect(x, y, w, h);
@@ -110,7 +115,7 @@ export function pixelBrush(c: CanvasRenderingContext2D, grounded = false) {
       dot([x - r, y + i], colour, 2 * r + 1);
     }
   }
-  return { dot, line, poly, oval, grounded };
+  return { dot, line, poly, oval, grounded, details };
 }
 
 // A corner touches the ground at x,y. u runs back along the gable wall,
@@ -1290,6 +1295,7 @@ function house(
 export interface TownJoints {
   mast?: Point;
   bell?: Point;
+  details?: ((b: Brush, frame: number) => void)[];
 }
 
 /** Paint one settlement into the translated frame. */
@@ -1302,7 +1308,7 @@ export function paintIsoTown(
   joints?: TownJoints,
 ) {
   if (isStoneTown(level) && !keepsTimberPlan(capital, level)) {
-    const b = pixelBrush(c, true);
+    const b = pixelBrush(c, true, joints?.details);
     const mast = paintPrecinct(b, corner, capital, level, colour);
     if (mast) {
       if (joints) joints.mast = mast;
@@ -1329,7 +1335,7 @@ export function paintIsoTown(
     }
     return;
   }
-  const b = pixelBrush(c, withYard || isStoneTown(level));
+  const b = pixelBrush(c, withYard || isStoneTown(level), joints?.details);
   if (withYard || isStoneTown(level)) {
     const { house: home, barn, hay } = farmstead(capital, level);
     if (capital) greatHall(b, home, level, colour, joints);
@@ -1371,7 +1377,8 @@ export function paintIsoTown(
     }
     if (level >= 11) {
       if (capital) tree(b, -77, 4, 7);
-      if (capital && level === 18) flowerGarden(b, corner);
+      if (capital && level === 18)
+        animatedDetail(b, (brush, f) => flowerGarden(brush, corner, f));
       fir(b, 77, 2);
     }
     return;
@@ -2067,15 +2074,23 @@ export function tree(
 }
 
 function fir(b: Brush, x: number, y: number) {
+  animatedDetail(b, (brush, frame) => firBranches(brush, x, y, frame));
+}
+
+function firBranches(b: Brush, x: number, y: number, frame: number) {
   const { dot, poly, line, oval } = b;
   oval([x + 1, y], 8, 4, grassShadow);
   dot([x - 2, y - 13], ink, 5, 14);
   dot([x - 1, y - 13], wood, 2, 13);
   for (let r = 10; r >= 4; r -= 2) {
     const h = y - 4 - (10 - r) * 4;
+    const tip =
+      r === 4 && ((frame >= 6 && frame <= 11) || (frame >= 16 && frame <= 19))
+        ? x + 1
+        : x;
     poly(
       [
-        [x, h - r - 9],
+        [tip, h - r - 9],
         [x - r, h - 4],
         [x - r + 3, h - 4],
         [x - 2, h],
@@ -2088,7 +2103,7 @@ function fir(b: Brush, x: number, y: number) {
     );
     poly(
       [
-        [x, h - r - 8],
+        [tip, h - r - 8],
         [x - r + 2, h - 5],
         [x - 3, h - 6],
         [x, h - 3],
@@ -2096,7 +2111,7 @@ function fir(b: Brush, x: number, y: number) {
       spring,
       spring,
     );
-    line([x - 1, h - r - 5], [x - 3, h - r], lime);
+    line([tip - 1, h - r - 5], [x - 3, h - r], lime);
   }
 }
 

@@ -15,7 +15,9 @@ export default defineConfig({
     headless: true,
     launchOptions: {
       executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
-      args: ["--no-sandbox"],
+      // Exercise the mobile Canvas renderer separately from WebGL. This
+      // switch only affects the browser under test, never a player's game.
+      args: ["--no-sandbox", ...(process.env.TEST_CANVAS === "1" ? ["--disable-webgl"] : [])],
     },
     screenshot: "only-on-failure",
   },

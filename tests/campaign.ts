@@ -8,6 +8,7 @@ import {
   build,
   buildCost,
   buyImprovement,
+  canReveal,
   distance,
   exploration,
   fieldsForStock,
@@ -15,7 +16,6 @@ import {
   goalMet,
   hasRoad,
   improvementOffer,
-  improveWorkshop,
   isConnected,
   isTownCentre,
   levelGoal,
@@ -29,7 +29,6 @@ import {
   upgradeVillage,
   villageCost,
   villageProgress,
-  workshopOffer,
 } from "../src/game.ts";
 import { repairPlan, repairRoad } from "../src/roads.ts";
 import { parseSave, serialize } from "../src/save.ts";
@@ -114,7 +113,8 @@ export function playCampaign(seed: number, income: "wait" | "tap" = "wait") {
     }
   }
   function openNext() {
-    while (rings[cursor]?.revealed) cursor++;
+    // A taxicab ring can extend into open sea before ports unlock.
+    while (rings[cursor] && !canReveal(s, rings[cursor])) cursor++;
     const t = rings[cursor++];
     if (!t || distance(t) > 24) throw Error("Starting territory exhausted");
     wait(2);
@@ -202,12 +202,7 @@ export function playCampaign(seed: number, income: "wait" | "tap" = "wait") {
   }
   function growFood(target: number) {
     while (stats(s).income.food < fieldsForStock(target)) {
-      const t = rings.find((t) => t.building === "farm" && workshopOffer(s, t));
-      if (t) {
-        afford(workshopOffer(s, t)!.cost);
-        check(improveWorkshop(s, t));
-        wait(2);
-      } else if (!place("farm")) {
+      if (!place("farm")) {
         // Surveying more land cannot free a road frontage surrounded by
         // existing buildings. Extend the network using a real village link.
         if (!connectVillage(stats(s))) expandTo(s.explored + 25);

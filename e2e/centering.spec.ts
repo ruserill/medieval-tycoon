@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { newGame, stats } from "../src/game";
+import { newGame } from "../src/game";
 import { SAVE_KEY, serialize } from "../src/save";
 
 const sizes = [
@@ -14,10 +14,10 @@ async function open(page: Page, example: Example) {
   const state = newGame(now, 7);
   state.animationsOff = true;
   if (example === "landscape") {
-    // Reproduce the reported 663 958 balance, +4 309 per tick and power 16.
+    // Reproduce the reported six-digit balance, four-digit rate and power 16.
     state.level = 179;
     state.resources.gold = 663958;
-    state.resources.food = stats(state).supply.abundant;
+    state.resources.food = 450;
     state.gems.balance = 1240;
     state.gems.rank = 3;
     for (const tile of state.tiles.filter(t => t.terrain === "forest" && !t.revealed).slice(0, 2)) {
@@ -47,11 +47,11 @@ for (const example of ["small", "landscape", "large"] as const) {
     await open(page, example);
     if (example === "landscape") {
       await expect(page.locator("#hud-strength")).toHaveText("16");
-      await expect(page.locator("#gold-rate")).toHaveText("+4 309 / 9 сек");
+      await expect(page.locator("#gold-rate")).toHaveText("+3 917 / 9 сек");
     }
     if (example === "large") {
       await expect(page.locator("#gift-ready")).toBeVisible();
-      await expect(page.locator("#food-warning")).toBeVisible();
+      await expect(page.locator("#food-warning")).toHaveCount(0);
     }
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
@@ -66,7 +66,7 @@ for (const example of ["small", "landscape", "large"] as const) {
         const axis = cy(get("#gold-card").getBoundingClientRect());
         if (get(".brand").clientWidth)
           close("resources centre", cx(get(".resources").getBoundingClientRect()), innerWidth / 2);
-        for (const [q, target] of [["#gift-ready", "#gems"], ["#food-warning", "#resources-toggle i"]]) {
+        for (const [q, target] of [["#gift-ready", "#gems"]]) {
           const badge = get(q).getBoundingClientRect();
           if (badge.width && (badge.top < -1 || badge.right > get(target).getBoundingClientRect().left))
             errors.push(q + " clipping or overlap");

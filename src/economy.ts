@@ -1,3 +1,6 @@
+import { climateCounts, climateReport, townHeat, townSmoke } from "./climate.ts";
+import { soilAt } from "./soil.ts";
+import { fleet } from "./harbor/fishing.ts";
 import {
   type State,
   type GoldMine,
@@ -8,6 +11,7 @@ import {
   type Landmark,
   area,
   hasRoad,
+  hasCrane,
   isConnected,
   network,
   fertile,
@@ -25,6 +29,9 @@ import {
 } from "./levels.ts";
 import {
   FARM_RADIUS,
+  QUARRY_CRANE,
+  PAVING,
+  STONE_WORKSHOP_LEVEL,
   WINDMILL_RADIUS,
   ROYAL_MINE_INCOME,
   HOUSE,
@@ -40,7 +47,7 @@ export const SPECIALTY_BONUS = 0.25;
 export const isForestPlot = (t: Tile) =>
   t.revealed && t.terrain === "forest" && !t.building && t.partOf === undefined;
 
-/** Local income, before the kingdom's food modifier and any shared taxes. */
+/** Local income, before any kingdom-wide modifiers. */
 export function townPayout(
   rank: number,
   capital: boolean,
@@ -93,7 +100,7 @@ export const productionRadius = (s: State, b: Producer) =>
     ? FARM_RADIUS + s.improvements.farmRadius
     : 1 + s.improvements.logging;
 export const fieldYield = (s: State) =>
-  productivity(s.level).field * (1 + s.improvements.harvest);
+  (productivity(s.level).field + s.improvements.fieldYield) * (1 + s.improvements.harvest);
 export const timberYield = (s: State) =>
   productivity(s.level).timber * (1 + s.improvements.saw);
 export const goldMineBase = (s: State, b: GoldMine) =>
@@ -112,7 +119,7 @@ export function productionTiles(s: State, center: Tile, building: Producer) {
       !t.building &&
       !t.find &&
       !t.fallow &&
-      t.terrain === terrain,
+      t.terrain === terrain && !soilAt(t),
   );
 }
 
@@ -160,8 +167,11 @@ function yields(
   const base = b === "farm" ? fieldYield(s) : timberYield(s);
   return productionTiles(s, t, b).map((plot) => {
     const rich = b === "farm" && fertile(s, plot) ? base : 0;
-    const tier = (base + rich) * rate * 0.5;
     const bonus = boosted ? (base + rich) * SPECIALTY_BONUS : 0;
+    // In the stone chapter, II also scales village work. Preserve the
+    // old chapter and retired tier III saves' additive calculations.
+    const stone = t.tier === 2 && s.level >= STONE_WORKSHOP_LEVEL;
+    const tier = (base + rich + (stone ? bonus : 0)) * rate * 0.5;
     const crop = base + rich + tier + bonus;
     const milling = b === "farm" && mills.has(plot) ? crop : 0;
     const output: PlotYield = {
@@ -177,15 +187,22 @@ function yields(
   });
 }
 
+// A connected chain shares access, never the crane's multiplier.
+export const quarryFactor = (s: State, t: Tile) =>
+  hasCrane(s, t) ? QUARRY_CRANE.factor : 1;
+
 // The best connected producer wins each shared plot. Bonuses survive a
 // disconnection if another eligible producer can still serve that plot.
 export function economy(s: State) {
-  const roads = network(s);
+  const sea = new Set<Tile>();
+  const roads = network(s, undefined, sea);
+  const ships = fleet(s, roads, sea);
   const fields = new Set<Tile>(),
     timber = new Set<Tile>();
   // A cut road suspends production. These sets keep the physical crops
   // and buildings on the map independently of this tick's output.
   const isolated = new Set<Tile>();
+  const groups = new Map<Tile, boolean>();
   const dormantFields = new Set<Tile>();
   const plots = new Map<Tile, PlotYield>();
   const workplaces = new Set<Tile>();
@@ -193,7 +210,14 @@ export function economy(s: State) {
   const producers: { tile: Tile; building: Producer }[] = [];
   const occupied = new Set<Tile>();
   let built = 0,
-    sawmills = 0;
+    sawmills = 0,
+    woodStores = 0,
+    quarries = 0,
+    cranes = 0,
+    roadsBuilt = 0,
+    paved = 0,
+    waters = 0;
+  const air = climateCounts();
   const empty = (): Resources => ({ gold: 0, wood: 0, food: 0 });
   const materialBase = emptyStock(),
     rates = productivity(s.level);
@@ -205,6 +229,8 @@ export function economy(s: State) {
     monuments: empty(),
     mines: empty(),
     royalMines: empty(),
+    fishing: { ...empty(), food: ships.harvest },
+    paving: empty(),
     fields: empty(),
     fertile: empty(),
     forests: empty(),
@@ -227,14 +253,31 @@ export function economy(s: State) {
     // construction is limited by the number of connected town centres.
     if (t.building === "manor" || t.building === "village") towns.push(t);
     if (t.building === "house") built++;
-    if (t.building === "lumber") sawmills++;
+    if (t.terrain === "water") waters++;
+    if (t.building === "road" || t.building === "bridge") {
+      roadsBuilt++;
+      if (t.paved) {
+        paved++;
+        sources.paving.gold += PAVING.income;
+      }
+    }
+    if (t.building === "quarry") air.quarries++;
+    if (t.building === "shipyard") air.ports++;
+    if (t.building === "charcoalYard") air.yards++;
+    if (t.building === "lilies") air.lilies++;
+    if (t.building === "manor" || t.building === "village") {
+      const level = t.building === "manor" ? s.level : t.rank ?? 1;
+      air.townSmoke += townSmoke(level);
+      air.demand += townHeat(level);
+    }
     if (t.find === "monument") sources.monuments.gold += MONUMENT_GOLD;
     if (isForestPlot(t)) {
       forests++;
+      air.forestCover += t.forestLevel ?? 1;
       sources.woodland.gold += forestKind(t).income;
     }
     if (!t.building) continue;
-    if (!isConnected(s, t, roads)) {
+    if (!isConnected(s, t, roads, groups)) {
       if (
         !t.ruined && t.building !== "road" && t.building !== "bridge" &&
         !(t.building === "tower" && s.improvements.scouts)
@@ -243,9 +286,15 @@ export function economy(s: State) {
         for (const plot of productionTiles(s, t, "farm")) dormantFields.add(plot);
       continue;
     }
+    if (t.building === "lumber") sawmills++;
+    if (t.building === "charcoalYard") air.activeYards++;
+    if (t.building === "quarryCrane") cranes++;
     if (isCraft(t.building)) {
+      if (t.building === "quarry") quarries++;
       const material = CRAFTS[t.building].material;
-      materialBase[material] += rates.goods[material];
+      const factor = t.building === "quarry" ? quarryFactor(s, t) : 1;
+      const base = rates.goods[material] + (t.building === "quarry" ? s.improvements.stoneTools : 0);
+      materialBase[material] += base * factor;
       continue;
     }
     if (isLandmark(t)) {
@@ -253,7 +302,7 @@ export function economy(s: State) {
       if (payout.food && s.level < FOOD_LEVEL) continue;
       if (t.building === "windmill") {
         for (const cell of area(s, t, WINDMILL_RADIUS))
-          if (cell.revealed && cell.terrain === "grass")
+          if (cell.revealed && cell.terrain === "grass" && !soilAt(cell))
             mills.set(cell, (mills.get(cell) ?? 0) + 1);
       }
       for (const r of ["wood", "gold", "food"] as const)
@@ -285,6 +334,9 @@ export function economy(s: State) {
         sources.upgrades.gold += goldMineYield(s, t.building, t.tier) - base;
         break;
       }
+      case "woodStore":
+        woodStores++;
+        break;
       case "lumber":
       case "farm": {
         if (s.level < (t.building === "farm" ? FOOD_LEVEL : WOOD_LEVEL))
@@ -339,6 +391,7 @@ export function economy(s: State) {
   }
   return {
     roads,
+    ships,
     fields,
     isolated,
     dormantFields,
@@ -349,6 +402,13 @@ export function economy(s: State) {
     sources,
     housing,
     sawmills,
+    woodStores,
+    quarries,
+    cranes,
+    roadsBuilt,
+    paved,
+    waters,
+    climate: climateReport(s.level, air),
     baseIncome,
     materialBase,
     manorPopulation,

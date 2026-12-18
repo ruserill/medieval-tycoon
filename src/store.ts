@@ -49,7 +49,7 @@ function timing(
 ): false | { expires?: number } {
   const { shop, charges, chargesUsed } = s.gems;
   const { receipts, levelTenAt, joined } = shop;
-  if (s.level > 11 || now < joined) return false;
+  if (now < joined) return false;
   if (isBasic(id)) return s.level >= SHOP_LEVEL ? {} : false;
   // We issue only one of each chapter offer or starter step. The repeat
   // rule for the starter chain isn't established beyond the initial cooldown.
@@ -83,7 +83,6 @@ function timing(
   return {};
 }
 
-// Gold uses actual income, including the food adjustment, precisely once.
 // The receipt total doubles as a revision for stale or repeated clicks.
 export function shopOffers(
   s: State,
@@ -101,7 +100,7 @@ export function shopOffers(
     const pack = PACKS[id];
     const doubled = isBasic(id) && packsDoubled(history, now);
     const gold = pack.multiple
-      ? roundStock((income ??= stats(s).income.gold) * pack.multiple)
+      ? roundStock((income ??= stats(s).baseIncome.gold) * pack.multiple)
       : 0;
     list.push({
       id,

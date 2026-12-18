@@ -32,7 +32,6 @@ function deposit() {
   s.level = 8;
   s.resources.gold = 30000;
   s.gems.balance = 50;
-  s.resources.food = stats(s).supply.normal;
   return { s, t };
 }
 describe("contextual site plans", () => {

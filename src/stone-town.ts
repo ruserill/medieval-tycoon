@@ -620,7 +620,25 @@ function timber(
   }
   for (const z of [lo, hi - 1]) line(f(0, z), f(span, z), deep);
 }
-function windowBoxes(b: Brush, p: Plan) {
+// These small isolated accents are painted in their usual order for the
+// approved still. When baking a moving sprite, leave the original backing
+// visible and draw the accents once, on top of the cached foundation.
+export function animatedDetail(
+  b: Brush,
+  paint: (brush: Brush, frame: number) => void,
+) {
+  if (b.details) b.details.push(paint);
+  else paint(b, 0);
+}
+
+// A breeze moving along the planted rows from left to right. Flexible tips
+// bend a pixel first, with a second, shorter gust before they settle.
+const breeze = [0, 0, 1, 1, 2, 2, 2, 2, 1, 1, 0, 0, 0, 1, 2, 2, 1, 0];
+function bend(frame: number, lag: number, stiff = false) {
+  return Number(breeze[frame - lag] >= (stiff ? 2 : 1));
+}
+
+function windowBoxes(b: Brush, p: Plan, frame: number) {
   const { line, dot, poly } = b;
   for (const i of [9, 25]) {
     const tip: Face = (u, z) => p(-3, i + u, z);
@@ -643,7 +661,8 @@ function windowBoxes(b: Brush, p: Plan) {
       [2, 26, 2],
       [4, 24, 0],
     ]) {
-      const [x, y] = tip(u, z);
+      const [root, y] = tip(u, z);
+      const x = root + bend(frame, (i === 9 ? 3 : 1) + (u < 0 ? 1 : 0), z < 25);
       dot([x - 1, y], ["#a52e37", "#bb5d22", "#be7640"][k], 3, 2);
       dot([x - 1, y], ["#fd4944", "#ffb212", "#fff1b7"][k], 3);
       dot([x, y - 1], k === 0 ? "#ffa084" : cream);
@@ -652,7 +671,7 @@ function windowBoxes(b: Brush, p: Plan) {
   }
 }
 
-function potager(b: Brush, at: typeof corner, level: number) {
+function potager(b: Brush, at: typeof corner, level: number, frame: number) {
   const { line, dot, poly, oval } = b;
   const p = at(25, 23),
     w = 14,
@@ -679,8 +698,12 @@ function potager(b: Brush, at: typeof corner, level: number) {
     for (const v of [13, 8, 3]) {
       const [x, y] = p(u, v, 4);
       oval([x, y], 4, 2, "#30572d");
-      dot([x - 3, y - 1], "#739f29", 2, 2);
-      dot([x + 2, y - 2], "#699039", 2, 2);
+      const lag = (13 - v) / 5 + (u === 4 ? 3 : 0);
+      const lean = bend(frame, lag);
+      dot([x - 3, y], "#739f29", 2);
+      dot([x - 3 + lean, y - 1], "#739f29", 2);
+      dot([x + 2, y - 1], "#699039", 2);
+      dot([x + 2 + bend(frame, lag + 1, true), y - 2], "#699039", 2);
       if (level < STONE_END) continue;
       if ((u === 4 && v !== 8) || (u === 10 && v === 8)) {
         oval([x, y - 1], 3, 2, "#a23722");
@@ -688,12 +711,12 @@ function potager(b: Brush, at: typeof corner, level: number) {
         line([x - 1, y - 3], [x - 1, y - 1], "#ffbf2c");
         dot([x + 1, y - 3], "#ff9b20", 1, 3);
         dot([x, y - 4], "#3e5b25");
-        dot([x + 1, y - 5], "#75a638", 2);
+        dot([x + 1, y - 5 + lean], "#75a638", 2);
         dot([x - 1, y - 3], cream);
       } else {
         oval([x, y - 1], 3, 2, "#308343");
         dot([x - 2, y - 2], "#7db838", 4, 2);
-        dot([x - 2, y - 3], "#aed458", 2);
+        dot([x - 2 + lean, y - 3], "#aed458", 2);
         dot([x - 1, y - 2], "#cae95a", 2);
         dot([x + 1, y - 1], "#4f9e3b");
         dot([x + 2, y - 3], "#b0d45c");
@@ -768,7 +791,8 @@ function hall(
       }
     }
   }
-  if (upper && level >= 21) windowBoxes(b, p);
+  if (upper && level >= 21)
+    animatedDetail(b, (brush, f) => windowBoxes(brush, p, f));
   if (upper) for (const u of [8, w - 8]) arch(b, facade, u, 23, 2, 6, k);
   if (lodge) {
     if (level === 20) {
@@ -1156,19 +1180,27 @@ export function gateway(b: Brush, at: typeof corner, colour: string) {
   poly([a(-1, cap), a(33, cap), p(33, 5, cap), p(-1, 5, cap)], sun.light, ink);
   line(a(0, cap), a(32, cap), sun.light);
   for (const i of [6, 14, 23, 30]) line(p(i, 1, cap), p(i, 4, cap), sun.dark);
-  poly(
-    [
-      a(12, cap - 1),
-      a(20, cap - 1),
-      a(20, cap - 6),
-      a(16, cap - 9),
-      a(12, cap - 6),
-    ],
-    colour,
-    ink,
-  );
-  line(a(16, cap - 2), a(16, cap - 6), cream);
-  line(a(14, cap - 4), a(18, cap - 4), cream);
+  animatedDetail(b, (brush, frame) => {
+    // The top seam stays pinned under the coping. Only the free corners
+    // and the small point at the hem follow the flag above the roof.
+    const tip = (u: number, z: number, lag: number): Point => {
+      const [x, y] = a(u, cap - z);
+      return [x + bend(frame, lag, z === 6), y];
+    };
+    brush.poly(
+      [
+        a(12, cap - 1),
+        a(20, cap - 1),
+        tip(20, 6, 2),
+        tip(16, 9, 3),
+        tip(12, 6, 3),
+      ],
+      colour,
+      ink,
+    );
+    brush.line(a(16, cap - 2), a(16, cap - 6), cream);
+    brush.line(a(14, cap - 4), a(18, cap - 4), cream);
+  });
 }
 
 // A low straw roof over a plank wall and an open, shaded stall. The
@@ -1224,7 +1256,7 @@ export function hogHouse(b: Brush, at: typeof corner) {
 }
 
 // A planted bed with a low cut-stone kerb, set back from the oak gates.
-export function flowerGarden(b: Brush, at: typeof corner) {
+export function flowerGarden(b: Brush, at: typeof corner, frame = 0) {
   const p = at(-51, 9);
   const { poly, line, dot } = b;
   const w = 16,
@@ -1259,21 +1291,22 @@ export function flowerGarden(b: Brush, at: typeof corner) {
   ]) {
     const base = p(u, v, 3),
       [x, y] = p(u, v, 3 + z);
-    line(base, [x, y], "#204b32");
+    const head = x + bend(frame, Math.floor((16 - u) / 4), z < 5);
+    line(base, [head, y], "#204b32");
     for (const dir of [-1, 1]) {
       line([x, y + z - 1], [x + 2 * dir, y + z - 2], "#266538");
       dot([x + dir, y + z - 2], dir < 0 ? "#98c733" : "#57ac42");
     }
     const col = ["#ed4532", "#ffaf1b", "#fff2b0"][i];
-    dot([x - 1, y], ["#a12b33", "#cb5322", "#ce8b48"][i], 3, 2);
-    dot([x - 1, y], col, 3);
-    dot([x, y - 1], i === 0 ? "#ff976b" : cream);
-    dot([x, y + 1], gold);
+    dot([head - 1, y], ["#a12b33", "#cb5322", "#ce8b48"][i], 3, 2);
+    dot([head - 1, y], col, 3);
+    dot([head, y - 1], i === 0 ? "#ff976b" : cream);
+    dot([head, y + 1], gold);
   }
 }
 
 // Low flowers planted parallel to the front wall, below the guest house.
-export function roseBorder(b: Brush, at: typeof corner) {
+export function roseBorder(b: Brush, at: typeof corner, frame = 0) {
   const { x, y, w, d } = EAST_BED;
   const p = at(x, y);
   const { poly, line, dot } = b;
@@ -1290,7 +1323,8 @@ export function roseBorder(b: Brush, at: typeof corner) {
     line(p(u, i, 2), p(u, i, h), "#28583b");
     dot(p(u - 1, i, 3), i % 2 ? "#7eb133" : "#4e9230");
     if (i % 2 !== 0) {
-      const [a, z] = p(u, i, h);
+      const [root, z] = p(u, i, h);
+      const a = root + bend(frame, 3 + Math.floor(i / 4), h < 4);
       const k = (i >> 1) % 3;
       dot([a - 1, z], ["#a51e39", "#c76b2e", "#b44625"][k], 3, 2);
       dot([a - 1, z], colors[k], 3);
@@ -1312,14 +1346,16 @@ export function paintPrecinct(
     hall(b, at, wing, level, capital ? "lodge" : "cottage");
   if (capital) {
     const mast = keep(b, at, main, colour, level);
-    flowerGarden(b, at);
+    animatedDetail(b, (brush, f) => flowerGarden(brush, at, f));
     fountain(b);
-    if (level === STONE_END) roseBorder(b, at);
+    if (level === STONE_END)
+      animatedDetail(b, (brush, f) => roseBorder(brush, at, f));
     gateway(b, at, colour);
     return mast;
   }
   hall(b, at, main, level, "home");
   hogHouse(b, at);
-  if (level >= GARDEN_START) potager(b, at, level);
+  if (level >= GARDEN_START)
+    animatedDetail(b, (brush, f) => potager(brush, at, level, f));
   return undefined;
 }

@@ -1,3 +1,4 @@
+import { staticSheet } from "./static-texture";
 import type Phaser from "phaser";
 import { PRIEST_OUTFIT } from "./traffic";
 import type { Ctx } from "./drawing";
@@ -490,24 +491,26 @@ export function makePeopleSheet(scene: Phaser.Scene) {
   if (scene.textures.exists(PEOPLE_SHEET)) return;
   const w = PERSON_WIDTH,
     h = PERSON_HEIGHT;
-  const sheet = scene.textures.createCanvas(
+  const sheet = staticSheet(
+    scene.textures,
     PEOPLE_SHEET,
-    w * WALK_FRAMES,
-    h * 2 * settlers.length,
-  )!;
-  const c = sheet.context;
-  for (let outfit = 0; outfit < settlers.length; outfit++)
-    for (const view of [1, 3]) {
-      for (let frame = 0; frame < WALK_FRAMES; frame++) {
-        const index = personFrame(outfit, view, frame),
-          x = w * frame,
-          y = h * Math.floor(Number(index) / WALK_FRAMES);
-        c.setTransform(1, 0, 0, 1, x + w / 2, y + PERSON_GROUND);
-        paintPerson(c, outfit, view, frame);
-        sheet.add(index, 0, x, y, w, h);
-      }
-    }
-  c.resetTransform();
-  sheet.refresh();
+    w,
+    h,
+    WALK_FRAMES,
+    2 * settlers.length,
+    (c) => {
+      for (let outfit = 0; outfit < settlers.length; outfit++)
+        for (const view of [1, 3]) {
+          for (let frame = 0; frame < WALK_FRAMES; frame++) {
+            const index = personFrame(outfit, view, frame),
+              x = w * frame,
+              y = h * Math.floor(Number(index) / WALK_FRAMES);
+            c.setTransform(1, 0, 0, 1, x + w / 2, y + PERSON_GROUND);
+            paintPerson(c, outfit, view, frame);
+          }
+        }
+      c.resetTransform();
+    },
+  );
   sheet.setFilter(nearest);
 }

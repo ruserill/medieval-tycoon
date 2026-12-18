@@ -19,9 +19,28 @@ import { demoGrowth, demoTowns } from "../src/demo.ts";
 import { parseSave, serialize } from "../src/save.ts";
 import { tilePanel, journal } from "../src/ui.ts";
 import { ledgerPanel } from "../src/goods-ui.ts";
-import { capitalScope, villageScope, isNaturePlot } from "../src/town-scope.ts";
+import { capitalScope, villageScope, isNaturePlot, nearbyTask } from "../src/town-scope.ts";
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("town cards and mapped areas", () => {
+  it.each([16, 21])("keeps the task outline, markers and hint together at rank %i", (rank) => {
+    const s = demoGrowth(rank + 1);
+    const hub = at(s, 3, -1);
+    const part = townCells(s, hub).at(-1)!;
+    expect(hub.rank).toBe(rank);
+    const corner = at(s, hub.x + 6, hub.y + 6);
+    Object.assign(corner, { revealed: true, terrain: "grass" });
+    const target = nearbyTask(rank, hub);
+    expect(target).toEqual({ radius: 6, nature: rank === 21 });
+    const info = stats(s);
+    const scope = villageScope(s, part, info, true);
+    expect(scope.zone).toHaveLength(169);
+    expect(scope.marked.includes(corner)).toBe(rank === 16);
+    corner.terrain = "water";
+    expect(villageScope(s, part, info, true).marked).toContain(corner);
+    expect(nearbyTask(21, { ...hub, x: -225 })).toBeUndefined();
+    expect(nearbyTask(21, { ...hub, x: 224 })?.radius).toBe(6);
+  });
+
   it("counts a forest once at any distance in chapter four, and within the actual 11×11 square at level ten", () => {
     const s = demoGrowth(10);
     const corner = at(s, -5, -5),
@@ -97,7 +116,6 @@ describe("town cards and mapped areas", () => {
       v = at(s, 4, -2),
       hub = at(s, 3, -1);
     hub.rank = 7;
-    s.resources.food = stats(s).supply.normal;
     const before = stats(s),
       click = settlementTapGold(s, v);
     expect(townPayout(2, false, "gold").bonus).toBe(0);
@@ -121,13 +139,13 @@ describe("town cards and mapped areas", () => {
     ).toContain("194 → 219");
     const saved = parseSave(serialize(s))!;
     expect(advance(saved, 9).gold).toBe(info.income.gold);
-    s.resources.food = info.supply.abundant;
+    s.resources.food = 1000;
     expect(tilePanel(s, v, "inspect", stats(s)).detail).toContain(
-      "+213 / 9 сек",
+      "+194 / 9 сек",
     );
     expect(specialize(s, hub, "wood")).toBeNull();
     const after = tilePanel(s, v, "inspect", stats(s)).detail;
-    expect(after).toContain("+171 / 9 сек");
+    expect(after).toContain("+155 / 9 сек");
     expect(after).not.toContain("merchant-bonus");
   });
   it("keeps a legacy selection inactive until the village itself reaches seven", () => {

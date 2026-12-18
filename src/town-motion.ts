@@ -1,4 +1,12 @@
-import { FOUNTAIN_START, STONE_END, PIG_HOUSE, waterJets } from "./stone-town";
+import { paintStoneMotion } from "./stone-motion";
+import {
+  FOUNTAIN_START,
+  STONE_END,
+  STONE_START,
+  PIG_HOUSE,
+  waterJets,
+  stoneLots,
+} from "./stone-town";
 import type { Ctx, Point } from "./drawing";
 import {
   corner,
@@ -9,10 +17,13 @@ import {
   tree,
   type TownJoints,
 } from "./iso-town";
-import { TOWN_GROUND, TOWN_HEIGHT, TOWN_WIDTH } from "./town-art";
-
-export const TOWN_MOTION_FRAMES = 24;
-export const TOWN_MOTION_MS = 125;
+import {
+  TOWN_GROUND,
+  TOWN_HEIGHT,
+  TOWN_MOTION_FRAMES,
+  TOWN_WIDTH,
+} from "./town-art";
+export { TOWN_MOTION_FRAMES, TOWN_MOTION_MS } from "./town-art";
 
 type Brush = ReturnType<typeof pixelBrush>;
 const ink = "#38212c",
@@ -319,20 +330,74 @@ const flight = [
   [12, 3, 3],
   [13, 7, 4],
 ];
+// Once the first chimney is installed, the robin uses the barn roof.
+// A second chimney on that roof sends it back to the new house ridge.
+// The landing points account for the different pitch of each capstone.
+function landing(level: number): Point {
+  if (level <= 12) {
+    const { x, y, d } = farmstead(false, level).house;
+    return corner(x, y, true)(
+      7,
+      Math.floor(d / 2),
+      level === 12 ? 38 : level >= 10 ? 37 : 35,
+    );
+  }
+  if (level < 18) {
+    const { x, y } = farmstead(false, level).barn;
+    return corner(x, y)(10, 6, 36);
+  }
+  const { wing, main } = stoneLots(false, level);
+  if (level < 20) return corner(wing.x, wing.y)(11, 7, level === 18 ? 33 : 32);
+  return corner(main.x, main.y, true)(15, 9, 52);
+}
+
+// dx along the ridge, height relative to that point, then the wing pose.
+// The feet stay planted on the two different slopes during the head turn.
+const ridgeFlight = [
+  [-9, 15, 3],
+  [-9, 11, 3],
+  [-8, 7, 2],
+  [-7, 3, 3],
+  [-6, 0, 4],
+  [-4, -3, 2],
+  [-2, -4, 3],
+  [-1, -3, 4],
+  [0, 0, 0],
+  [0, 0, 0],
+  [0, 0, 1],
+  [0, 0, 1],
+  [0, 0, 0],
+  [2, -3, 0],
+  [4, 0, 0],
+  [4, 0, 0],
+  [4, 0, 1],
+  [4, 0, 0],
+  [5, -2, 2],
+  [6, -4, 3],
+  [7, -3, 4],
+  [8, 0, 2],
+  [9, 4, 3],
+  [9, 13, 4],
+];
 function roofBird({ dot }: Brush, level: number, f: number) {
-  const { x, y, d } = farmstead(false, level).house;
-  const [rx, ry] = corner(x, y, true)(
-    7,
-    Math.floor(d / 2),
-    level >= 10 ? 37 : 35,
-  );
-  const [dx, dy, index] = flight[f];
+  const [rx, ry] = landing(level);
+  const pitched = level >= 13;
+  const [dx, dy, index] = (pitched ? ridgeFlight : flight)[f];
+  const slope = level >= 20 ? 1 : -1;
+  const y =
+    ry +
+    dy +
+    (pitched ? slope * Math.floor(dx / 2) : level === 12 && f >= 13 ? 1 : 0);
   const grid = poses[index];
   for (let j = 0; j < grid.length; j++)
     for (let i = 0; i < grid[j].length; i++) {
       const colour = robin[grid[j][i]];
-      if (colour) dot([rx + dx + i - 5, ry + dy + j - 8], colour);
+      if (colour) dot([rx + dx + i - 5, y + j - 8], colour);
     }
+  if (pitched && index <= 1 && dy === 0) {
+    if (slope < 0) dot([rx + dx - 2, y + 1], ink);
+    dot([rx + dx - 1, y + 1], bark, 2);
+  }
 }
 
 // A passing light inside the main window. The window follows the wider
@@ -365,7 +430,7 @@ function foundation(c: Ctx, capital: boolean, level: number, colour: string) {
   const key = capital ? level + ":" + colour : String(level);
   const existing = bases.get(key);
   if (existing) return existing;
-  const base: Base = {};
+  const base: Base = level >= STONE_START ? { details: [] } : {};
   if (typeof document !== "undefined") {
     const image = document.createElement("canvas");
     image.width = TOWN_WIDTH;
@@ -397,10 +462,11 @@ export function paintTownMotion(
   if (!withYard || !f || level < 1 || level > STONE_END)
     return paintIsoTown(c, capital, level, colour, withYard);
   const b = pixelBrush(c, true);
-  const behind = level <= 12 && !capital && (f <= 3 || f >= 21);
+  const behind = !capital && (f <= (level <= 12 ? 3 : 4) || f >= 21);
   if (behind) roofBird(b, level, f);
   const base = foundation(c, capital, level, colour);
   if (base.image) c.drawImage(base.image, -TOWN_WIDTH / 2, -TOWN_GROUND);
+  base.details?.forEach((draw) => draw(b, f));
   if (capital) {
     if (base.mast) banner(b, base.mast, colour, f);
     if (level >= FOUNTAIN_START) waterJets(b, f);
@@ -408,7 +474,8 @@ export function paintTownMotion(
     if (base.bell) chime(b, base.bell, f);
   } else {
     pasture(b, level, f);
-    if (level <= 17) lamplight(b, level, f);
-    if (!behind && level <= 12) roofBird(b, level, f);
+    if (level < STONE_START) lamplight(b, level, f);
+    if (!behind) roofBird(b, level, f);
   }
+  if (level >= STONE_START) paintStoneMotion(b, capital, level, f);
 }

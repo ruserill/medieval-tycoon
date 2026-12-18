@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { CHAPTER_LEVELS, improvementIds, newGame } from "../src/game";
 import { SAVE_KEY, serialize } from "../src/save";
+import { studyIconSource, type StudyIcon } from "../src/study-icons";
 
 test("council emblems fit beside titles on phones and desktop", async ({
   page,
 }) => {
   await page.goto("/?demo=promotion&level=" + CHAPTER_LEVELS);
   const pictures = page.locator(".level-studies .study-icon");
-  await expect(pictures.first()).toBeVisible();
+  await expect(pictures.first()).toBeVisible({ timeout: 15000 });
   const announced = await pictures.evaluateAll((nodes) =>
     nodes.map((n) => n.getAttribute("src")),
   );
@@ -20,20 +21,23 @@ test("council emblems fit beside titles on phones and desktop", async ({
   );
   expect(shown).toEqual(expect.arrayContaining(announced));
   const assets = await page.evaluate(
-    async (ids) => {
+    async (urls) => {
       await document.fonts.ready;
       return Promise.all(
-        ids.map(async (id) => {
+        urls.map(async (url) => {
           const image = new Image();
-          image.src = "/icons/studies/" + id + ".png";
+          image.src = url;
           await image.decode();
-          return [image.naturalWidth, image.naturalHeight];
+          return { url, w: image.naturalWidth, h: image.naturalHeight };
         }),
       );
     },
-    [...improvementIds, "gemStrength"],
+    ([...improvementIds, "gemStrength"] as StudyIcon[]).map(studyIconSource),
   );
-  expect(assets.every(([w, h]) => w === 28 && h === 28)).toBe(true);
+  for (const { url, w, h } of assets) {
+    expect(w > 0 && h > 0, url).toBe(true);
+    if (url.startsWith("/icons/studies/")) expect([w, h], url).toEqual([28, 28]);
+  }
   for (const [width, height] of [
     [1440, 900],
     [390, 844],

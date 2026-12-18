@@ -1,10 +1,12 @@
 import type Phaser from "phaser";
 import { nearest } from "./pixel-sprites";
 import { sampleMapTexture } from "./map-detail";
-import { courtyardStyle } from "./town-art";
-import { TOWN_MOTION_FRAMES, TOWN_MOTION_MS } from "./town-motion";
+import { courtyardStyle, TOWN_MOTION_FRAMES, TOWN_MOTION_MS } from "./town-art";
 import type { State, Tile } from "./world";
-import bounds from "./poses/frames.json";
+import buildingBounds from "./poses/frames.json";
+import craneBounds from "./quarry-crane/frames.json";
+
+const bounds = { ...buildingBounds, ...craneBounds };
 
 // The entries are hashed asset URLs. An enabled map only requests the
 // designs in its visible margin. Static previews never instantiate a player.

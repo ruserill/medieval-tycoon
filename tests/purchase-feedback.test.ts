@@ -29,9 +29,14 @@ describe("payment feedback", () => {
   });
   it("keeps locked actions disabled without suggesting more funds would unlock them", () => {
     expect(paymentAttrs("Нужна дорога.", { gold: 300 })).toBe("disabled");
-    expect(paymentAttrs(PAYMENT_ERROR.gems, { gems: 90 })).toContain(
-      "data-shortfall",
-    );
+    expect(paymentAttrs("С уровня 8", { gems: 90 })).toBe("disabled");
+    for (const error of [PAYMENT_ERROR.gems, PAYMENT_ERROR.forestGems, PAYMENT_ERROR.decoration, true]) {
+      const attrs = paymentAttrs(error, { gems: 90 });
+      expect(attrs).toContain("data-shortfall");
+      expect(attrs).toContain('aria-haspopup="dialog"');
+      expect(attrs).not.toContain("disabled");
+    }
+    expect(paymentAttrs(PAYMENT_ERROR.gold, { gold: 70 })).toContain("disabled");
     expect(paymentAttrs(null, { gems: 90 })).toBe("");
   });
   it("rounds income but distinguishes small real losses and gains from zero", () => {

@@ -18,7 +18,7 @@ import {
   TRADE_LOTS,
   tradeLimit,
 } from "../src/gems";
-import { purchase, offerFor } from "../src/market";
+import { purchase, offerFor, claimGems } from "../src/market";
 import {
   PACK_IDS,
   PACKS,
@@ -139,8 +139,13 @@ describe("trial shop for the first chapter", () => {
     expect(claimPack(saved, q, epoch + HOUR)).toMatch(/изменилось/);
     expect(serialize(saved)).toBe(before);
     expect(ids(saved, epoch + HOUR)).not.toContain("level10");
-    saved.level = 12;
-    expect(ids(saved)).toEqual([]);
+    for (const level of [12, 13, 16, 23]) {
+      saved.level = level;
+      startLevelOffer(saved, epoch + HOUR);
+      expect(ids(saved, epoch + HOUR)).toEqual(expect.arrayContaining([...BASIC_PACKS]));
+      expect(ids(saved, epoch + HOUR)).not.toContain("level10");
+      expect(saved.gems.shop.levelTenAt).toBe(epoch);
+    }
   });
   it("uses the current tick income once, preserving fractions, and validates the quoted amount", () => {
     const s = demoFor("shop", 10)!.state;
@@ -149,6 +154,8 @@ describe("trial shop for the first chapter", () => {
     const q = quote(s, "level10");
     expect(q.gold).toBe(roundStock(stats(s).income.gold * 20_000));
     s.resources.food = 0;
+    expect(quote(s, "level10")).toEqual(q);
+    s.improvements.ledger++;
     expect(q.gold).not.toBe(quote(s, "level10").gold);
     expect(claimPack(s, q, epoch)).toMatch(/изменилось/);
     buy(s, "level10");
@@ -325,6 +332,8 @@ describe("exchanging test gems", () => {
     const spend = testSpend(s.gems.shop);
     startGemDay(s, epoch + OFFER_WINDOW);
     expect(testSpend(s.gems.shop)).toBe(spend);
+    expect([s.gems.gold, s.gems.chest, s.gems.convoy, s.gems.reserve]).toEqual([75, 50, 50, 50]);
+    expect(claimGems(s, "daily", epoch + OFFER_WINDOW)).toBeNull();
     expect([s.gems.gold, s.gems.chest, s.gems.convoy, s.gems.reserve]).toEqual([
       0, 0, 0, 0,
     ]);

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { getTile, newGame, stats, type State } from "../src/game";
+import { addChunk, chunkId, getTile, newGame, plotWork, stats, type State } from "../src/game";
 import { demoTowns } from "../src/demo";
-import { chestSites, placeChests } from "../src/finds";
+import { chestSites, placeChests, surveyFinds } from "../src/finds";
 import { parseSave, SAVE_KEY, serialize } from "../src/save";
 
 const now = Date.parse("2026-12-17T12:00:00Z");
@@ -21,6 +21,7 @@ async function open(page: Page, s: State, route = "") {
   await expect(page.locator("#tile-image")).toHaveAttribute(
     "src",
     /^data:image/,
+    { timeout: 15000 },
   );
   await page.evaluate(() => document.fonts.ready);
 }
@@ -34,7 +35,7 @@ async function fits(page: Page, selector = "#modal") {
   ).toBeLessThanOrEqual(1);
 }
 function town(away = 0) {
-  const s = demoTowns();
+  const s = demoTowns(false, now);
   s.level = 11;
   s.improvements.cellar = 1;
   s.resources.food = 440;
@@ -141,31 +142,43 @@ test("the finds demo shows an intact mobile card, real costs, one-time loot, and
   await expect(page.locator('[data-salvage="ruin-large"]')).toContainText(
     "175 000",
   );
+  const amounts = page.locator("#tile-yield .salvage-gold strong");
+  await expect(amounts).toHaveCount(3);
+  const net = await amounts.last().innerText();
+  const gain = page.locator(".find-gain");
   await page.locator('[data-salvage="ruin-large"]').tap();
   await expect(page.locator('[data-salvage="wreck-cart"]')).toContainText(
     "500",
   );
-  await expect(page.locator("#toast")).toContainText("Дальше");
+  await expect(gain).toHaveText(net);
+  await expect(page.locator("#toast.visible")).toHaveCount(0);
+  await expect(amounts).toHaveText(["−500", "0", "−500"]);
+  // A second tap in the same position while still double-tapping is
+  // intentionally ignored, so let the first receipt finish on its own.
+  await expect(gain).toHaveCount(0);
+  await page.locator('[data-salvage="wreck-cart"]').tap();
+  await expect(gain).toHaveText("−500");
   await page.locator('[data-spot="2"]').tap();
   await expect(page.locator('[data-salvage="wreck-ship"]')).toContainText(
     "95 000",
   );
+  const shipNet = await amounts.last().innerText();
   await page.locator('[data-salvage="wreck-ship"]').tap();
-  await expect(page.locator("#toast")).toContainText("+1 гем.");
-  const notice = page.locator("#toast");
-  await expect(notice).toBeVisible();
-  const ship = (await notice.boundingBox())!;
+  await expect(gain.locator("strong")).toHaveText(shipNet);
+  await expect(gain.locator('span:has([src="/icons/gems.svg"])')).toHaveText("+1");
+  await expect(gain.locator('span:has([src="/icons/iron.svg"])')).toHaveText(/^\+2/);
+  const ship = (await gain.boundingBox())!;
   expect(ship.y + ship.height).toBeLessThan(
     (await page.locator(".inspector").boundingBox())!.y,
   );
   await page.locator('[data-spot="1"]').tap();
   // The next inspector is taller. No fading receipt across its rewards.
-  expect(await notice.isVisible()).toBe(false);
+  await expect(gain).toHaveCount(0);
   const explore = page.locator('#do-action[data-action="reveal"]');
   await expect(explore).toBeVisible();
   for (let i = 0; i < 10 && (await explore.isVisible()); i++)
     await explore.tap();
-  await expect(page.locator("#toast")).toContainText("Сундук открыт");
+  await expect(gain.locator("strong")).toHaveText(/^\+/);
   await expect(explore).toHaveCount(0);
   await page.locator('[data-spot="3"]').tap();
   await page.locator('[data-watch="31"]').tap();
@@ -183,6 +196,40 @@ test("the finds demo shows an intact mobile card, real costs, one-time loot, and
   expect(await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY)).toBe(
     serialize(s),
   );
+});
+
+test("the signed loot amount avoids the side panel and lasts two seconds without motion", async ({
+  page,
+}) => {
+  const s = newGame(now, 38181);
+  s.animationsOff = true;
+  s.level = 11;
+  s.resources.gold = 1000000;
+  const t = getTile(s, -18, 16)!;
+  t.revealed = true;
+  t.find = "ruin-large";
+  s.explored++;
+  await page.clock.install({ time: now });
+  await open(page, s);
+  await page.locator("#open-finds").tap();
+  await page.locator('[data-locate="-18,16"]').tap();
+  const panel = page.locator(".inspector");
+  await page.setViewportSize({ width: 480, height: 300 });
+  await fits(page, ".salvage-gold");
+  const price = await panel.locator(".salvage-gold strong").last().innerText();
+  await page.clock.pauseAt(now + 1);
+  await page.locator("[data-salvage=ruin-large]").tap();
+  const gain = page.locator(".find-gain");
+  await expect(gain).toHaveText(price);
+  const bounds = (await gain.boundingBox())!;
+  expect(bounds.x + bounds.width).toBeLessThan((await panel.boundingBox())!.x);
+  expect((await read(page)).resources.gold - s.resources.gold).toBe(
+    Number(price.replace(/\s/g, "")),
+  );
+  await page.clock.fastForward(1999);
+  await expect(gain).toBeVisible();
+  await page.clock.fastForward(1);
+  await expect(gain).toHaveCount(0);
 });
 
 test("the journal navigates only to known finds, saves the reward, and removes the consumed marker", async ({
@@ -212,7 +259,7 @@ test("the journal navigates only to known finds, saves the reward, and removes t
   await expect(explore).toBeVisible();
   for (let i = 0; i < 10 && (await explore.isVisible()); i++)
     await explore.tap();
-  await expect(page.locator("#toast")).toContainText("Сундук открыт");
+  await expect(page.locator(".find-gain strong")).toHaveText(/^\+/);
   const paid = await read(page);
   expect(paid.finds!.opened).toBe(1);
   expect(getTile(paid, x, y)!.find).toBeUndefined();
@@ -220,6 +267,82 @@ test("the journal navigates only to known finds, saves the reward, and removes t
   await page.locator("#open-finds").tap();
   await expect(page.locator(`[data-locate="${x},${y}"]`)).toHaveCount(0);
   expect((await read(page)).resources).toEqual(paid.resources);
+});
+
+test("the offshore raft still needs a port, and its partial work survives reloading", async ({ page }) => {
+  const s = newGame(now, 38181);
+  s.level = 5;
+  s.resources.gold = 1_000_000;
+  addChunk(s, chunkId(0, 53));
+  const edge = getTile(s, 0, 51)!;
+  edge.revealed = true;
+  s.explored++;
+  surveyFinds(s, [edge]);
+  const chest = getTile(s, 0, 52)!;
+  expect(chest).toMatchObject({ biome: "sea", find: "chest-rich" });
+  chest.work = plotWork(chest) - 1;
+  await open(page, s);
+  await page.locator("#open-finds").tap();
+  const entry = page.locator('[data-locate="0,52"]');
+  await expect(entry.locator("img")).toHaveAttribute("src", "/art/finds/chest-raft.png");
+  await entry.tap();
+  await expect(page.locator("#tile-image")).toHaveAttribute("data-art", "chest-raft");
+  await expect(page.locator(".tile-art")).toHaveClass(/river-find/);
+  await expect(page.locator("#tile-action")).toContainText("Без порта");
+  await expect(page.locator('#do-action[data-action="reveal"]')).toHaveCount(0);
+  await page.keyboard.press("Space");
+  await page.reload();
+  await page.locator("#open-finds").tap();
+  await expect(entry).toBeVisible();
+  const after = await read(page);
+  expect(after.finds!.opened).toBe(0);
+  expect(getTile(after, 0, 52)).toMatchObject({ work: chest.work, find: "chest-rich" });
+  expect(after.resources).toEqual(s.resources);
+});
+
+test("a coastal chest pays only once, then reveals the next raft", async ({ page }) => {
+  const s = newGame(now, 12);
+  s.level = 14;
+  s.resources.gold = 16_000_000;
+  addChunk(s, chunkId(-156, 49));
+  const shore = getTile(s, -155, 50)!;
+  shore.revealed = true;
+  s.explored++;
+  surveyFinds(s, [shore]);
+  const chest = getTile(s, -156, 50)!;
+  expect(chest).toMatchObject({ biome: "sea", find: "chest-rich" });
+  chest.work = plotWork(chest) - 1;
+  await open(page, s);
+  const entry = page.locator('[data-locate="-156,50"]');
+  await page.locator("#open-finds").tap();
+  await entry.tap();
+  await expect(page.locator("#tile-image")).toHaveAttribute("data-art", "chest-raft");
+  await page.locator('#do-action[data-action="reveal"]').tap();
+  await expect(page.locator(".find-gain strong")).toHaveText(/^\+/);
+  const paid = await read(page);
+  expect(paid.finds!.opened).toBe(1);
+  expect(getTile(paid, -156, 50)?.find).toBeUndefined();
+  expect(getTile(paid, -156, 49)?.find).toBe("chest-rich");
+  await page.reload();
+  await page.locator("#open-finds").tap();
+  await expect(entry).toHaveCount(0);
+  await expect(page.locator('[data-locate="-156,49"]')).toBeVisible();
+  expect((await read(page)).resources).toEqual(paid.resources);
+});
+
+test("a gem shortfall on ad skips opens the store without spending a skip or gem", async ({ page }) => {
+  const s = town();
+  await open(page, s);
+  await rewards(page);
+  await page.locator('[data-skips="1"]').tap();
+  await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".pack-card").first()).toBeVisible();
+  await expect(page.locator("#gem-result")).toContainText("4 100 гемов");
+  await expect(page.locator("#shortfall, [data-buy-skips], #confirm-pack")).toHaveCount(0);
+  await fits(page);
+  const after = await read(page);
+  expect(after.gems.balance).toBe(s.gems.balance);
+  expect(after.gems.skips).toBe(s.gems.skips);
 });
 
 test("a test view, cancellation, skip purchase and cap use the same persistent reward counter", async ({

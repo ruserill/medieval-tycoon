@@ -1,6 +1,7 @@
-import type { State, Tile } from "./world.ts";
+import { isOpenWater, type State, type Tile } from "./world.ts";
 import { sample } from "./frontier.ts";
 import { CRAFTS } from "./levels.ts";
+import { richChestSite } from "./find-zones.ts";
 
 // Special ground is separate from the terrain, workshops and the pre-existing
 // chapel/mill restorations. Only chests vanish on discovery.
@@ -74,6 +75,9 @@ export function validFind(t: Tile) {
     t.ruined
   )
     return false;
+  // New crosses include sea and highlands. Existing rich finds on a meadow
+  // or forest from older worlds remain valid at their original coordinates.
+  if (id === "chest-rich" && richChestSite(t)) return !t.revealed;
   if (isChest(id) || (id as string) === "page")
     return !t.revealed && (t.terrain === "grass" || t.terrain === "forest");
   if (id === "abandoned") return t.terrain === "vein";
@@ -101,7 +105,7 @@ export function die(s: State, t: Tile, salt: number, lo: number, hi: number) {
 export function findSprite(t: Tile) {
   const id = t.find;
   if (id === "rubble") return "rubble-" + (1 + (sample(t.x, t.y, 135) % 4));
-  if (id === "chest-rich") return "chest-rare";
+  if (id === "chest-rich") return t.terrain === "water" ? "chest-raft" : "chest-rare";
   if (id === "chest-rare") return "chest-royal";
   return id;
 }
@@ -119,10 +123,10 @@ export function chestLoot(s: State, t: Tile, kind: Chest, income: number) {
         : s.level > 15 && nth % 10 === 0
           ? die(s, t, 11, 3, 5)
           : 1;
-  // The GDD doesn't give the restoration refund or the exact
-  // SimplifiedNumber algorithm. Use whole per-tick gold, without a refund.
+  // Keep the valley's payout until the rules in CHEST_ZONES.md (8227073)
+  // are approved: whole per-tick gold, one multiplier, no restoration refund.
   const gold = (6000 + Math.round(income) * die(s, t, 12, 5, 10)) * factor;
-  const loot: Loot = { gold };
+  const loot: Loot = { gold: s.improvements.chestGold ? Math.round(gold * 1.1) : gold };
   if (s.level >= 3 && nth % 100 === 26) loot.gems = 5;
   if (nth % 50 === 0) loot.charges = 5;
   return loot;
@@ -156,28 +160,36 @@ export function salvageRoll(s: State, t: Tile, id: Salvage, income: number) {
     if (big) loot.gems = 1;
     else {
       if (die(s, t, 31, 1, 5) === 1) loot.charges = die(s, t, 32, 1, 2);
-      if (die(s, t, 33, 1, 10) <= 3) loot.fish = 1;
     }
+    if ((!big || isOpenWater(t)) && die(s, t, 33, 1, 10) <= 3) loot.fish = 1;
   }
   return { id, level, price, loot, next, size };
 }
 
-// Make a receipt for what actually fit, including at the save's upper bound.
-// Future crafting materials are stored separately from today's food and wood.
-export function grantLoot(s: State, loot: Loot) {
+// A quote can include a payment that will free up space before the award.
+// Both the inspector and the final receipt use the same storage limits.
+export function receivableLoot(s: State, loot: Loot, goldSpent = 0) {
   const actual: Loot = {};
-  const add = (k: keyof Loot, current: number) => {
+  const fit = (k: keyof Loot, current: number) => {
     const n = Math.min(loot[k] ?? 0, Math.floor(MAX_STOCK - current));
     if (n > 0) actual[k] = n;
-    return current + Math.max(0, n);
   };
-  s.resources.gold = add("gold", s.resources.gold);
-  s.materials.stone = add("stone", s.materials.stone);
-  s.materials.iron = add("iron", s.materials.iron);
-  s.gems.balance = add("gems", s.gems.balance);
-  s.gems.charges = add("charges", s.gems.charges);
-  if (s.finds) {
-    s.finds.fish = add("fish", s.finds.fish);
-  }
+  fit("gold", s.resources.gold - goldSpent);
+  fit("stone", s.materials.stone);
+  fit("iron", s.materials.iron);
+  fit("gems", s.gems.balance);
+  fit("charges", s.gems.charges);
+  if (s.finds) fit("fish", s.finds.fish);
+  return actual;
+}
+
+export function grantLoot(s: State, loot: Loot) {
+  const actual = receivableLoot(s, loot);
+  s.resources.gold += actual.gold ?? 0;
+  s.materials.stone += actual.stone ?? 0;
+  s.materials.iron += actual.iron ?? 0;
+  s.gems.balance += actual.gems ?? 0;
+  s.gems.charges += actual.charges ?? 0;
+  if (s.finds) s.finds.fish += actual.fish ?? 0;
   return actual;
 }

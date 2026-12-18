@@ -32,7 +32,7 @@ import {
   type Offer,
   type Purchase,
 } from "../src/market";
-import { demoFor, demoValley, demoWorld } from "../src/demo";
+import { demoFor, demoValley, demoWorld, demoGrowth } from "../src/demo";
 import { parseSave, restore, serialize } from "../src/save";
 
 const start = Date.UTC(2026, 8, 24, 23, 50);
@@ -40,6 +40,68 @@ const order = (s: State, id: Purchase, now = start) =>
   purchase(s, offerFor(s, id, now), now);
 const by = (s: State, x = 0, y = 0) => getTile(s, x, y)!;
 describe("the kingdom's gem treasury", () => {
+  it("uses the current stone production and capacity, with a complete delivery even above capacity", () => {
+    const s = demoGrowth(13);
+    const now = s.gems.day * DAY_MS + 1000;
+    s.gems.balance = 440;
+    s.materials.stone = 2000;
+    const one = offerFor(s, "stone", now);
+    expect(one).toMatchObject({ price: 220, gain: "stone", quantity: 31600 });
+    s.improvements.stoneTools = 1;
+    expect(purchase(s, one, now)).toMatch(/изменились/);
+    expect(s.gems.balance).toBe(440);
+    const changed = offerFor(s, "stone", now);
+    expect(changed.quantity).toBe(31800);
+    expect(purchase(s, changed, now)).toBeNull();
+    expect(purchase(s, changed, now)).toBeTruthy();
+    expect(s.gems.balance).toBe(220);
+    expect(s.materials.stone).toBe(33800);
+    const saved = parseSave(serialize(s))!;
+    advance(saved, 1);
+    expect(saved.materials.stone).toBe(33800);
+    expect(saved.gems.stone).toBe(1);
+  });
+
+  it("honours the first level, flat amount and gift-day reset of material offers", () => {
+    const s = newGame(start, 7);
+    s.gems.balance = 620;
+    s.level = 5;
+    expect(order(s,"clay")).toMatch(/6/);
+    s.level = 6;
+    expect(order(s,"clay")).toBeNull();
+    expect(s.clay).toBe(1000);
+    s.level = 11;
+    expect(order(s,"stone")).toMatch(/12/);
+    s.level = 12;
+    expect(order(s,"stone")).toBeNull();
+    expect(s.materials.stone).toBe(30000);
+    expect(s.gems.balance).toBe(0);
+    startGemDay(s, start + DAY_MS);
+    expect([s.gems.stone, s.gems.clay]).toEqual([1, 1]);
+    expect(claimGems(s, "daily", start + DAY_MS)).toBeNull();
+    expect([s.gems.stone, s.gems.clay]).toEqual([0, 0]);
+  });
+
+  it("quotes the doubled pickaxe gain and counts all ten units of a single charge", () => {
+    const s = newGame(start, 7);
+    s.level = 20;
+    s.improvements.doubleStrength = s.improvements.ultraClicks = 1;
+    s.gems.balance = 100;
+    const before = strength(s);
+    const quote = offerFor(s, "strength", start);
+    expect(quote.quantity).toBe(10);
+    expect(purchase(s, quote, start)).toBeNull();
+    expect(strength(s)).toBe(before + 10);
+    s.gems.charges = 1;
+    s.chargeMode = true;
+    const plot = { ...by(s, -1, 4), x: 150, y: 170, revealed: false };
+    const power = landStrength(s, plot);
+    expect(power).toBe(10 * strength(s));
+    const info = exploration(s, plot);
+    expect(info.left).toBeGreaterThan(1);
+    expect(info.left).toBe(1 + Math.ceil((info.total - info.done - power) / (power / 10)));
+  });
+
   it("grants one first-day gift and never duplicates gifts for a refresh, a gap or rolling the clock back", () => {
     const s = newGame(start);
     expect(s.gems.balance).toBe(10);
@@ -190,6 +252,8 @@ describe("the kingdom's gem treasury", () => {
     for (const [id, n] of [
       ["gold", 15],
       ["wood", 20],
+      ["stone", 15],
+      ["clay", 10],
       ["chest", 10],
     ] as const) {
       const ceiling = n * multiplier;
@@ -208,7 +272,7 @@ describe("the kingdom's gem treasury", () => {
     }
   });
 
-  it("quotes the current stock-adjusted production and requires room for a full delivery", () => {
+  it("quotes current production regardless of food stock and requires room for a full delivery", () => {
     const s = demoValley(start);
     s.gems.balance = 3000;
     const rates = stats(s).income;
@@ -220,13 +284,15 @@ describe("the kingdom's gem treasury", () => {
     expect(purchase(s, order1, start)).toBeTruthy();
     const different = offerFor(s, "chest", start);
     s.resources.food = 0;
+    expect(offerFor(s, "chest", start)).toEqual(different);
+    s.improvements.ledger++;
     expect(purchase(s, different, start)).toContain("изменились");
     expect(s.gems.balance).toBe(2850);
     s.resources.wood = capacity(s, "wood") - 1;
     expect(order(s, "wood")).toMatch(/места/);
     expect(s.gems.balance).toBe(2850);
     s.resources.wood = 0;
-    expect(order(s, "wood")).toMatch(/места/); // 630 logs exceed the empty 500-place mill.
+    expect(order(s, "wood")).toMatch(/места/); // The order exceeds the empty 500-place mill.
     s.improvements.racks = 1;
     expect(order(s, "wood")).toBeNull();
     expect(s.resources.wood).toBeCloseTo(stats(s).income.wood * 150);
@@ -253,10 +319,12 @@ describe("the kingdom's gem treasury", () => {
     const saved = parseSave(serialize(s))!;
     expect(saved.gems.gold).toBe(75);
     expect(startGemDay(saved, start + 3600_000)).toBe(true);
+    expect(saved.gems.gold).toBe(75);
+    expect(claimGems(saved, "daily", start + 3600_000)).toBeNull();
     expect(saved.gems.gold).toBe(0);
     expect(order(saved, "food", start + FOOD_WAIT_MS - 1)).toMatch(/1 мин/);
     expect(order(saved, "food", start + FOOD_WAIT_MS)).toBeNull();
-    expect(saved.gems.balance).toBe(1250);
+    expect(saved.gems.balance).toBe(1260);
     const early = newGame(start);
     early.gems.balance = 1500;
     for (const id of ["gold", "food", "chest", "wood"] as const)

@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "art:finds": "node scripts/export-finds.mjs",
     "art:motion": "node scripts/export-motion.mjs",
+    "art:compact": "node scripts/compact-details.mjs",
     "art:shop": "node scripts/export-shop-icons.mjs",
     "art:studies": "node scripts/export-study-icons.mjs",
     "art:woods": "node scripts/export-woods.mjs",

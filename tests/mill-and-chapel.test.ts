@@ -88,7 +88,6 @@ describe("the mill and its fields", () => {
     at(1, 0).building = "windmill";
     tree.terrain = "forest";
     expect(build(s, a, "lumber")).toBeNull();
-    s.resources.food = stats(s).supply.normal;
     expect(stats(s).income.wood).toBe(1);
     expect(productionPreview(s, b, "lumber")).toMatchObject({
       wood: 0,

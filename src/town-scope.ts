@@ -33,6 +33,19 @@ export function heartSize(hub: Tile) {
 export const isNaturePlot = (t: Tile) =>
   isForestPlot(t) || (t.revealed && t.terrain === "water");
 
+export const CHAPTER_RADIUS = 6;
+
+// A village also has a separate area where its profession helps producers.
+// Task hints, outlines and checkmarks all use the task centred on the hub.
+export function nearbyTask(rank: number, hub: Tile) {
+  if (rank === HEART_LEVEL && hub.building === "village")
+    return { radius: HEART_RADIUS, nature: false };
+  if (rank === GROVE_LEVEL) return { radius: GROVE_RADIUS, nature: true };
+  if (rank === 16) return { radius: CHAPTER_RADIUS, nature: false };
+  if (rank === 21 && Math.max(Math.abs(hub.x), Math.abs(hub.y)) + CHAPTER_RADIUS <= WORLD_RADIUS)
+    return { radius: CHAPTER_RADIUS, nature: true };
+}
+
 type MapInfo = Pick<ReturnType<typeof economy>, "roads" | "plots">;
 export type TownScope = {
   // For global tasks the camera supplies only visible tiles, never a fake radius.
@@ -49,17 +62,8 @@ export function villageScope(
 ): TownScope {
   const town = townCentre(s, selected);
   const active = isConnected(s, town, info.roads);
-  if (task && (town.rank === HEART_LEVEL || town.rank === GROVE_LEVEL)) {
-    const forest = town.rank === GROVE_LEVEL;
-    const zone = forest ? grove(s, town) : heart(s, town);
-    return {
-      zone,
-      marked: forest
-        ? zone.filter(isNaturePlot)
-        : zone.filter((t) => t.revealed),
-      active,
-    };
-  }
+  const target = task && nearbyTask(town.rank ?? 1, town);
+  if (target) return taskScope(s, town, target, active);
   const lot = townCells(s, town);
   const radius = specialtyRadius(town.rank);
   if (!radius) return { zone: lot, marked: [], active: false };
@@ -79,6 +83,13 @@ export function villageScope(
     marked: [...marked],
     active: active && !!town.specialty,
   };
+}
+
+function taskScope(
+  s: State, hub: Tile, target: NonNullable<ReturnType<typeof nearbyTask>>, active: boolean,
+) {
+  const zone = area(s, hub, target.radius);
+  return { zone, marked: zone.filter(target.nature ? isNaturePlot : t => t.revealed), active };
 }
 
 export function capitalScope(
@@ -111,9 +122,10 @@ export function capitalScope(
     }
     case 4:
       return { zone: [], marked: visible.filter(isForestPlot), active: true };
-    case GROVE_LEVEL: {
-      const zone = grove(s);
-      return { zone, marked: zone.filter(isNaturePlot), active: true };
+    default: {
+      const hub = getTile(s, 0, 0)!;
+      const target = nearbyTask(s.level, hub);
+      if (target) return taskScope(s, hub, target, true);
     }
   }
 }

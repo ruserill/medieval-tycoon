@@ -21,7 +21,7 @@ try {
     executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
     args: [webgl ? "--enable-unsafe-swiftshader" : "--disable-webgl"],
   });
-  const testcases = ["", "?demo=towns"];
+  const testcases = ["", "?demo=towns", "?demo=levels&level=23"];
   for (const r of testcases) {
     const p = await browser.newPage({
       viewport: { width: 393, height: 852 },
@@ -179,7 +179,7 @@ try {
     }
 
     writeFileSync(
-      out + "/" + (r.split("=")[1] || "start") + ".json",
+      out + "/" + (new URLSearchParams(r).get("demo") || "start") + ".json",
       JSON.stringify(data, null, 2),
     );
     await p.close();

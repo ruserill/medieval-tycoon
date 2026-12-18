@@ -1,3 +1,4 @@
+import { staticTexture } from "./static-texture";
 import type Phaser from "phaser";
 import { nearest } from "./pixel-sprites";
 
@@ -18,10 +19,10 @@ export function groundTexture(
   const name = "distant-" + key;
   if (!textures.exists(name)) {
     const source = textures.get(key).getSourceImage() as HTMLCanvasElement;
-    const half = textures.createCanvas(name, 50, 29)!;
-    half.context.imageSmoothingEnabled = true;
-    half.context.drawImage(source, 0, 0, 50, 29);
-    half.refresh();
+    staticTexture(textures, name, 50, 29, (c) => {
+      c.imageSmoothingEnabled = true;
+      c.drawImage(source, 0, 0, 50, 29);
+    });
   }
   return name;
 }

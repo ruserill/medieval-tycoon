@@ -69,6 +69,7 @@ test("Cyrillic, Latin, numbers and the map use the bundled face", async ({
   await expect(page.locator("#tile-image")).toHaveAttribute(
     "src",
     /^data:image/,
+    { timeout: 15000 },
   );
   await checkType(page);
   await page.evaluate(async () => {
@@ -166,6 +167,7 @@ for (const level of [1, 3]) {
       await expect(page.locator("#tile-image")).toHaveAttribute(
         "src",
         /^data:image/,
+        { timeout: 15000 },
       );
       await page.keyboard.press("Space");
       await expect(page.locator(".journal")).toBeVisible();
@@ -177,6 +179,8 @@ for (const level of [1, 3]) {
         [900, 630],
         [770, 540],
         [770, 313],
+        [500, 292],
+        [480, 320],
         [390, 844],
         [320, 568],
       ]) {

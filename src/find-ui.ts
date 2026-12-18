@@ -4,12 +4,13 @@ import { number, resourceImage, paymentAttrs, amount } from "./goods-ui.ts";
 import {
   type Loot,
   type Find,
-  SALVAGE,
   chestLoot,
   findName,
   isChest,
   isSalvage,
   MONUMENT_GOLD,
+  receivableLoot,
+  salvageRoll,
 } from "./find-data.ts";
 import { salvageOffer, type FindReceipt } from "./finds.ts";
 
@@ -21,13 +22,20 @@ const labels = {
   stone: "камня",
   fish: "рыба",
 };
-export function lootItems(loot: Loot) {
+export function lootItems(loot: Loot, compact = false) {
   return (Object.keys(loot) as (keyof Loot)[])
     .filter((k) => loot[k])
     .map((k) => {
-      const art =
-        k === "fish" ? "" : resourceImage(k === "charges" ? "strength" : k);
-      return `<span>${art}+${number(loot[k]!)} ${labels[k]}</span>`;
+      const count = loot[k]!;
+      const label =
+        k === "charges" && count <= 4
+          ? count === 1 ? "супернажатие" : "супернажатия"
+          : labels[k];
+      const art = k === "fish" ? "" : resourceImage(
+        k === "charges" ? "strength" : k,
+        compact ? label : "",
+      );
+      return `<span>${art}+${number(count)}${compact && art ? "" : " " + label}</span>`;
     })
     .join("");
 }
@@ -45,16 +53,20 @@ export function findArt(id: Find | "safe" | "chest-open") {
     : `<img src="/art/finds/${sprite}.png" alt="">`;
 }
 
-export function previewFind(s: State, t: Tile, income: number) {
+export function previewFind(s: State, t: Tile, income: number, remaining: number) {
   const id = t.find!;
   let caption = "",
     loot: Loot = {};
   if (isChest(id)) {
     caption = "Откроется после разведки. Объём работы утроен.";
-    loot = chestLoot(s, t, id, income);
+    loot = receivableLoot(s, chestLoot(s, t, id, income), remaining);
   } else if (isSalvage(id)) {
-    const spec = SALVAGE[id];
-    caption = `Разведайте клетку. Разбор${spec.level > s.level ? ` с уровня ${spec.level}` : ""} стоит ${number(spec.price)} золота.`;
+    const roll = salvageRoll(s, t, id, income);
+    return {
+      title: findName(id),
+      description: `Разбор после разведки${roll.level > s.level ? ` с уровня ${roll.level}` : ""}. Разведка оплачивается отдельно.`,
+      yieldPanel: salvageSummary(s, roll, remaining),
+    };
   } else if (id === "abandoned") {
     caption = "После разведки здесь можно починить шахту или построить новую.";
   } else {
@@ -71,12 +83,32 @@ export function previewFind(s: State, t: Tile, income: number) {
   };
 }
 
+function signed(value: number) {
+  return (value > 0 ? "+" : value < 0 ? "−" : "") + number(Math.abs(value));
+}
+
+// Only this operation counts. Exploration and the remaining wreck have
+// their own payments. The floating number uses the actual receipt instead.
+function salvageSummary(s: State, offer: { price: number; loot: Loot }, remaining = 0) {
+  const { price } = offer;
+  const { gold = 0, ...goods } = receivableLoot(s, offer.loot, remaining + price);
+  const column = (label: string, value: number) => {
+    const tone = value > 0 ? "gain" : value < 0 ? "loss" : "even";
+    return `<span>${label} <strong class="${tone}">${signed(value)}</strong></span>`;
+  };
+  const items = lootItems(goods);
+  return `<div class="find-yield salvage-summary"><div class="salvage-gold">${resourceImage("gold", "Золото")}
+    ${column("Разбор", -price)}
+    ${column("Награда", gold)}
+    ${column("Итог", gold - price)}
+  </div>${items ? `<div class="find-loot">${items}</div>` : ""}</div>`;
+}
+
 export function salvageCard(s: State, t: Tile, income: number) {
   const offer = salvageOffer(s, t, income);
   if (!offer) return;
   const { id, level, price, loot, next, error, missing } = offer;
   const title = findName(id);
-  const items = lootItems(loot);
   const lock = s.level < level;
   const description =
     id === "wreck-cart"
@@ -102,8 +134,8 @@ export function salvageCard(s: State, t: Tile, income: number) {
     tag: lock ? `С уровня ${level}` : "Можно разобрать",
     description,
     kicker: "НАХОДКА",
-    yieldPanel: `<div class="find-yield">${items || "<span>Без награды</span>"}</div>`,
-    detail: `<p class="find-note">${note}${!items && id === "wreck-cart" ? " · Камень с ур. 12" : ""}</p>`,
+    yieldPanel: salvageSummary(s, offer),
+    detail: `<p class="find-note">${note}${!loot.stone && id === "wreck-cart" ? " · Камень с ур. 12" : ""}</p>`,
     actions: `<button class="primary" data-action="salvage" data-salvage="${id}" ${paymentAttrs(!!error, lock ? undefined : cost)}>Разобрать ${amount(cost, s)}</button>${status ? `<p class="action-hint">${status}</p>` : ""}`,
   };
 }
@@ -120,17 +152,9 @@ export function obeliskCard() {
   };
 }
 
-export function findNotice(r: FindReceipt | { spawned: 1 }) {
-  const notice = r.spawned ? "На карте появился сундук" : "";
-  if (!("id" in r)) return `${findArt("chest")}<b>${notice}</b>`;
-  const loot = lootItems(r.loot);
-  const title = isChest(r.id)
-    ? "Сундук открыт"
-    : r.price
-      ? r.next
-        ? "Дальше · " + findName(r.next)
-        : "Участок свободен"
-      : "";
-  if (!title && !loot && !notice) return "";
-  return `${findArt(isChest(r.id) ? "chest-open" : r.id)}<div><b>${title}</b><div class="find-loot">${loot}</div>${notice}</div>`;
+export function findGain(r: FindReceipt) {
+  if (r.price === undefined && !isChest(r.id)) return "";
+  const { gold = 0, ...goods } = r.loot;
+  const delta = signed(gold - (r.price ?? 0));
+  return `<strong aria-label="Золото ${delta}">${delta}</strong>${lootItems(goods, true)}`;
 }

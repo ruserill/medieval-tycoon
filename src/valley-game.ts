@@ -20,6 +20,7 @@ export class ValleyGame extends Phaser.Game {
   private sleeping = false;
   private wakeId = 0;
   private idleTimer = 0;
+  private waitingForPulse = false;
   private idleFrame = 0;
   private closing = false;
 
@@ -99,10 +100,11 @@ export class ValleyGame extends Phaser.Game {
   // A frame rate cap by itself would still run the JS loop at 60/120 Hz.
   // During ambient motion tick Phaser only once per scheduled frame.
   // Real input cancels both stages and resumes the normal loop immediately.
-  private idleUntilFrame() {
+  private idleUntilFrame(pulseDelay?: number) {
     if (this.wakeId || this.idleTimer || this.idleFrame || this.closing) return;
     this.sleeping = true;
     this.loop.sleep();
+    this.waitingForPulse = pulseDelay !== undefined;
     this.idleTimer = window.setTimeout(() => {
       this.idleTimer = 0;
       if (document.hidden || this.dialog?.open) return;
@@ -110,14 +112,14 @@ export class ValleyGame extends Phaser.Game {
         this.idleFrame = 0;
         this.loop.tick();
       });
-    }, this.clock.delay(performance.now()));
+    }, pulseDelay ?? this.clock.delay(performance.now()));
   }
 
   // A passive refill changes the bar even on a sleeping map, but must
   // not restart ambient animation or extend the power-saving timeout.
   refreshStill() {
     if (
-      this.idleTimer ||
+      (this.idleTimer && !this.waitingForPulse) ||
       this.idleFrame ||
       this.dialog?.open ||
       document.hidden
@@ -157,8 +159,9 @@ export class ValleyGame extends Phaser.Game {
     // offline earnings) is already open when the page loads.
     if (!view?.mapReady || this.closing) return super.step(time, delta);
     const motion: Motion = view.motion;
-    const hz =
-      document.hidden || (this.dialog?.open && !this.needsBackdrop)
+    const covered = document.hidden || (this.dialog?.open && !this.needsBackdrop);
+    let hz =
+      covered
         ? 0
         : frameRate(
             motion,
@@ -167,6 +170,11 @@ export class ValleyGame extends Phaser.Game {
             time - this.lastInteraction,
             this.needsFrame || time < this.busyUntil,
           );
+    if (!hz && !covered && motion !== "still") {
+      const delay = view.chestPulseDelay(time);
+      if (delay === 0) hz = 8;
+      else if (Number.isFinite(delay)) return this.idleUntilFrame(delay);
+    }
     if (!hz) {
       this.stopIdle();
       this.sleeping = true;

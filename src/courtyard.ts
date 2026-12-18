@@ -1,3 +1,5 @@
+import { gateInk, stoneFloor } from "./paving/gates";
+import { staticTexture } from "./static-texture";
 import {
   keepsTimberPlan,
   PIG_HOUSE,
@@ -79,6 +81,7 @@ function lanes(
   level: number,
   iso: boolean,
   roads: number,
+  stoneGates: number,
 ) {
   const edge = new Float32Array(192 * 96).fill(Infinity);
   function patch(cx: number, cy: number, radius: number) {
@@ -236,7 +239,7 @@ function lanes(
     if (roads & (1 << 6)) trail(width, [-72, -12], [-56, -4], [-47, 1]);
     if (roads & LEFT) trail(width, [-47, 1], [-29, 3], [-18, -2]);
   }
-  const paved = iso && isStoneTown(level) && level >= 17;
+  const paved = stoneFloor(iso, level);
   for (let y = -48; y < 48; y++)
     for (let x = -half(y); x < half(y); x++) {
       const dist = edge[(y + 48) * 192 + x + 96];
@@ -260,6 +263,10 @@ function lanes(
           const rim = (offset - ROAD_RADIUS) * Math.SQRT2;
           d = rim + (Math.min(d, 5) - rim) * blend;
           if (d > 0) continue;
+          if (paved && (stoneGates & (1 << bit))) {
+            dot(x, y, gateInk(bit, x, y, inset, d));
+            continue;
+          }
           if (inset < 2 || (k & 15) > blend * 16) {
             dot(x, y, roadInk(ROAD_RADIUS + d / Math.SQRT2));
             continue;
@@ -455,6 +462,7 @@ export function paintCourtyard(
   iso = true,
   pedestal = true,
   roads = 0,
+  stoneGates = 0,
 ) {
   const dot: Stamp = (x, y, ink, w = 1, h = 1) => {
     c.fillStyle = ink;
@@ -473,7 +481,7 @@ export function paintCourtyard(
     }
   };
   meadow(dot, pedestal);
-  lanes(dot, capital, level, iso, roads);
+  lanes(dot, capital, level, iso, roads, stoneGates);
   if (iso && capital && isStoneTown(level) && level >= FOUNTAIN_START)
     soft(19, 18, 13, 6, "#786245");
   if (iso && isStoneTown(level) && !keepsTimberPlan(capital, level)) {
@@ -554,29 +562,30 @@ export function courtyardTexture(
   iso: boolean,
   foreground?: string,
   roads = 0,
+  stoneGates = 0,
 ) {
   const rank = iso && isStoneTown(level) ? level : Math.min(12, level);
   const mask = roads & 255;
-  const suffix = mask ? "-" + mask : "";
+  const paved = stoneFloor(iso, level) ? mask & stoneGates : 0;
+  const suffix = (mask ? "-" + mask : "") + (paved ? "-p" + paved : "");
   const key = foreground
     ? `town-yard-${foreground}${suffix}`
     : `yard-${capital ? "capital" : "village"}-${iso ? "iso" : "classic"}-${rank}${suffix}`;
   if (!scene.textures.exists(key)) {
-    const tex = scene.textures.createCanvas(key, TOWN_WIDTH, TOWN_HEIGHT)!;
-    const c = tex.context;
-    c.imageSmoothingEnabled = false;
-    c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
-    paintCourtyard(c, capital, level, iso, !!foreground, mask);
-    if (foreground)
-      c.drawImage(
-        scene.textures.get(foreground).getSourceImage() as HTMLCanvasElement,
-        -TOWN_WIDTH / 2,
-        -TOWN_GROUND,
-        TOWN_WIDTH,
-        TOWN_HEIGHT,
-      );
+    const tex = staticTexture(scene.textures, key, TOWN_WIDTH, TOWN_HEIGHT, (c) => {
+      c.imageSmoothingEnabled = false;
+      c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
+      paintCourtyard(c, capital, level, iso, !!foreground, mask, paved);
+      if (foreground)
+        c.drawImage(
+          scene.textures.get(foreground).getSourceImage() as HTMLCanvasElement,
+          -TOWN_WIDTH / 2,
+          -TOWN_GROUND,
+          TOWN_WIDTH,
+          TOWN_HEIGHT,
+        );
+    });
     tex.setFilter(nearest);
-    tex.refresh();
   }
   return key;
 }

@@ -57,6 +57,8 @@ describe("campaign geography", () => {
         getTile(s, x, y - 1),
       ];
       const exits = adjacent.filter((t) => t?.terrain === "water").length;
+      if (adjacent.some((t) => t?.biome === "sea") && exits > 2)
+        broken.push(`river protrudes past banks at ${x},${y}`);
       const border = Math.max(Math.abs(x), Math.abs(y)) === WORLD_RADIUS;
       if (
         exits < (border ? 1 : 2) ||
@@ -73,6 +75,51 @@ describe("campaign geography", () => {
     expect(reaches).toBeGreaterThan(500);
     expect(broken).toEqual([]);
   }, 15000);
+
+  it("uses the same sea mask inside a channel and stops where the banks disappear", () => {
+    // Both rows were formerly painted as river on every chart. The first
+    // coastal row is part of the seeded shoreline, the second is open here.
+    for (const seed of [7, 0, 38181, 1, 0xffffffff, 7]) {
+      for (const version of [2, 3] as const) {
+        expect(generateTile(seed, 0, 15, version).biome).toBe("river");
+        for (const y of [16, 17]) {
+          const current = generateTile(seed, 0, y, version);
+          const coast = generateTile(seed, 0, y, 1);
+          if (coast.biome === "sea") expect(current.biome).toBe("sea");
+          if (current.biome !== "river") continue;
+          expect(generateTile(seed, 1, y, version).terrain).not.toBe("water");
+          expect(generateTile(seed, -1, y, version).terrain).not.toBe("water");
+        }
+      }
+    }
+    expect(generateTile(38181, 0, 16).biome).toBe("river");
+    expect(generateTile(38181, 0, 17).biome).toBe("sea");
+    expect(generateTile(7, 0, 16).biome).toBe("sea");
+  });
+
+  it("preserves remaining work and finds on old mouths without accepting arbitrary biome changes", () => {
+    const s = newGame(0, 7);
+    tile(s, 0, 15).revealed = true;
+    s.explored++;
+    const paid = tile(s, 0, 16);
+    const wreck = tile(s, 0, 17);
+    paid.biome = wreck.biome = "river";
+    paid.work = 3;
+    wreck.find = "wreck-boat";
+    const remaining = plotWork(paid) - paid.work;
+    const saved = serialize(s);
+    const next = parseSave(saved)!;
+    const loaded = tile(next, 0, 16);
+    expect(loaded.biome).toBe("sea");
+    expect(plotWork(loaded) - loaded.work!).toBe(remaining);
+    expect(tile(next, 0, 17)).toMatchObject({ biome: "sea", find: "wreck-boat" });
+    expect(tile(parseSave(serialize(next))!, 0, 16)).toEqual(loaded);
+    const unrelated = tile(s, 0, 18);
+    unrelated.biome = "river";
+    unrelated.revealed = true;
+    s.explored++;
+    expect(parseSave(serialize(s))).toBeNull();
+  });
 
   it("keeps a legacy two-tile crossing usable, without allowing it on the new chart", () => {
     const fresh = newGame(0, 7);

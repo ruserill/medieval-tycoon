@@ -1,3 +1,4 @@
+import { staticTexture } from "./static-texture";
 import { STONE_END } from "./stone-town";
 import {
   cottage,
@@ -18,6 +19,10 @@ import { type State, type Tile, BANNERS, townCentre } from "./world";
 export const TOWN_WIDTH = 204,
   TOWN_HEIGHT = 194,
   TOWN_GROUND = 142;
+// The map plays baked sheets. Keep the timing alongside their dimensions
+// so it needn't load the gallery's procedural animation code on startup.
+export const TOWN_MOTION_FRAMES = 24;
+export const TOWN_MOTION_MS = 125;
 export const VILLAGE_RUIN = "town-village-0-yard";
 export function capitalArt(c: Ctx, level: number, colour: string) {
   if (level < 10) {
@@ -153,22 +158,23 @@ export function townTexture(scene: Phaser.Scene, s: State, t: Tile) {
   if (!scene.textures.exists(name)) {
     const draw = pixelKit(scene);
     const resolution = alternate || draw ? 1 : 2;
-    const tex = scene.textures.createCanvas(
+    const tex = staticTexture(
+      scene.textures,
       name,
       TOWN_WIDTH * resolution,
       TOWN_HEIGHT * resolution,
-    )!;
-    const c = tex.context;
-    c.scale(resolution, resolution);
-    c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
-    const colour = BANNERS[s.banner][1];
-    if (alternate) paintIsoTown(c, capital, level, colour, withYard);
-    else if (draw) {
-      if (capital) paintCapital(c, draw, level, colour, withYard);
-      else paintVillage(c, draw, level, centre.specialty, withYard);
-    } else if (capital) capitalArt(c, level, colour);
-    else hamlet(c, Math.min(20, level), centre.specialty);
-    tex.refresh();
+      (c) => {
+        c.scale(resolution, resolution);
+        c.translate(TOWN_WIDTH / 2, TOWN_GROUND);
+        const colour = BANNERS[s.banner][1];
+        if (alternate) paintIsoTown(c, capital, level, colour, withYard);
+        else if (draw) {
+          if (capital) paintCapital(c, draw, level, colour, withYard);
+          else paintVillage(c, draw, level, centre.specialty, withYard);
+        } else if (capital) capitalArt(c, level, colour);
+        else hamlet(c, Math.min(20, level), centre.specialty);
+      },
+    );
     if (alternate || draw) tex.setFilter(nearest);
   }
   return name;

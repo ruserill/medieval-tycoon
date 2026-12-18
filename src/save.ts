@@ -1,8 +1,15 @@
-import { CURRENT_GEOGRAPHY, initialSeed } from "./realms.ts";
+import { CURRENT_GEOGRAPHY, formerChannel, initialSeed } from "./realms.ts";
 import { newWallet, readWallet, startGemDay } from "./gems.ts";
 import {
   type State,
   isGemSite,
+  isOpenWater,
+  portBank,
+  FISH,
+  SHIPYARD,
+  CHARCOAL,
+  LILIES,
+  PAVING,
   lostSite,
   isGoldMine,
   royalMineGround,
@@ -20,9 +27,10 @@ import {
   isLandmark,
   capacity,
   MILL_CAPACITY,
+  WOOD_STORE,
   RACK_CAPACITY,
   productivity,
-  canReveal,
+  touchesBorder,
   distance,
   FIRST_TASK_TAPS,
   goldReserve,
@@ -48,6 +56,7 @@ import {
   newGame,
   seedValley,
   isTownCentre,
+  applyFounding,
   productionLand,
   applyTownLots,
   uncoverHiddenSites,
@@ -64,6 +73,7 @@ import {
   TICK_SECONDS,
   tileIndex,
 } from "./game.ts";
+import { restoreSoil } from "./soil.ts";
 
 import { saveTerrain, unpackTerrain } from "./chart-save.ts";
 import { readJournal, validFind } from "./find-data.ts";
@@ -169,7 +179,8 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
   if (original.revealed && !t.revealed) return false;
   if (
     t.terrain === "mountain" &&
-    ((t.building && t.building !== "quarry") || original.terrain !== "mountain")
+    ((t.building && t.building !== "quarry" && t.building !== "quarryCrane") ||
+      original.terrain !== "mountain")
   )
     return false;
   if (t.partOf !== original.partOf) return false;
@@ -218,7 +229,7 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     (typeof t.building !== "string" ||
       (t.building as string) === "forest" ||
       !Object.hasOwn(BUILDINGS, t.building) ||
-      (t.terrain === "water" && t.building !== "bridge"))
+      (t.terrain === "water" && t.building !== "bridge" && t.building !== "shipyard" && t.building !== "lilies"))
   )
     return false;
   if (t.building === "bridge") {
@@ -237,6 +248,12 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
     return false;
   if (t.building && !t.revealed && t.building !== "village") return false;
   if (t.building === "tower" && t.terrain !== "hill") return false;
+  if ((t.building === "woodStore" || t.building === "charcoalYard") && t.terrain !== "grass") return false;
+  if (t.building === "lilies" && (t.terrain !== "water" || isOpenWater(original))) return false;
+  if (t.paved !== undefined && (t.paved !== true ||
+      (t.building !== "road" && t.building !== "bridge"))) return false;
+  if (t.building === "quarryCrane" && !["grass", "hill", "mountain"].includes(t.terrain))
+    return false;
   if (t.building === "royalMine" && !royalMineGround(original)) return false;
   if (isGoldMine(t.building) && (t.terrain !== "vein" || isGemSite(original)))
     return false;
@@ -458,12 +475,13 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     // Ignore them on load so an old save cannot spend or mint any gold.
     for (const r of RESOURCE_KEYS) {
       const n = data.resources?.[r];
-      // Earlier releases granted storage by level. A mill can also have been
-      // dismantled while its timber was still in stock.
+      // Timber survives losing a mill, a store or the road to it. Bound the
+      // save by possible past storage, not by today's connected buildings.
       const limit =
         r === "wood"
           ? Math.max(
-              productivity(s.level).woodCapacity,
+              productivity(s.level).woodCapacity +
+                (s.level >= WOOD_STORE.level ? s.tiles.length * (WOOD_STORE.capacity + 250 * IMPROVEMENTS.timberStorage.max) : 0),
               s.tiles.length * MILL_CAPACITY,
             ) +
             IMPROVEMENTS.racks.max * RACK_CAPACITY
@@ -493,6 +511,10 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         return null;
     } else {
       // Saves made before terrain clearing had neither clay nor the crew.
+      if (data.storedCranes !== undefined) {
+        if (s.level < UNLOCK.quarryCrane || !integer(data.storedCranes, 0, Number.MAX_SAFE_INTEGER)) return null;
+        s.storedCranes = data.storedCranes;
+      }
       if (data.clay !== undefined) {
         if (!integer(data.clay, 0, Number.MAX_SAFE_INTEGER)) return null;
         s.clay = data.clay;
@@ -541,6 +563,19 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       }
       const original = getTile(s, t.x, t.y);
       if (!original || !validTile(t, original, legacy)) return null;
+      // Mouths stay water. Keep discoveries, crossings and exactly the
+      // remaining paid survey work, even though open sea normally costs more.
+      if (
+        geography >= 2 && t.biome === "river" && original.biome === "sea" &&
+        t.terrain === "water" && formerChannel(s.worldSeed!, t)
+      ) {
+        const previous = plotWork(t);
+        t.biome = "sea";
+        if (t.work !== undefined && data.landRules === "hp") {
+          if (!integer(t.work, 1, previous - 1)) return null;
+          t.work += plotWork(t) - previous;
+        }
+      }
       if (
         t.find !== undefined &&
         (!s.finds ||
@@ -564,10 +599,28 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         (s.level < MOUNTAIN_LEVEL || !t.revealed)
       )
         return null;
-      if (t.biome !== undefined && t.biome !== original.biome) return null;
-      if (original.biome) t.biome = original.biome;
+      if (!restoreSoil(s, t, original)) return null;
       if (t.building === "royalMine" && s.level < UNLOCK.royalMine) return null;
       if (t.building === "gemMine" && s.level < UNLOCK.gemMine) return null;
+      if (t.fish !== undefined || t.boat !== undefined || t.building === "shipyard") {
+        if (!t.revealed || !isOpenWater(original) || !isOpenWater(t) || t.find) return null;
+        if (t.fish !== undefined && !FISH.includes(t.fish)) return null;
+        if (t.boat !== undefined &&
+            (t.boat !== true || t.building || t.fish === "huge" || s.level < SHIPYARD.boatLevel))
+          return null;
+        if (t.building === "shipyard" &&
+            (s.level < SHIPYARD.level || t.fish === "big" || t.fish === "huge"))
+          return null;
+      }
+      if (t.paved && s.level < PAVING.level) return null;
+      if (t.building === "lilies" && s.level < LILIES.level) return null;
+      if (t.building === "charcoalYard" && s.level < CHARCOAL.level) return null;
+      if (t.skippedAt !== undefined && (!t.revealed || t.partOf !== undefined ||
+          !(t.building === "manor" || t.building === "village") ||
+          t.skippedAt !== (t.building === "manor" ? s.level : t.rank) ||
+          !integer(t.skippedAt, 11, 22) || t.skippedAt === 13)) return null;
+      if (t.building === "woodStore" && s.level < UNLOCK.woodStore) return null;
+      if (t.building === "quarryCrane" && s.level < UNLOCK.quarryCrane) return null;
       if (isCraft(t.building) && s.level < CRAFTS[t.building].unlock)
         return null;
       if (
@@ -607,6 +660,8 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     }
     if (!seen.has(tileIndex(0, 0))) return null;
     for (const t of s.tiles) {
+      applyFounding(s, t);
+      if (t.building === "shipyard" && !portBank(s, t)) return null;
       if (
         t.partOf !== undefined &&
         (t.revealed !== townCentre(s, t).revealed ||
@@ -632,7 +687,8 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
     if (
       s.tiles.some(
         (t) =>
-          (t.work && !townCells(s, t).some((n) => canReveal(s, n))) ||
+          // Paid work can predate the coastal limit or a demolished port.
+          (t.work && !townCells(s, t).some((n) => touchesBorder(s, n))) ||
           (t.rank ?? 1) > Math.max(3, s.level),
       )
     )
@@ -686,12 +742,14 @@ export function settleOffline(state: State, elapsed: number) {
   const { away, seconds, cycles, harvests } = absence(state, elapsed);
   const before = { ...state.resources };
   const first = state.harvests;
+  const stone = state.materials.stone;
   const offline = advance(state, seconds, true);
   const receipt = {
     away,
     seconds,
     before,
     after: { ...state.resources },
+    ...(state.level >= UNLOCK.quarry ? { stone: { before: stone, after: state.materials.stone } } : {}),
     rate: Math.round(offlineRate(state) * 100),
     cycles,
     harvests: first === state.harvests ? 0 : harvests,

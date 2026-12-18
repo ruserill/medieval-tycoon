@@ -124,29 +124,32 @@ describe("settlement growth and the royal storehouse", () => {
     expect(serialize(last)).toBe(saved);
   });
 
-  it("uses the current harvest bonus, pays the quarry only on a road and keeps offline stock", () => {
+  it("ignores food stock, pays the unboosted quarry only when connected and keeps offline stock", () => {
     const s = demoGrowth(13);
     const quarry = at(s, -3, 2);
     expect(quarry.building).toBe("quarry");
-    expect(stats(s).materialIncome.stone).toBe(11);
+    expect(stats(s).materialIncome.stone).toBe(10);
     expect(buildError(s, quarry, "road", true)).toMatch(/защищена/);
-    expect(demolish(s, quarry)).toBeTruthy();
+    const noGold = reload(s);
+    noGold.resources.gold = 2499;
+    expect(demolish(noGold, at(noGold, -3, 2))).toMatch(/золота/);
+    s.materials.stone = 100;
     const stone = s.materials.stone;
     advance(s, 8.9);
     expect(s.materials.stone).toBe(stone);
     advance(s, 0.1);
-    expect(s.materials.stone).toBe(stone + 11);
+    expect(s.materials.stone).toBe(stone + 10);
     advance(s, 9, true);
-    expect(s.materials.stone).toBe(stone+11);
+    expect(s.materials.stone).toBe(stone + 10);
     advance(s, 90, true);
     const active = reload(s);
-    expect(active.materials.stone).toBe(stone + 22);
+    expect(active.materials.stone).toBe(stone + 20);
     active.resources.food = 0;
-    expect(stats(active).materialIncome.stone).toBe(9);
+    expect(stats(active).materialIncome.stone).toBe(10);
     for (const t of active.tiles) if (t.building === "road") delete t.building;
     expect(stats(active).materialIncome.stone).toBe(0);
     advance(active, 9);
-    expect(active.materials.stone).toBe(stone + 22);
+    expect(active.materials.stone).toBe(stone + 20);
     expect(capacity(active, "food")).toBeGreaterThan(0);
   });
 

@@ -21,7 +21,7 @@ import {
   sideCooldown,
   goldForAd,
 } from "../src/rewards";
-import { newBook, bonusGold } from "../src/reward-data";
+import { newBook, boostedIncome } from "../src/reward-data";
 import { DAY_MS, startGemDay } from "../src/gems";
 import { newJournal } from "../src/find-data";
 import { pendingChests } from "../src/finds";
@@ -35,6 +35,14 @@ const realm = () => {
   return { s, now };
 };
 describe("добровольные просмотры", () => {
+  it.each([[19, 1.5], [20, 3], [23, 3]])("учитывает ранг особого ларца на уровне %i", (level, multiplier) => {
+    const {s, now} = realm();
+    s.level = level;
+    const q = rewardQuote(s, 17, now);
+    const gold = Math.round(goldForAd(stats(s).baseIncome.gold) * multiplier);
+    expect(q.loot).toEqual({ gold, gems: 10, charges: 30 });
+    expect(finishReward(s, q, now)?.loot).toEqual(q.loot);
+  });
   it("проверяет уровень, не выдаёт ничего при отмене или повторном подтверждении", () => {
     const now = 1000,
       s = newGame(now, 7);
@@ -183,7 +191,7 @@ describe("добровольные просмотры", () => {
     s.tickMs = 6000;
     const base = stats(s).income.gold;
     expect(finishReward(s, rewardQuote(s, 15, now), now)).toBeTruthy();
-    expect(bonusGold(s, base)).toBe(base * 3);
+    expect(boostedIncome(s, base)).toBe(base * 3);
     expect(rewardQuote(s, 15, now + 1199999).error).toBeTruthy();
     expect(rewardQuote(s, 15, now + 1200000).error).toBeFalsy();
     const copy = parseSave(serialize(s))!;
@@ -208,7 +216,8 @@ describe("добровольные просмотры", () => {
       food = s.resources.food;
     expect(finishReward(s, q, now)).toBeDefined();
     expect(s.resources.gold - gold).toBeCloseTo(
-      (report.after.gold - report.before.gold) / 2,
+      Math.round(1.5 * (report.after.gold - report.before.gold)) -
+        (report.after.gold - report.before.gold),
     );
     expect(s.resources.food).toBe(food);
     expect(rewardQuote(s, 16, now, { receipt: report }).error).toBeTruthy();

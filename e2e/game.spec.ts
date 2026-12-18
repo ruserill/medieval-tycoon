@@ -23,8 +23,9 @@ import { demolish } from "../src/demolition";
 import { readFile } from "node:fs/promises";
 import { unzipSync } from "fflate";
 
+const startTime = Date.parse("2026-01-01T12:00:00Z");
 async function load(page: Page, initial?: string) {
-  await page.clock.setFixedTime(new Date("2026-01-01T12:00:00Z"));
+  await page.clock.setFixedTime(startTime);
   if (initial)
     await page.addInitScript(
       ([key, value]) => {
@@ -33,10 +34,11 @@ async function load(page: Page, initial?: string) {
       [SAVE_KEY, initial],
     );
   await page.goto("/");
-  await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.locator("canvas")).toBeVisible({ timeout: 15000 });
   await expect(page.locator("#tile-image")).toHaveAttribute(
     "src",
     /^data:image/,
+    { timeout: 15000 },
   );
 }
 async function map(page: Page) {
@@ -58,13 +60,44 @@ const saved = async (page: Page) =>
   page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), SAVE_KEY);
 test.use({ viewport: { width: 1440, height: 900 } });
 
+test("zoom stays usable while hovering and during keyboard navigation", async ({ page }) => {
+  await page.clock.install({ time: startTime });
+  await load(page, serialize(demoGrowth(11)));
+  const panel = page.locator(".map-controls");
+  // The panel lives for one second. The automation driver can spend longer
+  // than that waiting for two frames on a software renderer.
+  await page.clock.pauseAt(startTime + 1);
+  await page.keyboard.press("-");
+  await page.locator("#zoom-in").hover();
+  await page.clock.fastForward(1400);
+  await expect(panel).toBeVisible();
+  await page.locator("#zoom-in").click();
+  await page.clock.fastForward(1400);
+  await page.locator("#zoom-out").click();
+  await page.mouse.move(690, 420);
+  await page.clock.fastForward(999);
+  await expect(panel).toBeVisible();
+  await page.clock.fastForward(1);
+  await expect(panel).toBeHidden();
+  await page.keyboard.press("+");
+  await page.locator("#zoom-out").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#zoom-in")).toBeFocused();
+  await page.clock.fastForward(1400);
+  await expect(panel).toBeVisible();
+  await page.locator("#game").focus();
+  await page.clock.fastForward(1100);
+  await expect(panel).toBeHidden();
+});
+
 test("40 taps, a free manor, discovering and connecting a village, then saving partial work", async ({
   page,
 }) => {
   test.setTimeout(80000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await load(page, serialize(newGame(Date.parse("2026-01-01T12:00:00Z"), 7)));
+  await page.clock.install({ time: startTime });
+  await load(page, serialize(newGame(startTime, 7)));
   let { click } = await map(page);
   await expect(page.locator("[data-tool=road]")).toBeDisabled();
   await expect(page.locator("[data-tool=improve]")).toBeDisabled();
@@ -119,9 +152,12 @@ test("40 taps, a free manor, discovering and connecting a village, then saving p
   await expect(page.locator("#tile-action .build-cost .cost")).toHaveText(
     "100",
   );
+  await page.clock.pauseAt(startTime + 1);
   await page.keyboard.press("-");
   await page.locator("#zoom-in").click();
   await page.locator("#zoom-out").click();
+  await page.clock.resume();
+  await page.clock.setFixedTime(startTime);
   await page.reload();
   await expect(page.locator("#gold-rate")).toHaveText("+220 / 9 сек");
   await expect(page.locator("#tile-image")).toHaveAttribute(
@@ -585,7 +621,7 @@ test("two endpoints preview the price and buy one continuous road across the riv
   ).toHaveLength(5);
   await click(5, 0);
   await expect(page.locator("#tile-title")).toHaveText("Деревянный мост");
-  await expect(page.locator(".connection.connected")).toBeVisible();
+  await expect(page.locator("#tile-tag")).toHaveText("Связано с замком");
   expect(await gold(page)).toBe(start - 48);
   await page.screenshot({ path: "test-results/bridge.png" });
 });
@@ -610,7 +646,7 @@ function productiveValley() {
 }
 test.describe("construction on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  test("touching a gem offer quotes the balance still required, with no charge", async ({
+  test("a gem shortfall opens the shop on tap, without unlocking packs early", async ({
     page,
   }) => {
     const s = newGame(Date.parse("2026-01-01T12:00:00Z"), 7);
@@ -620,14 +656,29 @@ test.describe("construction on touch screens", () => {
     await load(page, serialize(s));
     await page.locator("#gems-card").tap();
     const buy = page.locator('[data-order="strength"]');
-    await expect(buy).toBeDisabled();
-    const box = (await buy.boundingBox())!;
-    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(page.locator("#shortfall")).toContainText("80 гемов");
+    await buy.tap();
+    await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".shop-empty")).toContainText("8-м уровне");
+    await expect(page.locator("#gem-result")).toContainText("80 гемов");
     await expect(page.locator("#gem-balance")).toHaveText("10");
-    await expect(page.locator("#shortfall")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("#shortfall, #confirm-order, [data-pack]")).toHaveCount(0);
     await page.locator("#modal-close").tap();
-    await expect(page.locator("#shortfall")).toHaveCount(0);
+    await expect(page.locator("#modal")).toBeHidden();
+  });
+  test("a gem shortfall on mobile shows the available starter bundle before level eight", async ({page}) => {
+    const s = productiveValley();
+    s.level = 6;
+    s.gems.balance = 12;
+    await load(page, serialize(s));
+    await page.locator("#improve").tap();
+    const study = page.locator("[data-study-gems=farmRadius]");
+    await study.scrollIntoViewIfNeeded();
+    await study.tap();
+    await expect(page.locator("[data-treasury=bundles]")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-pack=first]")).toBeVisible();
+    await expect(page.locator("#gem-result")).toContainText("488 гемов");
+    await expect(page.locator("#study-confirm, #confirm-pack, #shortfall")).toHaveCount(0);
+    await expect(page.locator("#gem-balance")).toHaveText("12");
   });
   test("compact quest and forest controls leave the map free on a short phone", async ({
     page,
@@ -1465,7 +1516,7 @@ test.describe("village crossing on a phone", () => {
   });
 });
 
-test("the food demo compares rates at four stock levels without changing the campaign", async ({
+test("the food demo changes spoilage at four stock levels without affecting rates or the campaign", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -1473,7 +1524,7 @@ test("the food demo compares rates at four stock levels without changing the cam
   const original = await saved(page);
   await page.goto("/?demo=food");
   await expect(page.locator(".granary")).toBeVisible();
-  await expect(page.locator(".granary h2")).toHaveText("150 / 300");
+  await expect(page.locator(".granary h2")).toHaveText("150");
   await expect(page.locator("#food-limit")).toHaveText("≈140");
   await expect(page.locator("#wood-limit")).toHaveText("500");
   await expect(page.locator("#harvest-estimate")).toContainText(
@@ -1481,28 +1532,16 @@ test("the food demo compares rates at four stock levels without changing the cam
   );
   await expect(page.locator(".harvest")).toContainText("Урожай +7 · Порча −8");
   await expect(page.locator("#population")).toHaveText("599");
-  for (const [ratio, percent, gold, wood] of [
-    [0, "−10%", "726", "5"],
-    [50, "−5%", "767", "6"],
-    [100, "0%", "807", "6"],
-    [150, "+10%", "888", "7"],
-  ] as const) {
-    const button = page.locator(`[data-food="${ratio}"]`);
+  for (const [stock, loss] of [[0, 0], [150, 8], [300, 16], [450, 23]]) {
+    const button = page.locator(`[data-food="${stock}"]`);
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator(".supply-status b")).toHaveText(
-      "Доход " + percent,
-    );
-    await expect(page.locator(".supply-rates b")).toHaveText([
-      "+" + gold,
-      "+" + wood,
-    ]);
-    await expect(page.locator("#gold-rate")).toHaveText(
-      "+" + gold + " / 9 сек",
-    );
-    await expect(page.locator("#wood-rate")).toHaveText(
-      "+" + wood + " / 9 сек",
-    );
+    await expect(page.locator(".granary h2")).toHaveText(String(stock));
+    await expect(page.locator(".harvest")).toContainText(`Урожай +7 · Порча −${loss}`);
+    await expect(page.locator(".harvest")).toContainText(`После следующего сбора · ${stock + 7 - loss} еды`);
+    await expect(page.locator(".granary")).not.toContainText(/Норма|Изобилие|Доход|Нехватка/);
+    await expect(page.locator("#gold-rate")).toHaveText("+807 / 9 сек");
+    await expect(page.locator("#wood-rate")).toHaveText("+6 / 9 сек");
     await expect(page.locator("#food-rate")).toHaveText("+7 / 9 сек");
     await expect(page.locator("#population")).toHaveText("599");
     expect(
@@ -1511,23 +1550,17 @@ test("the food demo compares rates at four stock levels without changing the cam
         .evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBe(0);
   }
-  await expect(page.locator(".harvest")).toContainText(
-    "Для нормы не хватает 8 еды за цикл",
-  );
   await page.screenshot({ path: "test-results/food-compact.png" });
   await page.locator("#modal-close").click();
-  await expect(page.locator("#food-effect")).toHaveText("+10%");
+  await expect(page.locator("#food-effect")).toHaveCount(0);
   await page.locator("#resources-toggle").click();
   await page.locator("[data-resource=wood]").click();
-  await expect(page.locator(".production")).toContainText("+7 за 9 сек");
-  await page.locator("[data-granary]").click();
-  await expect(page.locator(".granary h2")).toHaveText("450 / 300");
+  await expect(page.locator(".production")).toContainText("+6 за 9 сек");
+  await expect(page.locator("[data-granary]")).toHaveCount(0);
   await page.locator("#modal-close").click();
   await page.locator("#resources-toggle").click();
   await page.locator("[data-resource=population]").click();
-  await expect(page.locator("#modal-body")).toContainText(
-    "Сейчас норма — 300, для бонуса +10% нужно 450",
-  );
+  await expect(page.locator("#modal-body")).not.toContainText(/норма|бонуса|запас еды/i);
   await page.locator("#modal-close").click();
   expect(await saved(page)).toEqual(original);
   await page.locator("#exit-demo").click();
@@ -1539,7 +1572,7 @@ test("the food demo compares rates at four stock levels without changing the cam
   expect(await saved(page)).toEqual(original);
 });
 
-test("the upgrade forecasts the food deficit, then normal harvests reduce it without population loss", async ({
+test("spending all food on an upgrade does not affect income during harvests or after a reload", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -1548,40 +1581,40 @@ test("the upgrade forecasts the food deficit, then normal harvests reduce it wit
   await load(page, serialize(s));
   await expect(page.locator(".journal")).toBeHidden();
   await page.keyboard.press("Space");
-  await expect(page.locator(".supply-forecast")).toContainText("−5% → −10%");
+  await expect(page.locator(".supply-forecast")).toHaveCount(0);
   await expect(page.locator("#upgrade")).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#upgrade .cost")).toHaveCount(3);
   await expect(page.locator("#upgrade .cost").last()).toBeInViewport({
     ratio: 1,
   });
   // The route restores two forests to meet the village goal.
-  await expect(page.locator("#gold-rate")).toHaveText("+1 102 / 9 сек");
+  await expect(page.locator("#gold-rate")).toHaveText("+1 160 / 9 сек");
   await page.locator("#upgrade").click();
   await expect(page.locator("#level-ok")).toBeInViewport({ ratio: 1 });
   await page.locator("#level-ok").click();
-  await expect(page.locator("#food-effect")).toHaveText("−10%");
-  await expect(page.locator("#gold-rate")).toHaveText("+1 053 / 9 сек");
+  await expect(page.locator("#food-effect")).toHaveCount(0);
+  await expect(page.locator("#gold-rate")).toHaveText("+1 170 / 9 сек");
   await page.locator("#resources-toggle").click();
   await page.locator(".resource.food").click();
   await expect(page.locator("[data-food]")).toHaveCount(0);
-  await expect(page.locator(".granary h2")).toHaveText("0 / 510");
+  await expect(page.locator(".granary h2")).toHaveText("0");
   await page.clock.setFixedTime(new Date("2026-01-01T12:00:09Z"));
-  await expect(page.locator(".granary h2")).toHaveText("13 / 510");
-  await expect(page.locator("#food-effect")).toHaveText("−10%");
-  await expect(page.locator("#gold-rate")).toHaveText("+1 053 / 9 сек");
+  await expect(page.locator(".granary h2")).toHaveText("13");
+  await expect(page.locator("#food-effect")).toHaveCount(0);
+  await expect(page.locator("#gold-rate")).toHaveText("+1 170 / 9 сек");
   await expect(page.locator("#population")).toHaveText("1 020");
   expect((await saved(page)).resources).toEqual({
-    gold: 270 + 1053, // tap to open the journal, then one harvest
-    wood: 1.8,
+    gold: 270 + 1170, // tap to open the journal, then one harvest
+    wood: 2,
     food: 13,
   });
   await page.clock.setFixedTime(new Date("2026-01-01T12:00:45Z"));
-  await expect(page.locator(".granary h2")).toHaveText("61 / 510");
-  await expect(page.locator("#food-effect")).toHaveText("−9%");
+  await expect(page.locator(".granary h2")).toHaveText("61");
+  await expect(page.locator("#food-effect")).toHaveCount(0);
   await expect(page.locator("#population")).toHaveText("1 020");
   await page.locator("#modal-close").click();
   await page.reload();
-  await expect(page.locator("#gold-rate")).toHaveText("+1 065 / 9 сек");
+  await expect(page.locator("#gold-rate")).toHaveText("+1 170 / 9 сек");
   await expect(page.locator("#food")).toHaveText("61");
 });
 
@@ -2336,7 +2369,7 @@ test.describe("growing hamlets", () => {
   const now = Date.parse("2026-01-01T12:00:00Z");
   test("four quarters share one rank, tap reward, job and yield across a reload", async ({
     page,
-  }, testInfo) => {
+  }) => {
     const s = demoTowns();
     s.lastSaved = now;
     await load(page, serialize(s));
@@ -2389,17 +2422,9 @@ test.describe("growing hamlets", () => {
     await page.keyboard.press("0");
     await (await map(page)).click(-3, -4);
     await expect(page.locator("#tile-title")).toHaveText("Лесопилка");
-    const production = testInfo.config.metadata.production;
-    const wood = production ? "+6 / 9 сек" : "+9 / 9 сек";
-    if (production) {
-      await expect(page.locator("#workshop")).toHaveCount(0);
-      await expect(page.locator("#tile-kicker")).toHaveText("ПРОИЗВОДСТВО");
-    } else {
-      await page.locator("#workshop").click();
-      await expect(page.locator("#food-effect")).toHaveText("−2%");
-      await expect(page.locator("#modal-body")).toContainText("+3");
-      await page.locator("#workshop-confirm").click();
-    }
+    const wood = "+6 / 9 сек";
+    await expect(page.locator("#workshop")).toHaveCount(0);
+    await expect(page.locator("#tile-kicker")).toHaveText("ПРОИЗВОДСТВО");
     await expect(page.locator("#wood-rate")).toHaveText(wood);
     await page.reload();
     await expect(page.locator("#wood-rate")).toHaveText(wood);
@@ -2420,7 +2445,9 @@ test.describe("growing hamlets", () => {
     await page.clock.setFixedTime(new Date(now));
     await page.goto("/?demo=towns");
     const art = page.locator("#tile-image");
-    await expect(art).toHaveAttribute("data-art", /^town-village-6-/);
+    await expect(art).toHaveAttribute("data-art", /^town-village-6-/, {
+      timeout: 15000,
+    });
     await page.locator("#village-upgrade").click();
     await expect(art).toHaveAttribute("data-art", /^town-village-7-/);
     await page.locator("[data-spot='3']").click();
@@ -2751,7 +2778,6 @@ test("the merchants update a village card on every quarter and only its passive 
   const s = demoTowns();
   getTile(s, 3, -1)!.rank = 7;
   getTile(s, 3, -1)!.taps = 0;
-  s.resources.food = stats(s).supply.normal;
   s.lastSaved = Date.parse("2026-01-01T12:00:00Z");
   await load(page, serialize(s));
   await (await map(page)).click(4, -2);
@@ -2841,38 +2867,26 @@ for (const level of [4, 10])
     expect(await gold(page)).toBe(funded);
   });
 
-test("a proposed house cannot lower gold, even by quick build, and recovers after a harvest", async ({
+test("a house can be built with quick build and an empty granary", async ({
   page,
 }) => {
   const s = demoTowns();
   s.improvements.ledger = 10;
   const start = Date.parse("2026-01-01T12:00:00Z");
   s.lastSaved = start;
-  // A larger base makes the one-point rounding boundary matter even with the 10% cap.
   getTile(s, -2, 7)!.building = "royalMine";
-  s.resources.food = 295;
+  s.resources.food = 0;
   await load(page, serialize(s));
   const { click } = await map(page);
   await click(1,1);
   await page.locator("#site-menu").click();
   await page.locator("#quick").check();
   await page.locator("#modal [data-plan=house]").click();
-  await click(1, 1, 2);
-  await expect(page.locator(".house-loss")).toContainText("−<1");
-  await expect(page.locator("#do-action")).toBeDisabled();
-  await expect(page.locator("#tap-hint")).toBeHidden();
-  await expect(page.locator(".action-hint")).toContainText("нехватки еды");
-  expect(await gold(page)).toBe(s.resources.gold);
-  await page.setViewportSize({ width: 320, height: 568 });
-  await expect(page.locator(".house-loss")).toBeInViewport();
-  await expect(page.locator(".action-hint")).toBeInViewport();
-  await page.screenshot({ path: "test-results/blocked-home.png" });
-  await page.clock.setFixedTime(new Date(start + 9000));
-  await expect(page.locator("#do-action")).toBeEnabled();
   await expect(page.locator(".house-loss")).toHaveCount(0);
-  const before = await gold(page);
-  await page.locator("#do-action").click();
-  expect(await gold(page)).toBe(before - 1500);
+  await expect(page.locator("#do-action")).toBeEnabled();
+  await expect(page.locator("#tile-action")).not.toContainText("нехватки еды");
+  await click(1, 1, 2);
+  await expect.poll(() => gold(page)).toBe(s.resources.gold - 1500);
   await expect(page.locator("#population")).toHaveText("1 478");
 });
 
@@ -3039,6 +3053,56 @@ test("all map actions and four navigation buttons fit on screen in portrait and 
   }
 });
 
+test("a gem shortfall on a mine or its upgrade opens the shop and keeps the selected site", async ({page}) => {
+  const s = productiveValley();
+  s.gems.balance = 49;
+  const plot = getTile(s, 2, -2)!;
+  plot.revealed = true;
+  s.explored++;
+  await load(page, serialize(s));
+  await (await map(page)).click(2, -2);
+  const before = await saved(page);
+  const royal = page.locator("[data-plan=royalMine]");
+  await royal.click();
+  await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#gem-result")).toContainText("1 гема");
+  await expect(page.locator(".pack-card").first()).toBeVisible();
+  await expect(page.locator("#decoration-confirm, #shortfall, #confirm-pack")).toHaveCount(0);
+  await page.locator("#modal-close").click();
+  await expect(royal).toBeVisible();
+  expect(await saved(page)).toEqual(before);
+  await page.locator("[data-plan=mine]").click();
+  await page.locator("#do-action").click();
+  await expect(page.locator("#tile-title")).toHaveText("Золотая шахта");
+  const placed = await saved(page);
+  await royal.press("Enter");
+  await expect(page.locator("#gem-result")).toContainText("1 гема");
+  await expect(page.locator("#gem-balance")).toHaveText("49");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#tile-title")).toHaveText("Золотая шахта");
+  expect(await saved(page)).toEqual(placed);
+});
+test("a gem shortfall on research, the pick or the market takes the same path", async ({page}) => {
+  const s = productiveValley();
+  s.gems.balance = 0;
+  await load(page, serialize(s));
+  const before = await saved(page);
+  for (const key of ["[data-study-gems=racks]", "[data-study=gemStrength]"]) {
+    await page.locator("#improve").click();
+    await page.locator(key).click();
+    await expect(page.locator(".pack-card").first()).toBeVisible();
+    await expect(page.locator("#shortfall, #study-confirm")).toHaveCount(0);
+    await page.locator("#modal-close").click();
+  }
+  await page.locator("#gems-card").click();
+  await page.locator("[data-treasury=market]").click();
+  await page.locator("[data-order=energy]").click();
+  await expect(page.locator("#gem-result")).toContainText("200 гемов");
+  await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#gem-balance")).toHaveText("0");
+  await page.locator("#modal-close").click();
+  expect(await saved(page)).toEqual(before);
+});
 test("a royal mine can be chosen from a deposit, cancelled and paid for once, even without a road", async ({
   page,
 }) => {

@@ -14,9 +14,10 @@ function duration(seconds: number) {
   return [h && number(h) + " ч", m && m + " мин"].filter(Boolean).join(" ");
 }
 
-function change(receipt: Receipt, resource: Resource) {
-  const a = receipt.before[resource];
-  const b = receipt.after[resource];
+function change(receipt: Receipt, resource: Resource | "stone") {
+  const a = resource === "stone" ? receipt.stone?.before : receipt.before[resource];
+  const b = resource === "stone" ? receipt.stone?.after : receipt.after[resource];
+  if (a === undefined || b === undefined) return "";
   if (
     a === b &&
     resource !== "gold" &&
@@ -30,7 +31,7 @@ function change(receipt: Receipt, resource: Resource) {
   const sign = b > a ? "+" : "";
   return `<li data-gain="${resource}">
     ${resourceImage(resource)}
-    <div>${resourceNames[resource]}<small>${number(a)} <span aria-hidden="true">→</span> ${number(b)}</small></div>
+    <div>${resource === "stone" ? "Камень" : resourceNames[resource]}<small>${number(a)} <span aria-hidden="true">→</span> ${number(b)}</small></div>
     <strong class="${b < a ? "loss" : "gain"}">${sign}${b < a ? "0" : delta}</strong>
   </li>`;
 }
@@ -50,6 +51,7 @@ export function homecoming(receipt: Receipt, bonus = false) {
         ${change(receipt, "gold")}
         ${food ? change(receipt, "food") : ""}
         ${level >= UNLOCK.lumber ? change(receipt, "wood") : ""}
+        ${change(receipt, "stone")}
       </ul>
       ${food && receipt.harvests ? `<p>Сборов урожая · ${receipt.harvests}. ${after.food < before.food ? `Порча (${decay === 1 ? "1" : "4,5–5,5"}% запаса еды) превысила урожай.` : "Каждый сбор даёт полный урожай."}</p>` : ""}
       <div class="return-buttons">

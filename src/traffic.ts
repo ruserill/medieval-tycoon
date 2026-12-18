@@ -16,7 +16,7 @@ import {
 // village. Keep complete paths, including the part outside the camera.
 export function villagePaths(s: State): Tile[][] {
   const previous = new Map<Tile, Tile>();
-  network(s, previous);
+  network(s, previous, null); // No villagers walking across open water.
   const routes: Tile[][] = [];
   for (const end of previous.keys()) {
     if (end.building !== "village" || end.partOf !== undefined) continue;

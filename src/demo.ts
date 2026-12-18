@@ -2,6 +2,7 @@ import { ACTIVE_TICKS, ACTIVE_TAPS } from "./gems.ts";
 import {
   build,
   CHAPTER_LEVELS,
+  RELEASE_LEVEL,
   LEVEL_CAP,
   emptyResearch,
   CRAFT_KEYS,
@@ -24,6 +25,9 @@ import {
 } from "./game.ts";
 import { newJournal, type Find } from "./find-data.ts";
 import { buildRoad } from "./roads.ts";
+
+// Keep the starting stock of existing review maps stable across UI changes.
+const sampleFood = (s: State) => Math.ceil(stats(s).population / 2);
 
 const landmarks = [
   { title: "Ферма", icon: "farm", x: 0, y: -4 },
@@ -115,7 +119,7 @@ export function demoValley(now = Date.now(), withCrew = true) {
   must(build(s, tile(2, 1), "house"));
   must(build(s, tile(2, -1), "road"));
   must(build(s, tile(2, -2), "mine"));
-  s.resources.food = stats(s).supply.normal;
+  s.resources.food = sampleFood(s);
   return s;
 }
 
@@ -143,8 +147,8 @@ const townSites = [
   { title: "Часовня", icon: "house", x: -4, y: -2 },
 ] as const;
 
-export function demoTowns(ruinedChapel = false) {
-  const s = demoValley();
+export function demoTowns(ruinedChapel = false, now = Date.now()) {
+  const s = demoValley(now);
   const at = (x: number, y: number) => getTile(s, x, y)!;
   s.resources.gold = 80000;
   s.resources.wood = 650;
@@ -177,7 +181,7 @@ export function demoTowns(ruinedChapel = false) {
   const village = at(3, -1);
   village.rank = 6;
   village.taps = villageNeed(s, village);
-  s.resources.food = stats(s).supply.normal;
+  s.resources.food = sampleFood(s);
   return s;
 }
 
@@ -206,7 +210,7 @@ export function demoWorld() {
   must(buildRoad(s, at(13, 0), at(13, 1)).error);
   must(buildRoad(s, at(13, 1), at(19, 1)).error);
   must(build(s, at(17, 0), "farm"));
-  s.resources.food = stats(s).supply.normal;
+  s.resources.food = sampleFood(s);
   return s;
 }
 
@@ -263,7 +267,7 @@ export function demoGrowth(level = 9) {
   s.resources.gold = next.gold + price.gold + 1000000;
   s.resources.wood = next.wood + price.wood + 500;
   s.resources.food = Math.max(
-    stats(s).supply.abundant,
+    Math.ceil(sampleFood(s) * 1.5),
     Math.ceil(next.food * 1.5 + price.food),
   );
   for (const m of MATERIALS) s.materials[m] = (next[m] ?? 0) + (price[m] ?? 0);
@@ -300,7 +304,7 @@ function artValley(level: number) {
     must(buildRoad(s, at(0, 0), at(x, y), { bend: "x" }).error);
   must(buildRoad(s, at(-4, 0), at(-4, 3)).error);
   setArtLevel(s, level);
-  s.resources.food = stats(s).supply.normal;
+  s.resources.food = sampleFood(s);
   return s;
 }
 
@@ -308,7 +312,7 @@ export function demoFor(name: string | null, atLevel = 0) {
   if (name === "promotion") {
     const level =
       Number.isInteger(atLevel) && atLevel >= 2
-        ? Math.min(CHAPTER_LEVELS, atLevel)
+        ? Math.min(RELEASE_LEVEL, atLevel)
         : 8;
     const state = artValley(level);
     state.improvements = emptyResearch();
@@ -420,12 +424,12 @@ export function demoFor(name: string | null, atLevel = 0) {
     ];
     must(buildRoad(state, at(0, 0), at(0, 4)).error);
     must(buildRoad(state, at(0, 4), at(3, 4)).error);
-    // Two farms keep food at equilibrium so both gold rates are stable.
+    // Two farms keep the sample stock near equilibrium.
     must(build(state, at(3, 3), "farm"));
     must(build(state, at(1, 1), "farm"));
     must(build(state, at(4, 4), "mine"));
     must(build(state, at(6, 9), "royalMine"));
-    state.resources.food = stats(state).supply.normal;
+    state.resources.food = sampleFood(state);
     return {
       name,
       state,
@@ -470,6 +474,15 @@ export function demoFor(name: string | null, atLevel = 0) {
       Number.isInteger(atLevel) && atLevel >= 9 ? atLevel : forest ? 206 : 9,
     );
     const state = demoGrowth(level);
+    if (!forest && level >= 21 && level <= RELEASE_LEVEL) {
+      // This disposable tour starts after a successful promotion. Both
+      // the capital and its near-level village need a working supply.
+      must(build(state, getTile(state, 3, 2)!, "charcoalYard"));
+      if (level >= 22) {
+        must(build(state, getTile(state, 7, -1)!, "charcoalYard"));
+        must(build(state, getTile(state, 5, 1)!, "lilies"));
+      }
+    }
     const sites = [
       { title: "Столица", icon: "crown", x: 0, y: 0 },
       { title: "Деревня", icon: "house", x: 3, y: -1 },
@@ -610,7 +623,7 @@ export function demoFor(name: string | null, atLevel = 0) {
     state.level = 11;
     state.improvements.strength = 8;
     state.resources.gold = 2065000;
-    state.resources.food = stats(state).supply.normal;
+    state.resources.food = sampleFood(state);
     state.improvements.earthworks = 1;
     const tile = (x: number, y: number) => getTile(state, x, y)!;
     for (const t of state.tiles)
@@ -639,7 +652,7 @@ export function demoFor(name: string | null, atLevel = 0) {
     if (name === "build") {
       must(build(state, tile(6, 2), "road"));
       state.resources.gold = 30000;
-      state.resources.food = stats(state).supply.normal;
+      state.resources.food = sampleFood(state);
       return {
         name,
         state,
@@ -651,7 +664,7 @@ export function demoFor(name: string | null, atLevel = 0) {
       };
     }
     must(buildRoad(state, tile(-4, 0), tile(-4, 3)).error);
-    state.resources.food = stats(state).supply.normal;
+    state.resources.food = sampleFood(state);
     if (name === "food") {
       state.resources.food = Math.floor(state.resources.food / 2);
       return {
@@ -659,7 +672,7 @@ export function demoFor(name: string | null, atLevel = 0) {
         state,
         title: "Амбары долины",
         intro:
-          "Нажмите на еду вверху. В пробной долине можно менять запас и сразу сравнивать доход. Основная игра сохранится отдельно.",
+          "Нажмите на еду вверху. В пробной долине можно менять запас и сравнивать порчу с урожаем. Основная игра сохранится отдельно.",
         sites: landmarks,
         view: { selected: landmarks[0], center: landmarks[0] },
       };

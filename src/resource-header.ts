@@ -1,4 +1,4 @@
-import { bonusGold } from "./reward-data.ts";
+import { boostedIncome } from "./reward-data.ts";
 import {
   MATERIAL_NAME,
   MATERIALS,
@@ -9,7 +9,11 @@ import {
 import {
   capacity,
   foodReserve,
-  CHAPTER_LEVELS,
+  RELEASE_LEVEL,
+  SMOKE_LEVEL,
+  SMOKE_LIMIT,
+  INITIAL_SMOKE,
+  stoneCapacity,
   CLAY_PER_HILL,
   FLATTEN_GOLD,
   IMPROVEMENTS,
@@ -28,7 +32,6 @@ import {
   abbreviated,
   number,
   rateNumber,
-  percentLabel,
 } from "./goods-ui";
 
 type ResourcePanel =
@@ -37,21 +40,23 @@ type ResourcePanel =
   | "lands"
   | "gems"
   | "strength"
-  | "clay";
+  | "clay"
+  | "heat"
+  | "smoke";
 const supplies = ["food", "wood", ...MATERIALS] as const;
 const names = { ...resourceNames, ...MATERIAL_NAME };
 
 export function resourceHeader() {
   const rows = supplies
     .map((id) => {
-      const limited = id === "food" || id === "wood";
+      const limited = id === "food" || id === "wood" || id === "stone";
       return `<button class="resource ${id}" data-resource="${id}" aria-haspopup="dialog" hidden>
-     <span class="goods-name">${names[id]}${id === "food" ? '<b id="food-effect" hidden></b>' : ""}</span>
+     <span class="goods-name">${names[id]}</span>
      <span class="goods-value">
        <span><strong id="${id}"></strong>${limited ? `<span class="limit"> / <span id="${id}-limit"></span></span>` : ""}</span>
        <small id="${id}-rate"></small>
      </span>
-     ${resourceImage(id)}
+     ${resourceImage(id, "", true)}
    </button>`;
     })
     .join("");
@@ -70,16 +75,27 @@ export function resourceHeader() {
    <div class="resources-picker">
      <button id="resources-toggle" aria-expanded="false" aria-controls="resources-list">
        <img alt="" src="/icons/supplies.svg"/><span>Ресурсы</span>
-       <i aria-hidden="true"></i><b id="food-warning" aria-hidden="true" hidden>!</b>
+       <i aria-hidden="true"></i><b id="climate-warning" aria-hidden="true" hidden>!</b>
      </button>
      <div id="resources-list" role="region" aria-label="Ресурсы и жители" hidden>
       <div class="supply-heading" id="supply-heading" hidden><span>Запасы</span><span id="supply-heading-label">В наличии / Лимит</span></div>
       ${rows}
       <button data-resource="clay" aria-haspopup="dialog" hidden><span class="goods-name">Глина</span>
-        <strong id="clay"></strong>${resourceImage("clay")}</button>
+        <strong id="clay"></strong>${resourceImage("clay", "", true)}</button>
+      <div id="climate-summary" hidden>
+        <div class="supply-heading"><span>Долина</span><span id="climate-effect"></span></div>
+        <button data-resource="smoke" aria-haspopup="dialog">
+          <span class="goods-name">Дым</span><span class="goods-value">
+            <strong id="smoke"></strong><small id="smoke-status"></small></span><b aria-hidden="true">›</b>
+        </button>
+        <button data-resource="heat" aria-haspopup="dialog">
+          <span class="goods-name">Тепло</span><span class="goods-value">
+            <strong id="heat"></strong><small id="heat-status"></small></span><b aria-hidden="true">›</b>
+        </button>
+      </div>
       <div class="supply-heading"><span>Королевство</span></div>
       <button class="resource population" data-resource="population" aria-haspopup="dialog"><span class="goods-name">Жители</span>
-        <strong id="population"></strong>${resourceImage("population")}</button>
+        <strong id="population"></strong>${resourceImage("population", "", true)}</button>
       <button id="strength-card" data-resource="strength" aria-haspopup="dialog"><span class="goods-name">Сила клика</span>
         <strong id="strength"></strong>${resourceImage("strength")}</button>
       <button id="land-count" type="button" data-resource="lands" aria-pressed="false" aria-controls="game" title="Обзор земель"><span class="goods-name">Земли</span>
@@ -88,6 +104,42 @@ export function resourceHeader() {
      </div>
    </div>
  </div>`;
+}
+
+const signed = (n: number) => (n > 0 ? "+" : "") + number(n);
+export function climatePanel(s: State, info: ReturnType<typeof stats>, primary: "heat" | "smoke") {
+  const c = info.climate;
+  const row = (label: string, value: string) =>
+    `<div class="book-row"><span>${label}</span><b>${value}</b></div>`;
+  const source = (label: string, value: number) => value ? row(label, signed(value)) : "";
+  const smoke = `<div class="resource-paper">
+    <div class="book-pair"><strong>Дым</strong><b>${number(c.smoke)}</b></div>
+    ${row("Базовый уровень", number(INITIAL_SMOKE))}
+    ${source("Каменоломни", c.sources.quarries)}
+    ${source("Малые верфи", c.sources.ports)}
+    ${source("Угольные дворы", c.sources.yards)}
+    ${source("Поселения", c.sources.towns)}
+    ${source("Леса", c.sources.forests)}
+    ${source("Кувшинки", c.sources.lilies)}
+    ${row("Норма", number(SMOKE_LIMIT))}
+    <p>${c.smoke > SMOKE_LIMIT ? `Сверх нормы · ${number(c.smoke - SMOKE_LIMIT)}. ` : ""}Каждый уровень леса убирает 1 ед. дыма. С 22-го уровня речные кувшинки убирают по 8.</p>
+  </div>`;
+  const heat = `<div class="resource-paper">
+    <div class="book-pair"><strong>Тепло</strong><b>${c.free < 0 ? "Дефицит" : "Свободно"} · ${number(Math.abs(c.free))}</b></div>
+    ${row("Подключено дворов", number(c.activeYards) + " / " + number(c.yards))}
+    ${row("Выработка", number(c.heat))}
+    ${row("Расход поселений", number(c.demand))}
+    <p>${c.activeYards < c.yards ? "Верните дорогу к угольному двору. " : ""}С 20-го уровня угольный двор у воды даёт 150 тепла с дорогой и добавляет 80 дыма даже без неё.</p>
+    <p>Поселению на 21-м уровне нужно 60 тепла, на 22-м — 90, на 23-м — 120. Тепло не копится.</p>
+  </div>`;
+  const diff = info.income.gold - Math.round(info.baseIncome.gold);
+  return `<section class="resource-dialog" data-book="${primary}">
+    ${resourceHeading("crown", "Золото за 9 сек", c.effect ? signed(c.effect) + "%" : "Без штрафа")}
+    <div class="resource-body">
+      <div class="production"><strong>Дым и тепло</strong><span>${diff ? signed(diff) + " золота" : "Доход сохранён"}</span></div>
+      ${primary === "heat" ? heat + smoke : smoke + heat}
+      <p>На доход каждые 9 секунд действует больший из двух штрафов. Золото за нажатия и добыча ресурсов сохраняются.</p>
+    </div></section>`;
 }
 
 export function clayPanel(state: State) {
@@ -102,7 +154,7 @@ export function clayPanel(state: State) {
         <div class="book-row">${resourceImage("tools/clear")}<span>Расчистка холма</span><b>${number(FLATTEN_GOLD)} золота</b></div>
         <p>${hired ? "" : "Наём оплачивается один раз. "}При прокладке дороги через холм глина тоже поступает в запас.${state.improvements.grading ? " Под дорогу холм расчистят бесплатно." : ""}</p>
       </div>
-      <p>Пока глина только накапливается. Камень для строительства добывают в каменоломне.</p>
+      <p>Глина нужна для осушения болот. На обычное болото уйдёт 5 глины, на каменистое — 4 глины и 55 000 золота.</p>
     </div></section>`;
 }
 
@@ -160,8 +212,9 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     e.preventDefault();
     setOpen(true);
     const options = Array.from(
-      list.querySelectorAll<HTMLButtonElement>("button:not([hidden])"),
-    );
+      list.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+    ).filter(button => !button.closest("[hidden]"));
+    if (!options.length) return;
     const index = options.indexOf(document.activeElement as HTMLButtonElement);
     const last = options.length - 1;
     const next =
@@ -196,13 +249,39 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     if (element.textContent !== value) element.textContent = value;
   };
   return (state: State, info: ReturnType<typeof stats>) => {
-    const { percent } = info.supply;
-    const effect = el("food-effect");
-    effect.hidden = !percent;
-    text(effect, percentLabel(percent));
-    effect.classList.toggle("shortage", percent < 0);
-    el("food-warning").hidden = percent >= 0;
-    label(toggle, percent < 0 ? "Ресурсы · Не хватает еды" : "Ресурсы");
+    const climate = info.climate;
+    const show = state.level >= SMOKE_LEVEL;
+    const penalty = show && climate.effect < 0;
+    label(toggle, penalty ? "Ресурсы · Доход " + climate.effect + "%" : "Ресурсы");
+    el("climate-summary").hidden = !show;
+    el("climate-warning").hidden = !penalty;
+    const summary = document.getElementById("climate-overview");
+    if (summary) summary.hidden = !show;
+    if (show) {
+      const excess = climate.smoke - SMOKE_LIMIT;
+      const deficit = climate.free < 0;
+      const smokeStatus = excess > 0 ? "Сверх нормы · " + number(excess) : "В пределах нормы";
+      const heatStatus = state.level < UNLOCK.charcoalYard ? "Двор с уровня 20"
+        : (deficit ? "Не хватает · " : "Свободно · ") + number(Math.abs(climate.free));
+      text(el("smoke"), number(climate.smoke));
+      text(el("smoke-status"), smokeStatus);
+      text(el("heat"), number(climate.demand) + " / " + number(climate.heat));
+      text(el("heat-status"), heatStatus);
+      text(el("climate-effect"), climate.effect ? "Золото " + signed(climate.effect) + "%" : "Без штрафа");
+      el("smoke").closest("button")!.classList.toggle("shortage", excess > 0);
+      el("heat").closest("button")!.classList.toggle("shortage", deficit);
+      el("climate-effect").classList.toggle("shortage", penalty);
+      if (summary) {
+        const smoke = summary.querySelector<HTMLElement>("[data-climate=smoke]")!;
+        const heat = summary.querySelector<HTMLElement>("[data-climate=heat]")!;
+        text(smoke.querySelector("b")!, number(climate.smoke));
+        text(heat.querySelector("b")!, number(climate.free));
+        label(smoke, "Дым · " + number(climate.smoke) + " · " + smokeStatus);
+        label(heat, "Свободное тепло · " + number(climate.free));
+        smoke.classList.toggle("shortage", excess > 0);
+        heat.classList.toggle("shortage", deficit);
+      }
+    }
     const gems = el("gems-card");
     gems.hidden = !!state.powerTrial;
     const ready = rewardReady(state, "daily") || rewardReady(state, "active");
@@ -238,7 +317,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     );
     for (const id of ["gold", "food", "wood"] as const) {
       const n = state.resources[id];
-      const gain = rate(id==="gold"?bonusGold(state,info.income.gold):info.income[id]);
+      const gain = rate(boostedIncome(state, info.income[id]));
       const button = el(id).closest("button")!;
       button.hidden =
         (id === "food" && state.level < UNLOCK.farm) ||
@@ -247,7 +326,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
       text(el(id), id === "gold" ? compact(n) : abbreviated(n));
       text(el(id + "-rate"), gain);
       let limit = "";
-      if (id === "food" && state.level <= CHAPTER_LEVELS) {
+      if (id === "food" && state.level <= RELEASE_LEVEL) {
         const reserve = foodReserve(state, info.income.food);
         const estimate = el("food-limit");
         text(estimate, "≈" + abbreviated(reserve));
@@ -256,7 +335,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
           ? " · При таком урожае около " + number(reserve)
           : " · Нет урожая";
       } else if (id !== "gold") {
-        const cap = capacity(state, id, info.sawmills);
+        const cap = capacity(state, id, info);
         text(el(id + "-limit"), abbreviated(cap));
         button.classList.toggle("stock-full", n > 0 && n >= cap);
         limit = " из " + number(cap);
@@ -268,10 +347,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
           number(n) +
           limit +
           " · " +
-          gain +
-          (id === "food" && state.level >= UNLOCK.farm
-            ? ` · Норма ${info.supply.normal} · Доход ${percentLabel(percent)}`
-            : ""),
+          gain,
       );
     }
     for (const key of CRAFT_KEYS) {
@@ -281,14 +357,20 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
       button.hidden = state.level < c.unlock;
       if (button.hidden) continue;
       const value = state.materials[id],
-        gain = info.materialIncome[id];
+        gain = boostedIncome(state, info.materialIncome[id]);
       text(el(id), abbreviated(value));
       text(el(id + "-rate"), rate(gain));
+      if (id === "stone") {
+        const cap = stoneCapacity(state, info);
+        text(el("stone-limit"), abbreviated(cap));
+        button.classList.toggle("stock-full", value > 0 && value >= cap);
+      }
       label(
         button,
         names[id] +
           " · " +
           number(value) +
+          (id === "stone" ? " из " + number(stoneCapacity(state, info)) : "") +
           " · +" +
           rateNumber(gain) +
           " / " +

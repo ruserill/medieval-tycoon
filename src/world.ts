@@ -10,6 +10,7 @@ import {
   initialSeed,
   retiredGoldVein,
 } from "./realms.ts";
+import { nearRange } from "./biome-zones.ts";
 import type { Improvement } from "./balance.ts";
 import type { RewardBook } from "./reward-data.ts";
 import type { Find, Journal } from "./find-data.ts";
@@ -17,6 +18,7 @@ import { startFinds } from "./finds.ts";
 import { newWallet, type Wallet } from "./gems.ts";
 import {
   TEST_BALANCE,
+  SHIPYARD,
   emptyResearch,
   IMPROVEMENTS,
   SCOUT_RADIUS,
@@ -78,6 +80,11 @@ export type Building =
   | "bridge"
   | "farm"
   | "lumber"
+  | "shipyard"
+  | "charcoalYard"
+  | "lilies"
+  | "woodStore"
+  | "quarryCrane"
   | "house"
   | "tower"
   | GoldMine
@@ -94,12 +101,21 @@ export const BANNERS = {
 export type Banner = keyof typeof BANNERS;
 export type Specialty = "food" | "wood" | "gold";
 
+export const FISH = ["small", "medium", "big", "huge"] as const;
+export type Fish = (typeof FISH)[number];
+
 export interface Tile {
+  paved?: true;
+  // A quest skip belongs to a single settlement at its current rank.
+  skippedAt?: number;
+  fish?: Fish;
+  boat?: true;
   find?: Find;
   x: number;
   y: number;
   terrain: Terrain;
   biome?: Biome;
+  soil?: "rockSwamp" | "desert" | "cleared";
   gemDay?: number;
   revealed: boolean;
   building?: Building;
@@ -147,6 +163,7 @@ export interface State extends Chart {
   classicCharts?: number[];
   resources: Resources;
   materials: Stock;
+  storedCranes?: number;
   // Collected once per hill. Unlike basic resources, clay has no periodic rate.
   clay: number;
   level: number;
@@ -183,15 +200,30 @@ export const directions = [
   [0, -1],
 ] as const;
 export const distance = (t: Tile) => Math.abs(t.x) + Math.abs(t.y);
-const touchesBorder = (s: State, t: Tile) =>
+export const touchesBorder = (s: State, t: Tile) =>
   !t.revealed &&
   directions.some(([dx, dy]) => getTile(s, t.x + dx, t.y + dy)?.revealed);
 
+// Seas and oceans share one biome. A legacy river has no biome at all.
+export const isOpenWater = (t: Tile) =>
+  t.terrain === "water" && (t.biome === "sea" || t.biome === "lake");
+
+export function touchesShore(s: State, t: Tile) {
+  return directions.some(([dx, dy]) => {
+    const bank = getTile(s, t.x + dx, t.y + dy);
+    return bank?.revealed && bank.terrain !== "water";
+  });
+}
+
 // Any quarter may be pressed once a single side of the lot touches open land.
 // Only actual open cells propagate visibility to the next ring.
-export const canReveal = (s: State, t: Tile) =>
+export const canReveal = (s: State, t: Tile, reach?: ReadonlySet<Tile>) =>
   !t.revealed &&
-  (t.building === "village"
+  (isOpenWater(t)
+    ? touchesShore(s, t) ||
+      (s.level >= SHIPYARD.level && touchesBorder(s, t) &&
+        (reach ?? discoveryWaters(s)).has(t))
+    : t.building === "village"
     ? townCells(s, t).some((cell) => touchesBorder(s, cell))
     : touchesBorder(s, t));
 
@@ -285,7 +317,7 @@ export function dryMillSite(s: State, t: Pick<Tile, "x" | "y">) {
       const terrain =
         getTile(s, x, y)?.terrain ??
         (isModernChart(s, chunkId(x, y))
-          ? generateTile(s.worldSeed!, x, y, s.geography === 1 ? 1 : 2).terrain
+          ? generateTile(s.worldSeed!, x, y, s.geography === 1 ? 1 : s.geography === 4 ? 4 : 2).terrain
           : outerTerrain(x, y));
       if (terrain === "water") return false;
     }
@@ -513,6 +545,7 @@ function occupy(c: Tile, others: Tile[]) {
   const partOf = tileIndex(c.x, c.y);
   for (const n of others) {
     if (n.building === "road" && c.building === "manor") n.street = true;
+    delete n.paved;
     n.partOf = partOf;
     n.terrain = "grass";
     n.building = c.building;
@@ -726,6 +759,7 @@ function installSettlements(s: State, id: number) {
   }
 }
 function freeCorner(s: State, t: Tile) {
+  if (s.geography === 4 && (t.biome === "sand" || (s.level < 35 && nearRange(t.x, t.y)))) return false;
   return (
     !!t.biome &&
     !t.building &&
@@ -954,14 +988,17 @@ export const canDemolish = (t: Tile) =>
   !!t.building &&
   !isSettlement(t) &&
   !isGoldSite(t) &&
-  t.building !== "quarry" &&
   !isLandmark(t);
 // The street through a settlement can join several roads at no extra cost.
-export const carriesRoad = (t: Tile) => isRoute(t) || isSettlement(t);
+export const carriesRoad = (t: Tile) =>
+  isRoute(t) || isSettlement(t) || t.building === "shipyard";
+export const usesHomesteads = (b: Tile["building"] | Buildable) =>
+  b === "farm" || b === "lumber" || b === "woodStore";
 // Occupied yards connect streets for free. They cannot serve as the
 // street of a second building, even if that first yard is connected.
 export const isPassage = (t: Tile) =>
-  !!t.building && !t.ruined && !carriesRoad(t) && !isDecoration(t);
+  !!t.building && t.building !== "quarryCrane" && t.building !== "lilies" && !t.ruined &&
+  !carriesRoad(t) && !isDecoration(t);
 export const roadNode = (t: Tile) => carriesRoad(t) || isPassage(t);
 
 // Bridges have two ends. A road on the bank beside the deck cannot enter sideways.
@@ -986,9 +1023,7 @@ export function passageError(a: Tile, b: Tile): string | null {
   if (
     street.building === "manor" &&
     !street.street &&
-    (yard.building === "farm" ||
-      yard.building === "lumber" ||
-      isCraft(yard.building))
+    (usesHomesteads(yard.building) || isCraft(yard.building))
   )
     return "Между мастерской и поместьем нужна клетка дороги.";
   return null;
@@ -1000,28 +1035,82 @@ export function streetLink(a: Tile, b: Tile) {
     b.revealed &&
     roadNode(a) &&
     roadNode(b) &&
+    !(a.building === "shipyard" && b.building === "shipyard") &&
     routeLink(a, b) &&
     !passageError(a, b)
   );
 }
 
-// Only the manor supplies an initial connection. Detached villages stay idle.
-export function network(s: State, previous?: Map<Tile, Tile>): Set<string> {
+// Only a shipyard transfers the castle's connection from land to water
+// and back. Keep navigable water separate from roads so houses never use
+// it as an entrance and pedestrians can request the walking graph alone.
+export function network(s: State, previous?: Map<Tile, Tile>, water: Set<Tile> | null = new Set()): Set<string> {
   const connected = new Set<string>(["0,0"]);
   const queue = [getTile(s, 0, 0)!];
   for (let i = 0; i < queue.length; i++) {
     const t = queue[i];
     for (const [dx, dy] of directions) {
       const next = getTile(s, t.x + dx, t.y + dy);
-      if (!next || !streetLink(t, next)) continue;
-      const k = key(next.x, next.y);
-      if (connected.has(k)) continue;
-      connected.add(k);
+      if (!next?.revealed) continue;
+      if (water && water.has(t) && isOpenWater(next)) {
+        if (water.has(next)) continue;
+        water.add(next);
+        if (next.building === "shipyard") connected.add(key(next.x, next.y));
+      } else {
+        if (!streetLink(t, next)) continue;
+        const k = key(next.x, next.y);
+        if (connected.has(k)) continue;
+        connected.add(k);
+        if (next.building === "shipyard") water?.add(next);
+      }
       previous?.set(next, t);
       queue.push(next);
     }
   }
   return connected;
+}
+
+// Exploration uses a *different* search. Each standing port is an origin,
+// but only connected ones increase the shared radius. A fog tile can be the
+// last step, never a shortcut or a starting point for the next search.
+export function discoveryWaters(s: State, roads?: ReadonlySet<string>) {
+  const reach = new Set<Tile>();
+  if (s.level < SHIPYARD.level) return reach;
+  let front = s.tiles.filter((t) => t.revealed && t.building === "shipyard");
+  if (!front.length) return reach;
+  roads ??= network(s);
+  let radius: number = SHIPYARD.reach;
+  for (const t of front) {
+    reach.add(t);
+    if (roads.has(key(t.x, t.y))) radius++;
+  }
+  for (let step = 0; step < radius && front.length; step++) {
+    const next: Tile[] = [];
+    for (const from of front) {
+      for (const [dx, dy] of directions) {
+        const to = getTile(s, from.x + dx, from.y + dy);
+        if (!to || reach.has(to) || !isOpenWater(to)) continue;
+        reach.add(to);
+        if (to.revealed) next.push(to);
+      }
+    }
+    front = next;
+  }
+  return reach;
+}
+
+export function portBank(s: State, t: Tile) {
+  return isOpenWater(t) && directions.some(([dx, dy]) => {
+    const n = getTile(s, t.x + dx, t.y + dy);
+    return n && !isOpenWater(n);
+  });
+}
+
+export function portEntry(s: State, t: Tile, roads: ReadonlySet<string>) {
+  return directions.some(([dx, dy]) => {
+    const n = getTile(s, t.x + dx, t.y + dy);
+    return n?.revealed && carriesRoad(n) && roads.has(key(n.x, n.y)) && routeLink(t, n);
+  });
 }
 
 // A village street can serve an adjacent farm or mill. The manor still needs
@@ -1041,12 +1130,64 @@ export function hasRoad(s: State, t: Tile, roads = network(s)) {
   });
 }
 
-export function isConnected(s: State, t: Tile, roads = network(s)): boolean {
+// Sharing an entrance does not turn a row of buildings into a public road.
+export function workGroup(s: State, t: Tile, kind = t.building): Set<Tile> {
+  const members = new Set([t]);
+  if (kind !== "quarry" && kind !== "woodStore") return members;
+  for (const cell of members) {
+    for (const [dx, dy] of directions) {
+      const n = getTile(s, cell.x + dx, cell.y + dy);
+      if (n?.revealed && !n.ruined && n.building === kind) members.add(n);
+    }
+  }
+  return members;
+}
+
+export function hasCrane(s: State, t: Tile) {
+  return directions.some(([dx, dy]) => {
+    const n = getTile(s, t.x + dx, t.y + dy);
+    return n?.revealed && !n.ruined && n.building === "quarryCrane";
+  });
+}
+
+export function hasSiteAccess(
+  s: State,
+  t: Tile,
+  kind: Building | Buildable,
+  roads = network(s),
+  groups?: Map<Tile, boolean>,
+) {
+  if (usesHomesteads(kind) && s.improvements.homesteads) return true;
+  if (kind !== "quarry" && kind !== "woodStore") return hasRoad(s, t, roads);
+  // A candidate may join two existing components. Only memoize real
+  // buildings, and only for the duration of a single economy calculation.
+  const cache = t.building === kind ? groups : undefined;
+  const known = cache?.get(t);
+  if (known !== undefined) return known;
+  const members = workGroup(s, t, kind);
+  let connected = false;
+  for (const member of members) {
+    if (hasRoad(s, member, roads) || (kind === "quarry" && hasCrane(s, member))) {
+      connected = true;
+      break;
+    }
+  }
+  if (cache) for (const member of members) cache.set(member, connected);
+  return connected;
+}
+
+export function isConnected(
+  s: State,
+  t: Tile,
+  roads = network(s),
+  groups?: Map<Tile, boolean>,
+): boolean {
   if (!t.revealed || t.ruined) return false;
-  if (isDecoration(t) || t.building === "royalMine") return true;
-  if (t.building === "farm" || t.building === "lumber")
-    return !!s.improvements.homesteads || hasRoad(s, t, roads);
-  if (isCraft(t.building)) return hasRoad(s, t, roads);
+  if (isDecoration(t) || t.building === "lilies" || t.building === "royalMine" || t.building === "quarryCrane")
+    return true;
+  if (t.building === "charcoalYard") return hasRoad(s, t, roads);
+  if (t.building && (usesHomesteads(t.building) || isCraft(t.building)))
+    return hasSiteAccess(s, t, t.building, roads, groups);
   if (carriesRoad(t)) return roads.has(key(t.x, t.y));
   return besideNetwork(s, t, roads);
 }

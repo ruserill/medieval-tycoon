@@ -156,6 +156,7 @@
   line-height: 1.05;
 }
 #app #modal .find-cabinet h2 {
+  margin-top: 5px;
   font-size: 29px;
 }
 #app #modal .find-cabinet h3 {

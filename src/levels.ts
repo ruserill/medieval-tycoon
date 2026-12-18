@@ -1,6 +1,6 @@
 import type { Resources, Tile } from "./world.ts";
 import { LEVEL_DATA } from "./level-data.ts";
-import { MINE_INCOME, TEST_BALANCE } from "./balance.ts";
+import { CHARCOAL, LILIES, SHIPYARD, MINE_INCOME, TEST_BALANCE, QUARRY_CRANE, WOOD_STORE } from "./balance.ts";
 
 export const MATERIALS = [
   "stone",
@@ -13,7 +13,7 @@ export const MATERIALS = [
 ] as const;
 export type Material = (typeof MATERIALS)[number];
 export type Stock = Record<Material, number>;
-export type Price = Resources & Partial<Stock> & { gems?: number };
+export type Price = Resources & Partial<Stock> & { gems?: number; clay?: number };
 export const emptyStock = (): Stock => ({
   stone: 0,
   iron: 0,
@@ -156,7 +156,8 @@ export function nextForest(t: Tile) {
 // Only the public build stops settlement promotions at the current art milestone.
 export const MAX_LEVEL = LEVEL_DATA.length;
 export const CHAPTER_LEVELS = 11;
-export const LEVEL_CAP = import.meta.env?.PROD ? CHAPTER_LEVELS : MAX_LEVEL;
+export const RELEASE_LEVEL = 23;
+export const LEVEL_CAP = import.meta.env?.PROD || typeof window !== "undefined" ? RELEASE_LEVEL : MAX_LEVEL;
 export const residents = (level: number) => LEVEL_DATA[level - 1][1];
 export const townGold = (level: number, capital = false) =>
   LEVEL_DATA[level - 1][0] + (capital ? 50 : 0);
@@ -196,6 +197,13 @@ function townName(rank: number) {
 }
 export const LEVEL_NAMES = LEVEL_DATA.map((_, i) => townName(i + 1));
 export function unlockAt(level: number) {
+  if (level === 12) return "Каменоломня, мощение, конный амбар и улучшенная лесопилка";
+  if (level === CHARCOAL.level) return CHARCOAL.name;
+  if (level === LILIES.level) return LILIES.name;
+  if (level === SHIPYARD.level) return SHIPYARD.name;
+  if (level === SHIPYARD.boatLevel) return "Рыбалка";
+  if (level === QUARRY_CRANE.level) return QUARRY_CRANE.name;
+  if (level === WOOD_STORE.level) return WOOD_STORE.name;
   const craft = CRAFT_KEYS.find((b) => CRAFTS[b].unlock === level);
   return craft
     ? CRAFTS[craft].name
@@ -217,13 +225,13 @@ const outputs = LEVEL_DATA.map((_, i) => {
   const goods = emptyStock();
   for (const b of CRAFT_KEYS) {
     const { base, material } = CRAFTS[b];
-    goods[material] = step(base, demand[material]! / 600);
+    goods[material] = i < RELEASE_LEVEL ? base : step(base, demand[material]! / 600);
   }
   return {
     goods,
-    field: i < 11 ? 1 : step(1, demand.food / 700),
+    field: i < RELEASE_LEVEL ? 1 : step(1, demand.food / 700),
     timber: step(1, demand.wood / 30000),
-    mine: step(MINE_INCOME, demand.gold / 7200),
+    mine: i < RELEASE_LEVEL ? MINE_INCOME : step(MINE_INCOME, demand.gold / 7200),
     woodCapacity: Math.max(
       (i + 1) * TEST_BALANCE.storagePerLevel,
       3 * demand.wood,
@@ -231,7 +239,7 @@ const outputs = LEVEL_DATA.map((_, i) => {
     // In the playable chapter food is limited by spoilage, not a warehouse.
     // Market purchases and old reserves can exceed a farm's sustainable yield.
     foodCapacity:
-      i < CHAPTER_LEVELS
+      i < RELEASE_LEVEL
         ? Number.MAX_SAFE_INTEGER
         : Math.max((i + 1) * TEST_BALANCE.storagePerLevel, 3 * demand.food),
   };

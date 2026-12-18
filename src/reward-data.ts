@@ -114,8 +114,8 @@ export function readBook(o: unknown): RewardBook | null {
   return b;
 }
 
-export const bonusGold = (s: State, gold: number) =>
-  s.rewards?.incomeMs ? gold * 3 : gold;
+export const boostedIncome = (s: State, income: number) =>
+  s.rewards?.incomeMs ? income * 3 : income;
 export const merchantPower = (s: State) =>
   s.rewards?.clicks ? s.rewards.power : 1;
 export const newBook = (s: State) => (s.rewards ??= emptyBook());

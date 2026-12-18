@@ -1,3 +1,4 @@
+import { staticSheet } from "./static-texture";
 import type Phaser from "phaser";
 import type { Resource } from "./world";
 import type { Ctx } from "./drawing";
@@ -354,25 +355,27 @@ export function makeCartSheet(scene: Phaser.Scene) {
   if (scene.textures.exists(CART_SHEET)) return;
   const w = CART_WIDTH,
     h = CART_HEIGHT;
-  const sheet = scene.textures.createCanvas(
+  const sheet = staticSheet(
+    scene.textures,
     CART_SHEET,
-    2 * WALK_FRAMES * w,
-    loads.length * views * h,
-  )!;
-  const c = sheet.context;
-  for (const cargo of loads)
-    for (let view = 0; view < views; view++) {
-      for (const loaded of [true, false])
-        for (let frame = 0; frame < WALK_FRAMES; frame++) {
-          const index = cartFrame(cargo, loaded, view, frame);
-          const x = (Number(index) % (2 * WALK_FRAMES)) * w,
-            y = Math.floor(Number(index) / (2 * WALK_FRAMES)) * h;
-          c.setTransform(1, 0, 0, 1, x + w / 2, y + CART_GROUND);
-          paintCart(c, cargo, loaded, view, frame);
-          sheet.add(index, 0, x, y, w, h);
+    w,
+    h,
+    2 * WALK_FRAMES,
+    loads.length * views,
+    (c) => {
+      for (const cargo of loads)
+        for (let view = 0; view < views; view++) {
+          for (const loaded of [true, false])
+            for (let frame = 0; frame < WALK_FRAMES; frame++) {
+              const index = cartFrame(cargo, loaded, view, frame);
+              const x = (Number(index) % (2 * WALK_FRAMES)) * w,
+                y = Math.floor(Number(index) / (2 * WALK_FRAMES)) * h;
+              c.setTransform(1, 0, 0, 1, x + w / 2, y + CART_GROUND);
+              paintCart(c, cargo, loaded, view, frame);
+            }
         }
-    }
-  c.resetTransform();
-  sheet.refresh();
+      c.resetTransform();
+    },
+  );
   sheet.setFilter(nearest);
 }

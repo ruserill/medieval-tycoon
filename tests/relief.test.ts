@@ -54,8 +54,8 @@ function roadTo(s: State, t: Tile) {
   const stock = s.resources.wood;
   const repair = repairRoad(s, entrance)!;
   expect(repair.error).toBeNull();
-  expect(repair.earthworks.wood).toBe(1);
-  expect(s.resources.wood).toBe(stock + 1);
+  expect(repair.earthworks.wood).toBe(4);
+  expect(s.resources.wood).toBe(stock + repair.earthworks.wood);
 }
 
 describe("mountains and hills", () => {
@@ -147,9 +147,8 @@ describe("mountains and hills", () => {
     expect(s.improvements.earthworks).toBe(0);
     expect(stats(s).materialBase.stone).toBe(10);
     advance(s, 9);
-    expect(s.materials.stone).toBe(9);
-    expect(canDemolish(mountain)).toBe(false);
-    expect(demolish(s, mountain)).toBeTruthy();
+    expect(s.materials.stone).toBe(10);
+    expect(canDemolish(mountain)).toBe(true);
     expect(build(s, mountain, "road", true)).toMatch(/Каменоломня/);
     expect(clearTerrain(s, mountain, true)).toBeTruthy();
     const restored = parseSave(serialize(s))!;
@@ -158,5 +157,11 @@ describe("mountains and hills", () => {
       terrain: "mountain",
     });
     expect(stats(restored).materialBase.stone).toBe(10);
+    const gold = s.resources.gold;
+    expect(demolish(s, mountain)).toBeNull();
+    expect(s.resources.gold).toBe(gold - 2500);
+    expect(mountain.terrain).toBe("mountain");
+    expect(mountain.building).toBeUndefined();
+    expect(s.materials.stone).toBe(10);
   });
 });

@@ -4,7 +4,6 @@ import {
   type Resources,
   stats,
   getTile,
-  capacity,
   roundStock,
   UNLOCK,
   isGemSite,
@@ -31,7 +30,7 @@ import {
 
 type Return = ReturnType<typeof settleOffline>["receipt"];
 type Target = { tile?: Tile; receipt?: Return };
-type Bonus = Partial<Resources>;
+type Bonus = Partial<Resources & { stone: number }>;
 export type RewardQuote = Target & {
   id: RewardId;
   title: string;
@@ -54,11 +53,14 @@ export function returnBonus(s: State, receipt: Return) {
   // The current chapter has zero minutes at the full offline rate.
   if (receipt.away < 20 * 60 || completed.has(receipt)) return;
   const bonus: Bonus = {};
-  for (const key of ["gold", "food", "wood"] as const) {
-    const earned = receipt.after[key] - receipt.before[key];
-    const room =
-      (key === "gold" ? Number.MAX_SAFE_INTEGER : capacity(s, key)) -
-      s.resources[key];
+  for (const key of ["gold", "food", "wood", "stone"] as const) {
+    // The receipt has already been capped. The ad awards half of that
+    // real gain even if the stores have since filled or lost a road.
+    const earned = key === "stone"
+      ? receipt.stone ? receipt.stone.after - receipt.stone.before : 0
+      : receipt.after[key] - receipt.before[key];
+    if (earned <= 0) continue;
+    const room = Number.MAX_SAFE_INTEGER - (key === "stone" ? s.materials.stone : s.resources[key]);
     const n = roundStock(
       Math.min(room, Math.round(1.5 * roundStock(earned)) - roundStock(earned)),
     );
@@ -170,7 +172,7 @@ export function rewardQuote(
   info = stats(s),
 ) {
   const r = s.rewards;
-  const income = info.income.gold;
+  const income = info.baseIncome.gold;
   const q: RewardQuote = {
     id,
     title: slotName(id),
@@ -207,7 +209,7 @@ export function rewardQuote(
     const { clicks, power } = MERCHANT_BOOSTS[id];
     q.detail = `×${power} на ${clicks} нажатий по поселениям и при разведке. Супернажатия расходуются первыми.`;
   }
-  if (id === 3) q.loot = { gems: 10 };
+  if (id === 3) q.loot = { gems: 10 + 5 * s.improvements.adGems };
   if (id === 4) q.loot = { charges: 20 };
   if (id === 6) q.loot = { gold: goldForAd(income) };
   if (id === 7) {
@@ -221,7 +223,7 @@ export function rewardQuote(
   if (id === 14) q.loot = { gems: 5, gold: goldForAd(income) };
   if (id === 15)
     q.detail =
-      "В 3 раза больше золота за цикл в течение 5 минут игры. Таймер идёт и в офлайне.";
+      "Золото, древесина, камень и урожай ×3 на 5 минут игры. Таймер идёт и в офлайне.";
   if (id === 16) {
     q.detail =
       "+50% к заработанным за время отсутствия запасам. Потери еды не увеличатся.";
@@ -230,7 +232,7 @@ export function rewardQuote(
   }
   if (id === 17)
     q.loot = {
-      gold: Math.round(goldForAd(income) * 1.5),
+      gold: Math.round(goldForAd(income) * (s.level >= 20 ? 3 : 1.5)),
       gems: 10,
       charges: 30,
     };
@@ -304,8 +306,9 @@ export function finishReward(
   }
   if (id === 16 && q.receipt && fresh.bonus) {
     completed.add(q.receipt);
-    for (const k of Object.keys(fresh.bonus) as (keyof Resources)[])
-      s.resources[k] = roundStock(s.resources[k] + fresh.bonus[k]!);
+    for (const k of ["gold", "food", "wood"] as const)
+      if (fresh.bonus[k]) s.resources[k] = roundStock(s.resources[k] + fresh.bonus[k]);
+    if (fresh.bonus.stone) s.materials.stone += fresh.bonus.stone;
   }
   if (id === 31 && q.tile) {
     delete q.tile.find;

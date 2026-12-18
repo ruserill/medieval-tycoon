@@ -14,7 +14,7 @@ export function clothColours(banner: Banner) {
 }
 
 export function fliesBanner(name: string) {
-  return name === "tower" || name === "tower-scout" || name === "royalMine";
+  return name === "tower" || name === "tower-scout" || name === "royalMine" || name === "quarryCrane";
 }
 
 export function flagTexture(name: string, banner: Banner) {

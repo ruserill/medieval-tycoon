@@ -41,6 +41,8 @@ export const TRADE_LOTS = {
     level: 6,
     spend: 5000,
   },
+  clay: { resource: "clay", price: 400, quantity: 1000, limit: 10, level: 6 },
+  stone: { resource: "stone", price: 220, multiple: 150, limit: 15, level: 12 },
   wood: { resource: "wood", price: 150, multiple: 150, limit: 20, level: 8 },
   food: { resource: "food", price: 300, multiple: 20, level: 6 },
 } as const;
@@ -74,6 +76,8 @@ export function newWallet(now: number) {
     gold: 0,
     chest: 0,
     wood: 0,
+    stone: 0,
+    clay: 0,
     foodReady: 0,
   };
 }
@@ -107,6 +111,8 @@ export function readWallet(
     !valid(w.gold, tradeLimit(1, "gold")) ||
     !valid(w.chest, tradeLimit(1, "chest")) ||
     !valid(w.wood, tradeLimit(1, "wood")) ||
+    (w.stone !== undefined && !valid(w.stone, tradeLimit(1, "stone"))) ||
+    (w.clay !== undefined && !valid(w.clay, tradeLimit(1, "clay"))) ||
     !valid(w.foodReady, 8_640_000_000_000_000) ||
     typeof w.dailyTaken !== "boolean" ||
     typeof w.activeTaken !== "boolean" ||
@@ -133,8 +139,9 @@ export function startGemDay(s: State, now: number) {
   if (s.rewards) resetRewards(s.rewards);
   w.dailyTaken = false;
   w.activeTaken = false;
-  w.taps = w.ticks = w.gold = w.chest = w.wood = w.convoy = w.reserve = 0;
-  // The actual food cooldown and permanent upgrades survive midnight.
+  w.taps = w.ticks = 0;
+  // Market allowances refresh when the new daily gift is claimed.
+  // The food cooldown and permanent upgrades survive both events.
   return true;
 }
 

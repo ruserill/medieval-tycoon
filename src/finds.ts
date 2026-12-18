@@ -7,6 +7,7 @@ import {
   directions,
   lostSite,
   isGemSite,
+  isOpenWater,
   tileIndex,
   visibleRuins,
   WORLD_RADIUS,
@@ -25,6 +26,7 @@ import {
   salvageRoll,
 } from "./find-data.ts";
 import { sample } from "./frontier.ts";
+import { richChestSite, townZone } from "./find-zones.ts";
 
 export type FindReceipt = {
   id: Find;
@@ -133,9 +135,9 @@ export function startFinds(s: State) {
   if (s.explored > 4) surveyFinds(s, s.tiles);
 }
 
-// Region centres approximate the original zone counts. They are anchored in
-// world space, not in the order that the player surveys neighbouring charts.
-function zone(s: State, t: Tile, width: number, salt: number) {
+// Shipwrecks still use a seeded grid independent of the order of exploration.
+function wreckDistance(s: State, t: Tile) {
+  const width = 83, salt = 151;
   const x = t.x + WORLD_RADIUS,
     y = t.y + WORLD_RADIUS;
   const u = Math.floor(x / width),
@@ -150,27 +152,34 @@ function zone(s: State, t: Tile, width: number, salt: number) {
 function randomSite(s: State, t: Tile): Find | undefined {
   const d = distance(t);
   if (d <= 15 || !free(s, t)) return;
+  if (richChestSite(t) && !isGemSite(t)) return "chest-rich";
   if (t.terrain === "water") {
-    const wrecks = zone(s, t, 83, 151);
+    const wrecks = wreckDistance(s, t);
     if (wrecks <= 1 && die(s, t, 50, 1, 100) <= 95) return "wreck-ship";
     if (wrecks <= 3 && die(s, t, 51, 1, 100) <= 65) return "wreck-boat";
     if (d > 25 && die(s, t, 52, 1, 100) === 1) return "wreck-boat";
     return;
   }
   if (t.terrain !== "grass") return;
+  const city = t.biome === "sand" || t.biome === "moor" ? undefined : townZone(t);
+  if (city === "ruin-small" || city === "wreck-caravan") return city;
   if (d > 25 && die(s, t, 54, 1, 100) === 1) return "wreck-caravan";
   if (die(s, t, 55, 1, 1000) <= 25) return "wreck-cart";
-  const city = zone(s, t, 51, 211);
-  if (d > 18 && city <= 2) {
-    if (city === 0 || die(s, t, 56, 1, 100) <= 30) return "ruin-large";
-    if (die(s, t, 57, 1, 100) <= 40) return "ruin-medium";
+  if (d < 35) return;
+  // Apply the same distance floors to individual plots and groups. Leave a
+  // locked roll empty instead of filling the group with smaller ruins.
+  if (city) {
+    if (city === "core" || die(s, t, 56, 1, 100) <= 30)
+      return d >= 66 ? "ruin-large" : undefined;
+    if (die(s, t, 57, 1, 100) <= 40)
+      return d >= 49 ? "ruin-medium" : undefined;
     if (die(s, t, 58, 1, 100) <= 60) return "ruin-small";
-    return "rubble";
+    return d >= 46 ? "rubble" : undefined;
   }
-  if (d > 65 && die(s, t, 59, 1, 100) <= 5) return "ruin-large";
-  if (d > 48 && die(s, t, 60, 1, 100) <= 10) return "ruin-medium";
-  if (d > 34 && die(s, t, 61, 1, 100) <= 15) return "ruin-small";
-  if (d > 45 && die(s, t, 62, 1, 100) <= 35) return "rubble";
+  if (d >= 66 && die(s, t, 59, 1, 100) <= 5) return "ruin-large";
+  if (d >= 49 && die(s, t, 60, 1, 100) <= 10) return "ruin-medium";
+  if (die(s, t, 61, 1, 100) <= 15) return "ruin-small";
+  if (d >= 46 && die(s, t, 62, 1, 100) <= 35) return "rubble";
 }
 
 // Always survey the connected 2×2 lots first, then assign discoveries in
@@ -182,10 +191,6 @@ export function surveyFinds(s: State, opened: readonly Tile[]) {
     for (const [dx, dy] of directions) {
       const t = getTile(s, a.x + dx, a.y + dy);
       if (!t || t.revealed || t.find || t.building || t.work) continue;
-      if (distance(t) > 15 && zone(s, t, 40, 241) <= 1 && canHoldChest(s, t)) {
-        t.find = "chest-rich";
-        continue;
-      }
       const kind = randomSite(s, t);
       if (kind) t.find = kind;
     }
@@ -193,9 +198,11 @@ export function surveyFinds(s: State, opened: readonly Tile[]) {
 }
 
 function canHoldChest(s: State, t: Tile) {
-  return (t.terrain === "grass" || t.terrain === "forest") && free(s, t);
+  return (t.terrain === "grass" || t.terrain === "forest") &&
+    !richChestSite(t) && free(s, t);
 }
 
+export const chestLimit = (s: State) => CHEST_CAP + s.improvements.chestLimit;
 export const pendingChests = (s: State) =>
   s.tiles.filter((t) => isChest(t.find));
 
@@ -243,7 +250,7 @@ export function onDiscovery(s: State, t: Tile, count: number, chest?: Loot) {
   journal.progress += count;
   if (journal.progress >= chestInterval(s.level)) {
     journal.progress %= chestInterval(s.level);
-    if (pendingChests(s).length < CHEST_CAP) {
+    if (pendingChests(s).length < chestLimit(s)) {
       const sites = chestSites(s, 1);
       placeChests(s, sites);
       if (sites.length) {
@@ -265,14 +272,16 @@ export function salvageOffer(s: State, t: Tile, income: number) {
   )
     return;
   const roll = salvageRoll(s, t, t.find, income);
+  const level = isOpenWater(t) && (t.find === "wreck-ship" || t.find === "wreck-boat")
+    ? 15 : roll.level;
   const missing = Math.max(0, Math.ceil(roll.price - s.resources.gold));
   const error =
-    s.level < roll.level
-      ? "Откроется на уровне " + roll.level + "."
+    s.level < level
+      ? "Откроется на уровне " + level + "."
       : missing > 0
         ? "Не хватает золота."
         : null;
-  return { ...roll, missing, error };
+  return { ...roll, level, missing, error };
 }
 
 export function salvage(
@@ -285,6 +294,7 @@ export function salvage(
   if (!s.finds || !offer || offer.id !== id || offer.error) return;
   s.resources.gold -= offer.price;
   const loot = grantLoot(s, offer.loot);
+  if (loot.fish && isOpenWater(t)) t.fish = "small";
   if (offer.size) s.finds.ruins++;
   if (offer.next) t.find = offer.next;
   else delete t.find;

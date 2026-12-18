@@ -62,7 +62,7 @@ describe("sites for four neighbouring stone quarries", () => {
   }, 15000);
   it("trades ordinary hills inside each chart, protecting ore, mountains, waterways, landmarks and the first 15 rings", () => {
     for (const seed of [0, 2, 7, 128, 0xffffffff]) {
-      const next = newGame(0, seed);
+      const next = seedValley(0, seed, 3);
       const old = seedValley(0, seed, 2);
       for (const [x, y] of [
         [74, 74],
@@ -106,7 +106,7 @@ describe("sites for four neighbouring stone quarries", () => {
     }
   });
   it("keeps sparse version 2 saves exact and round trips the new placements", () => {
-    for (const version of [2, 3] as const) {
+    for (const version of [2, 3, 4] as const) {
       const s = seedValley(0, 35, version);
       expect(applyTownLots(s, townLots(newGame(0, 35)))).toBe(true);
       s.explored = 4;
@@ -118,7 +118,7 @@ describe("sites for four neighbouring stone quarries", () => {
         s.tiles.map((t) => t.terrain),
       );
       expect(
-        parseSave(JSON.stringify({ ...JSON.parse(saved), geography: 4 })),
+        parseSave(JSON.stringify({ ...JSON.parse(saved), geography: 5 })),
       ).toBeNull();
     }
   });

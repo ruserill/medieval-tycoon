@@ -74,8 +74,8 @@ describe("50 × 50 valley", () => {
       s.tiles.filter((t) => t.building === "village").length,
     ).toBeGreaterThan(7);
   });
-  it("exposes all four corners by normal frontier moves, including across water", () => {
-    const s = newGame(0);
+  it("exposes all four corners of the classic map, including across its rivers", () => {
+    const s = classicValley(0);
     s.resources.gold = 1e9;
     s.level = 9;
     for (const x of [MAP_MIN, MAP_MAX])

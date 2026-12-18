@@ -103,6 +103,21 @@
 #app #back-to-site {
   margin-top: 8px;
 }
+#app .inspector #workshop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#app .inspector #workshop .cost {
+  flex: none;
+  gap: 3px;
+  white-space: nowrap;
+}
+#app #modal:has(#workshop-confirm) .clear-buttons {
+  position: static;
+  box-shadow: none;
+}
 #app .inspector:has(.mine-yield):has([data-action="build"]) #tile-description,
 #app dialog:has([data-art="royalMine"]) .decoration-offer + p.hint {
   color: #7c3321;
@@ -221,6 +236,7 @@
           .mine-yield,
           .mill-yield,
           .production-panel,
+          .harbor-yield,
           #back-to-site
         )
     ) {
@@ -346,6 +362,7 @@
       .mine-yield,
       .mill-yield,
       .production-panel,
+      .harbor-yield,
       #back-to-site
     )
     :is(.tile-art, .eyebrow, .section-label) {
@@ -422,12 +439,39 @@
     .inspector:not(.collapsed):has(#workshop):has(.production-panel)
     .inspector-body {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     gap: 5px;
+    & #tile-yield:empty {
+      display: none;
+    }
+    & #tile-action {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      min-width: 0;
+      align-self: stretch;
+      align-items: stretch;
+    }
+    & :is(#workshop, #tile-action .demolish) {
+      min-width: 0;
+      min-height: 40px;
+      height: 100%;
+      justify-content: center;
+      line-height: 1.15;
+    }
+    & #workshop .cost {
+      font-size: inherit;
+    }
+    & #workshop img {
+      width: 17px;
+      height: 17px;
+    }
+    & #tile-action .demolish .icon {
+      display: none;
+    }
   }
   #app
     .inspector:has(#workshop)
-    :is(#tile-title, #tile-yield, #tile-description, .production-panel) {
+    :is(.tile-heading, #tile-title, #tile-yield, #tile-description, .production-panel) {
     grid-column: 1 / -1;
     grid-row: auto;
   }
@@ -488,6 +532,41 @@
     margin-top: 5px;
   }
 }
+/* A quote with several resources needs a whole row, even in the
+   narrow side panel on a wide but short screen. */
+#app .inspector #tile-action:has(.build-cost .cost + .cost) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+  &:has(#back-to-site) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  & .build-cost,
+  & .action-hint {
+    margin: 0;
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  & .build-cost,
+  & .build-cost > div {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  & .build-cost > span,
+  & #do-action .icon {
+    display: none;
+  }
+  & :is(#do-action, #back-to-site) {
+    min-width: 0;
+    margin: 0;
+    padding-inline: 5px;
+    justify-content: center;
+  }
+  & #back-to-site {
+    grid-area: 2 / 2;
+  }
+}
 @media (max-height: 530px) and (min-width: 480px) {
   #app
     .game-layout:not(.overview)
@@ -509,6 +588,7 @@
           .mine-yield,
           .mill-yield,
           .production-panel,
+          .harbor-yield,
           #back-to-site
         )
     ) {
@@ -699,8 +779,8 @@
     display: none;
   }
 }
-/* A 480px-wide phone still uses the portrait HUD when turned sideways. */
-@media (min-width: 480px) and (max-width: 535px) and (max-height: 530px) {
+/* Let the tools and caption share the narrower column in short landscape. */
+@media (min-width: 455px) and (max-width: 535px) and (max-height: 530px) {
   #app dialog .site-option {
     font-size: 11px;
     gap: 3px;
@@ -713,12 +793,16 @@
           .mine-yield,
           .mill-yield,
           .production-panel,
+          .harbor-yield,
           #back-to-site,
           #site-menu,
           #tile-detail > .connection:only-child
         )
     ) {
     --card: 255px;
+    &:has(.harbor-yield) {
+      --card: 266px;
+    }
     .inspector {
       width: var(--card);
       inset: 5px 7px auto auto;
@@ -1018,5 +1102,30 @@
   #app .planting-menu p {
     margin-top: 8px;
     font-size: 12px;
+  }
+}
+
+/* The compact storage card keeps both actions in view when the road is cut. */
+@media (max-width: 760px), (max-height: 530px) {
+  #app .inspector:not(.collapsed):has(.wood-store-yield):has(#repair-link) {
+    & .inspector-body {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 6px;
+    }
+    & .inspector-body > :not(#tile-detail, #tile-action) {
+      grid-column: 1 / -1;
+    }
+    & :is(#tile-action, #tile-detail, #repair-link, #do-action) {
+      min-width: 0;
+      margin: 0;
+    }
+    & :is(#repair-link, #do-action) {
+      height: 100%;
+      padding-inline: 3px;
+      min-height: 38px;
+      justify-content: center;
+      gap: 4px;
+    }
   }
 }

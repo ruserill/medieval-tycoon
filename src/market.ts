@@ -3,6 +3,8 @@ import {
   PAYMENT_ERROR,
   roundStock,
   stats,
+  stoneCapacity,
+  strength,
   type State,
   type Resources,
   GEM_STRENGTH_PRICES,
@@ -15,13 +17,13 @@ import {
   type Reward,
   FOOD_WAIT_MS,
   GEM_STRENGTH_LEVEL,
-  GEM_STRENGTH_STEP,
   TRADE_LOTS,
   startGemDay,
   tradeLimit,
   type Trade,
 } from "./gems.ts";
 
+import { roundedAmount } from "./promotional-rounding.ts";
 import { testSpend } from "./store-catalog.ts";
 
 export const CHARGE_LOTS = {
@@ -33,7 +35,7 @@ export interface Offer {
   id: Purchase;
   price: number;
   cost: "gems";
-  gain: keyof Resources | "strength" | "charges";
+  gain: keyof Resources | "strength" | "charges" | "stone" | "clay";
   quantity: number;
   count: number;
   error?: string;
@@ -51,7 +53,7 @@ export function offerFor(
   s: State,
   id: Purchase,
   now: number,
-  rates?: Resources,
+  info?: ReturnType<typeof stats>,
 ): Offer {
   const w = s.gems;
   if (id === "strength") {
@@ -70,7 +72,7 @@ export function offerFor(
       cost: "gems",
       price: price ?? 0,
       gain: "strength",
-      quantity: GEM_STRENGTH_STEP,
+      quantity: strength({ ...s, gems: { ...s.gems, rank: s.gems.rank + 1 } }) - strength(s),
       count: w.rank,
       error,
     };
@@ -97,8 +99,19 @@ export function offerFor(
     };
   }
   const lot = TRADE_LOTS[id];
-  const { price, resource, level, multiple } = lot;
-  const quantity = roundStock((rates ?? stats(s).income)[resource] * multiple);
+  const { price, resource, level } = lot;
+  const rates = info ?? stats(s);
+  // Stone is a whole delivery, including when there are no quarries yet.
+  // The chest and temporary ad multiplier do not change production here.
+  const quantity = lot.resource === "stone"
+    ? roundedAmount(30000 + lot.multiple * rates.materialIncome.stone + 0.05 * stoneCapacity(s, rates))
+    : lot.resource === "clay" ? lot.quantity
+    : roundStock(rates.baseIncome[lot.resource] * lot.multiple);
+  const overflow = resource === "stone"
+    ? s.materials.stone + quantity > Number.MAX_SAFE_INTEGER
+    : resource === "clay"
+      ? s.clay + quantity > Number.MAX_SAFE_INTEGER
+      : s.resources[resource] + quantity > capacity(s, resource, rates);
   const count = id === "food" ? w.foodReady : w[id];
   const error =
     s.level < level
@@ -111,7 +124,7 @@ export function offerFor(
             ? "Лимит на сегодня"
             : !(quantity > 0)
               ? "Нет производства"
-              : s.resources[resource] + quantity > capacity(s, resource)
+              : overflow
                 ? "Мало места на складе"
                 : w.balance < price
                   ? PAYMENT_ERROR.gems
@@ -140,6 +153,11 @@ export function purchase(s: State, shown: Offer, now: number): string | null {
   s.gems.balance -= price;
   if (gain === "strength") s.gems.rank++;
   else if (gain === "charges") s.gems.charges += quantity;
+  else if (gain === "stone" || gain === "clay") {
+    if (gain === "stone") s.materials.stone += quantity;
+    else s.clay += quantity;
+    s.gems[gain]++;
+  }
   else {
     s.resources[gain] = roundStock(s.resources[gain] + quantity);
     if (id === "food") {
@@ -156,7 +174,7 @@ export function purchase(s: State, shown: Offer, now: number): string | null {
 
 // The second activity milestone also pays forty cycles of current gold income.
 export const activeGold = (s: State) =>
-  roundStock(stats(s).income.gold * ACTIVE_GOLD_TICKS);
+  roundStock(stats(s).baseIncome.gold * ACTIVE_GOLD_TICKS);
 export function claimGems(s: State, kind: Reward, now: number) {
   startGemDay(s, now);
   const w = s.gems;
@@ -170,6 +188,7 @@ export function claimGems(s: State, kind: Reward, now: number) {
   if (gold) s.resources.gold = roundStock(s.resources.gold + gold);
   if (kind === "daily") {
     w.dailyTaken = true;
+    w.gold = w.chest = w.wood = w.stone = w.clay = w.convoy = w.reserve = 0;
     w.skips = Math.min(
       Number.MAX_SAFE_INTEGER,
       w.skips + s.improvements.dailySkips,

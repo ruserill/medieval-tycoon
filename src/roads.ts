@@ -1,7 +1,15 @@
 import {
   type Tile,
+  type Price,
+  coins,
+  PAVING,
+  pavingCost,
+  isRoute,
   stats,
   isPassage,
+  isOpenWater,
+  usesHomesteads,
+  workGroup,
   passageError,
   roadNode,
   type State,
@@ -21,10 +29,12 @@ import {
   roadSiteError,
   earthworksPlan,
   prepareGround,
+  recheckFleet,
 } from "./game.ts";
 
 export type Axis = "x" | "y";
 interface RoadOptions {
+  paved?: boolean;
   bend?: Axis;
   replace?: boolean;
   hire?: boolean;
@@ -35,10 +45,16 @@ export interface RoadPlan {
   sites: Tile[];
   bridges: number;
   price: number;
+  paved: boolean;
+  stone: number;
   earthworks: ReturnType<typeof earthworksPlan>;
   axis: Axis;
   turn?: Tile;
   error: string | null;
+}
+
+export function roadPrice(plan: RoadPlan): Price {
+  return plan.stone ? { ...coins(plan.price), stone: plan.stone } : coins(plan.price);
 }
 
 export function endpointError(
@@ -49,6 +65,8 @@ export function endpointError(
   if (s.level < UNLOCK.road) return "Дороги открываются на втором уровне.";
   if (getTile(s, t.x, t.y) !== t || !t.revealed)
     return "Выберите открытую клетку.";
+  if (t.building === "shipyard") return null;
+  if (isOpenWater(t)) return "Мост можно построить только через реку.";
   if (t.terrain === "water")
     return "Для моста нужны две точки на суше по разным берегам.";
   if (isPassage(t) && !replace) return null;
@@ -76,18 +94,23 @@ function pricePath(
   path: Tile[],
   replace = false,
   turn?: Tile,
+  paved = false,
 ): RoadPlan {
   const plan: RoadPlan = {
     path,
     sites: [],
     bridges: 0,
     price: 0,
+    paved,
+    stone: 0,
     earthworks: earthworksPlan(s, []),
     axis: path.length > 1 && path[0].x !== path[1].x ? "x" : "y",
     turn,
     error: null,
   };
   const fail = (error: string) => ({ ...plan, error });
+  if (paved && s.level < PAVING.level)
+    return fail("Мощение доступно с 12-го уровня.");
   for (const endpoint of [path[0], path.at(-1)!]) {
     const error = endpointError(s, endpoint, replace);
     if (error) return fail(error);
@@ -105,6 +128,8 @@ function pricePath(
       prev.y !== next.y
     )
       return fail("Поворот возможен только на суше.");
+    if (isOpenWater(t) && !carriesRoad(t))
+      return fail("Мост можно построить только через реку.");
     if (tooWide(prev, t))
       return fail(
         "Мост можно построить только через одну клетку воды. Найдите узкое место между берегами.",
@@ -118,6 +143,11 @@ function pricePath(
       );
     const passage = prev && passageError(prev, t);
     if (passage) return fail(passage);
+    if (paved && isRoute(t) && !t.paved && !isOpenWater(t)) {
+      plan.sites.push(t);
+      if (t.building === "bridge") plan.bridges++;
+      continue;
+    }
     if (carriesRoad(t) || (isPassage(t) && !replace)) continue;
     const protectedSite = roadSiteError(t);
     if (protectedSite) return fail(protectedSite);
@@ -127,10 +157,15 @@ function pricePath(
     if (t.terrain === "water") plan.bridges++;
   }
   plan.earthworks = earthworksPlan(s, plan.sites);
-  plan.price = plan.sites.length * COSTS.road.gold + plan.earthworks.price;
+  const cost: Price = paved ? pavingCost(plan.sites.length, plan.bridges)
+    : coins(plan.sites.length * COSTS.road.gold);
+  plan.price = cost.gold + plan.earthworks.price;
+  plan.stone = cost.stone ?? 0;
   if (plan.earthworks.locked)
     return fail("Для расчистки холмов нужны землекопы с 5-го уровня.");
   if (!plan.sites.length) return fail("Эти точки уже соединены.");
+  if (s.materials.stone < plan.stone)
+    return fail(`На весь путь нужно ${plan.stone.toLocaleString("ru-RU")} камня.`);
   if (s.resources.gold < plan.price)
     return fail(
       `${plan.earthworks.price ? "С землекопами" : "На весь путь"} нужно ${plan.price.toLocaleString("ru-RU")} золота.`,
@@ -144,13 +179,14 @@ function segments(
   to: Tile,
   bend: Axis,
   replace: boolean,
+  paved = false,
 ) {
   // Validate caller-supplied references before looking up intermediate cells.
   if (endpointError(s, from, replace) || endpointError(s, to, replace))
-    return pricePath(s, [from, to], replace);
+    return pricePath(s, [from, to], replace, undefined, paved);
   const path = [from];
   const fog = () => ({
-    ...pricePath(s, [from]),
+    ...pricePath(s, [from], false, undefined, paved),
     error: "Впереди туман. Сначала исследуйте весь путь.",
   });
   const bent = from.x !== to.x && from.y !== to.y;
@@ -170,12 +206,12 @@ function segments(
       path.push(tile);
     }
   }
-  return pricePath(s, path, replace, turn);
+  return pricePath(s, path, replace, turn, paved);
 }
 
-export function roadVariants(s: State, from: Tile, to: Tile) {
+export function roadVariants(s: State, from: Tile, to: Tile, paved = false) {
   return (["x", "y"] as const).map((bend) =>
-    segments(s, from, to, bend, false),
+    segments(s, from, to, bend, false, paved),
   );
 }
 
@@ -187,9 +223,9 @@ export function planRoad(
 ): RoadPlan {
   const replace = !!options.replace;
   if (options.bend || from.x === to.x || from.y === to.y)
-    return segments(s, from, to, options.bend ?? "x", replace);
+    return segments(s, from, to, options.bend ?? "x", replace, options.paved);
   // Suggest a usable, affordable route. The player chooses before anything is built.
-  return roadVariants(s, from, to).sort(
+  return roadVariants(s, from, to, options.paved).sort(
     (a, b) =>
       Number(!!a.error) - Number(!!b.error) ||
       Number(!a.sites.length || !a.price) -
@@ -200,11 +236,12 @@ export function planRoad(
 
 // A river button quotes exactly the same road the player could draw from
 // bank to bank. An active straight road may also start further inland.
-export function bridgePlans(s: State, water: Tile, start?: Tile) {
+export function bridgePlans(s: State, water: Tile, start?: Tile, paved = false) {
   const options: RoadPlan[] = [];
   if (
     !water.revealed ||
     water.terrain !== "water" ||
+    isOpenWater(water) ||
     water.building ||
     getTile(s, water.x, water.y) !== water ||
     s.level < UNLOCK.road
@@ -219,10 +256,10 @@ export function bridgePlans(s: State, water: Tile, start?: Tile) {
       continue;
     if (start && (dx ? start.y !== water.y : start.x !== water.x)) continue;
     const to = start && start[axis] > water[axis] ? a : b;
-    const plan = planRoad(s, start ?? a, to);
+    const plan = planRoad(s, start ?? a, to, { paved });
     // Keep an affordable and an unaffordable quote equally discoverable.
     // Blocked terrain and protected banks never offer a purchase.
-    if (plan.price && !plan.earthworks.locked && plan.bridges === 1 && plan.sites.includes(water))
+    if (plan.price && !plan.earthworks.locked && plan.bridges >= 1 && plan.sites.includes(water))
       options.push(plan);
   }
   return options.sort((a, b) => a.price - b.price);
@@ -233,11 +270,15 @@ function commit(s: State, plan: RoadPlan, hire = false) {
   const error = prepareGround(s, plan.sites, hire);
   if (error) return { ...plan, error };
   s.resources.gold -= plan.price - plan.earthworks.price;
+  s.materials.stone -= plan.stone;
+  recheckFleet(s);
   // Only mutate the cells in the quote. A through-building keeps all its data.
   let site = 0;
   for (const [i, t] of plan.path.entries()) {
     if (t !== plan.sites[site]) continue;
     site++;
+    if (plan.paved) t.paved = true;
+    if (isRoute(t)) continue;
     delete t.tier;
     delete t.ruined;
     if (t.terrain === "water") {
@@ -261,7 +302,7 @@ export function buildRoad(
 }
 
 // Price labels on all unobstructed endpoints are also the touch preview.
-export function roadChoices(s: State, from: Tile) {
+export function roadChoices(s: State, from: Tile, paved = false) {
   const choices = new Map<Tile, RoadPlan>();
   for (const [dx, dy] of directions) {
     for (let i = 1; ; i++) {
@@ -270,7 +311,7 @@ export function roadChoices(s: State, from: Tile) {
       if (to.bridgeAxis && to.bridgeAxis !== (dx ? "x" : "y")) break;
       if (to.terrain === "water") continue;
       if (endpointError(s, to)) break;
-      const plan = planRoad(s, from, to);
+      const plan = planRoad(s, from, to, { paved });
       if (!plan.error) choices.set(to, plan);
     }
   }
@@ -306,17 +347,8 @@ function repairPath(
     a.hills - b.hills ||
     a.forests - b.forests ||
     a.length - b.length;
-  const first: Step = {
-    tile: origin,
-    sites: 0,
-    hills: 0,
-    forests: 0,
-    length: 0,
-    via: [origin],
-    sequence: 0,
-  };
-  const best = new Map<Tile, Step>([[origin, first]]);
-  const queue = [first];
+  const best = new Map<Tile, Step>();
+  const queue: Step[] = [];
   // Dijkstra's frontier can span several charts. Use a binary min-heap
   // with the same newest-first tie break as the old stable sort and pop.
   let sequence = 0;
@@ -352,6 +384,13 @@ function repairPath(
     }
     return current;
   }
+  // A repair may enter a cluster through any member, even when the
+  // selected building is surrounded on all four sides.
+  for (const tile of workGroup(s, origin)) {
+    const first = { tile, sites: 0, hills: 0, forests: 0, length: 0, via: [tile], sequence: sequence++ };
+    best.set(tile, first);
+    enqueue(first);
+  }
   while (queue.length) {
     const step = take();
     const a = step.tile;
@@ -374,7 +413,8 @@ function repairPath(
           tooWide(prev, n) ||
           !routeLink(prev, n) ||
           passageError(prev, n) ||
-          (!isPassage(n) && roadSiteError(n)) ||
+          (isOpenWater(n) && !carriesRoad(n)) ||
+          (!isPassage(n) && n.building !== "shipyard" && roadSiteError(n)) ||
           (n.building && !roadNode(n))
         )
           break;
@@ -384,17 +424,17 @@ function repairPath(
           (!allowQuarry || earthworksPlan(s, [n]).locked)
         )
           break;
-        if (a === origin && !carriesRoad(origin)) {
+        if (!step.parent && !carriesRoad(a)) {
           if (n.terrain === "water") break;
           if (
-            (origin.building === "farm" || origin.building === "lumber") &&
+            usesHomesteads(a.building) &&
             n.building === "manor" &&
             !n.street
           )
             break;
         }
         via.push(n);
-        if (n.terrain === "water") {
+        if (n.terrain === "water" && n.building !== "shipyard") {
           prev = n;
           continue;
         }

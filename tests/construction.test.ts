@@ -38,7 +38,7 @@ function fixture() {
   s.level = 9;
   s.resources.gold = 30000;
   s.resources.wood = 100;
-  s.resources.food = 210; // Normal supply for the 420 residents at level 9.
+  s.resources.food = 210;
   const tile = (x: number, y: number) => getTile(s, x, y)!;
   const home = tile(0, 0);
   for (const t of area(s, home, 5)) {
@@ -86,27 +86,26 @@ describe("gem decorations", () => {
 });
 
 describe("settler families", () => {
-  it("rejects a loss to the whole treasury, even if the house by itself earns gold", () => {
+  it("does not block a house or reduce other income when the food stock is empty", () => {
     const s = demoTowns();
     s.improvements.ledger = 10;
-    // A larger base makes the one-point rounding boundary matter even with the 10% cap.
     getTile(s, -2, 7)!.building = "royalMine";
-    s.resources.food = 295;
     const t = getTile(s, 1, 1)!;
-    const raw = serialize(s);
-    expect(housePreview(s, t)).toMatchObject({
-      connected: true,
-      employed: false,
-      gold: 16.74,
-      delta: { gold: -0.16 },
-    });
-    expect(buildError(s, t, "house")).toMatch(/нехватки еды/);
-    expect(build(s, t, "house")).toMatch(/нехватки еды/);
-    expect(serialize(s)).toBe(raw);
-    advance(s, 9);
+    for (const stock of [0, 295, 1000]) {
+      s.resources.food = stock;
+      const raw = serialize(s);
+      expect(housePreview(s, t)).toMatchObject({
+        connected: true,
+        employed: false,
+        gold: 18,
+      });
+      expect(buildError(s, t, "house")).toBeNull();
+      expect(serialize(s)).toBe(raw);
+    }
     const p = housePreview(s, t);
-    const before = stats(s).income.gold;
     expect(p.delta.gold).toBeGreaterThan(0);
+    const before = stats(s).income.gold;
+    s.resources.food = 0;
     expect(build(s, t, "house")).toBeNull();
     expect(stats(s).income.gold - before).toBeCloseTo(p.delta.gold);
   });
@@ -137,8 +136,6 @@ describe("settler families", () => {
     const after = stats(s);
     expect(after.population - before.population).toBe(4);
     expect(after.sources.houses.gold).toBe(18);
-    expect(after.supply.normal - before.supply.normal).toBe(2);
-    expect(after.supply.abundant - before.supply.abundant).toBe(3);
   });
   it("retains homes over the limit if a village loses its road and in a reloaded save", () => {
     const { s, tile, home } = fixture();
@@ -396,8 +393,7 @@ describe("village streets", () => {
         villages: 1,
         population: 420 + 35 + 4,
         baseIncome: { gold: 235 + 80 + 18 },
-        supply: { normal: 230, percent: -1 },
-        income: { gold: 329.67 },
+        income: { gold: 333 },
       });
       const saved = decodeSave(serialize(s))!;
       expect(isConnected(saved, getTile(saved, 3, 5)!)).toBe(true);
@@ -448,8 +444,7 @@ describe("village streets", () => {
       villages: 2,
       population: 420 + 2 * 35,
       baseIncome: { gold: 235 + 2 * 80 },
-      supply: { normal: 245, percent: -2 },
-      income: { gold: 387.1 },
+      income: { gold: 395 },
     });
     const persisted = decodeSave(serialize(s))!;
     expect(stats(persisted).villages).toBe(2);
@@ -469,7 +464,7 @@ describe("village streets", () => {
     expect(build(s, mill, "lumber")).toBeNull();
     expect(stats(s).fields.has(village)).toBe(false);
     expect(stats(s).baseIncome).toMatchObject({ food: 6, wood: 1 });
-    expect(stats(s).income).toMatchObject({ food: 6, wood: 0.99 });
+    expect(stats(s).income).toEqual(stats(s).baseIncome);
   });
 });
 

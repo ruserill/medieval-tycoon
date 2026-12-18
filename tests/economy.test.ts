@@ -32,7 +32,7 @@ import { buildRoad } from "../src/roads.ts";
 
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 describe("production and village occupations", () => {
-  it("allows a fractional harvest to reach the abundance threshold", () => {
+  it("allows a fractional harvest to exceed a 19-unit loss", () => {
     // Two upgraded farms have eleven fields. With farmers, 19.25 food
     // per cycle is enough to get past the 19-unit spoilage threshold.
     const s = classicValley(0);
@@ -51,31 +51,30 @@ describe("production and village occupations", () => {
       expect(buildRoad(s, at(s, 0, 2), at(s, x, 2)).error).toBeNull();
       expect(build(s, at(s, x, 3), "road")).toBeNull();
       expect(build(s, at(s, x, 4), "farm")).toBeNull();
-      expect(improveWorkshop(s, at(s, x, 4))).toBeNull();
+      at(s, x, 4).tier = 2; // Early save with the former workshop bonus.
     }
     at(s, -3, 4).fallow = true;
     expect(stats(s)).toMatchObject({
       income: { food: 16.5 },
-      supply: { normal: 260, abundant: 390 },
     });
-    expect(resourcePanel(s, "food")).toContain("не хватает 4 еды за цикл");
+    const before = stats(s).income.gold;
+    expect(resourcePanel(s, "food")).toContain("Урожай +17");
     expect(specialize(s, village, "food")).toBeNull();
     expect(stats(s).income.food).toBe(19.25);
-    expect(resourcePanel(s, "food")).toContain("Урожая хватает.");
-    // A borderline harvest can cross the target for a few cycles.
+    expect(resourcePanel(s, "food")).toContain("Урожай +19");
     let max = 0;
-    for(let i=0;i<400 && max<10;i++) {
-      advance(s,9);
-      max=Math.max(max,stats(s).supply.percent);
+    for (let i = 0; i < 400 && max < 390; i++) {
+      advance(s, 9);
+      max = Math.max(max, s.resources.food);
     }
-    expect(max).toBe(10);
+    expect(max).toBeGreaterThanOrEqual(390);
+    expect(stats(s).income.gold).toBe(before);
   });
   it("a free first choice from any quarter, one paid change and an exact forecast", () => {
     const s = demoTowns(),
       edge = at(s, 4, -2),
       hub = at(s, 3, -1);
     hub.rank = 7;
-    s.resources.food = stats(s).supply.normal;
     const gold = s.resources.gold;
     const before = serialize(s);
     const offer = specialtyOffer(s, edge, "food")!;
@@ -143,7 +142,7 @@ describe("production and village occupations", () => {
       b = tile(2, 2),
       shared = tile(2, 1);
     expect(build(s, a, "farm")).toBeNull();
-    expect(improveWorkshop(s, a)).toBeNull();
+    a.tier = 2;
     const prior = stats(s).income.food;
     const expected = productionPreview(s, b, "farm").food;
     expect(build(s, b, "farm")).toBeNull();
@@ -152,7 +151,7 @@ describe("production and village occupations", () => {
       producer: a,
       total: 1.5,
     });
-    for (let i = 0; i < 2; i++) expect(improveWorkshop(s, b)).toBeNull();
+    b.tier = 3; // Retired tier, still valid in an older save.
     expect(stats(s).plots.get(shared)).toMatchObject({ producer: b, total: 2 });
     expect(stats(s).sources.fields.food).toBe(stats(s).fields.size);
     expect(demolish(s, b)).toBeNull();
@@ -163,46 +162,29 @@ describe("production and village occupations", () => {
     expect(b.tier).toBeUndefined();
     expect(parseSave(serialize(s))).toEqual(s);
   });
-  it.each([
-    [2, -2, "gold", 11000],
-    [2, -3, "food", 2400],
-    [-3, -4, "wood", 1500],
-  ] as const)(
-    "forecasts both upgrades at %i,%i for %s and enforces the cap",
-    (x, y, resource, gold) => {
-      const s = demoTowns(),
-        t = at(s, x, y);
-      s.resources.food = 0;
-      s.resources.wood = 19;
-      expect(improveWorkshop(s, t)).toBeTruthy();
-      expect(t.tier).toBeUndefined();
-      s.resources.wood = 60;
-      const starting = s.resources.gold;
-      for (let tier = 1; tier < 3; tier++) {
-        const before = stats(s).income[resource],
-          offer = workshopOffer(s, t)!;
-        expect(offer).toMatchObject({
-          cost: { gold: gold * tier, wood: 20 * tier },
-          next: tier + 1,
-          resource,
-          error: null,
-        });
-        expect(offer.gain).toBeGreaterThan(0);
-        expect(improveWorkshop(s, t)).toBeNull();
-        expect(stats(s).income[resource]).toBeCloseTo(before + offer.gain);
-      }
-      expect(s.resources.wood).toBe(0);
-      expect(s.resources.gold).toBe(starting - 3 * gold);
+  it.each([[2, -2], [2, -3], [-3, -4]])(
+    "keeps legacy production at %i,%i but retires early gold and wood upgrades",
+    (x, y) => {
+      const s = demoTowns(), t = at(s, x, y);
+      s.gems.balance = 2000;
+      const before = serialize(s);
       expect(workshopOffer(s, t)).toBeUndefined();
       expect(improveWorkshop(s, t)).toBeTruthy();
-      expect(parseSave(serialize(s))).toEqual(s);
+      expect(serialize(s)).toBe(before);
+      for (const tier of [2, 3]) {
+        t.tier = tier;
+        const copy = parseSave(serialize(s))!;
+        expect(copy).toEqual(s);
+        expect(stats(copy).income).toEqual(stats(s).income);
+        expect(workshopOffer(copy, at(copy, x, y))).toBeUndefined();
+      }
     },
   );
-  it("itemizes every source once before the food modifier and prices the riverbank separately", () => {
+  it("itemizes every source once independently of food reserves and prices the riverbank separately", () => {
     const s = demoTowns();
     at(s, 3, -1).rank = 7;
     s.improvements.ledger = 2;
-    expect(improveWorkshop(s, at(s, 2, -2))).toBeNull();
+    at(s, 2, -2).tier = 2; // A paid early mine keeps its original yield.
     expect(specialize(s, at(s, 3, -1), "gold")).toBeNull();
     const info = stats(s);
     expect(info.sources).toMatchObject({
@@ -224,7 +206,7 @@ describe("production and village occupations", () => {
         ),
       ).toBe(info.baseIncome[r]);
     s.resources.food = 0;
-    expect(stats(s).income.gold).toBeCloseTo(info.baseIncome.gold * 0.9);
+    expect(stats(s).income.gold).toBeCloseTo(info.baseIncome.gold);
     expect(stats(s).income.food).toBe(info.baseIncome.food);
   });
 });

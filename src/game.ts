@@ -1,3 +1,10 @@
+import { CHAPTER_STUDIES, type ChapterStudy } from "./chapter-studies.ts";
+import { groundPlan, plantingCost, reclaim, soilAt, swampPlot } from "./soil.ts";
+export * from "./soil.ts";
+import { roundedAmount } from "./promotional-rounding.ts";
+import { chapterGoal, studyRanks } from "./settlement-goals.ts";
+import { heatError } from "./climate.ts";
+export * from "./climate.ts";
 import { grove, heart, heartSize, isNaturePlot } from "./town-scope.ts";
 import { gemYield } from "./realms.ts";
 import {
@@ -5,6 +12,7 @@ import {
   MATERIALS,
   MATERIAL_NAME,
   LEVEL_CAP,
+  RELEASE_LEVEL,
   LEVEL_PRICES,
   CRAFTS,
   CRAFT_KEYS,
@@ -16,7 +24,6 @@ import {
   productivity,
   townCost,
   unlockAt,
-  emptyStock,
 } from "./levels.ts";
 export * from "./levels.ts";
 import { MAX_ACTIVITY, GEM_LEVEL, GEM_STRENGTH_STEP } from "./gems.ts";
@@ -41,8 +48,14 @@ import {
   isRoyalMinePlot,
   isGemSite,
   surveySettlements,
-  hasRoad,
+  hasSiteAccess,
+  directions,
+  usesHomesteads,
   canReveal,
+  isOpenWater,
+  portBank,
+  portEntry,
+  discoveryWaters,
   distance,
   getTile,
   isConnected,
@@ -59,6 +72,9 @@ import {
 import {
   HEART_LEVEL,
   GROVE_LEVEL,
+  CHARCOAL,
+  LILIES,
+  PAVING,
   specialtyRadius,
   FLATTEN_GOLD,
   MOUNTAIN_LEVEL,
@@ -66,6 +82,8 @@ import {
   WOOD_PER_FOREST,
   DISCOVERY_GOLD,
   FIRST_TASK_TAPS,
+  STONE_WORKSHOP_LEVEL,
+  STONE_WORKSHOP_GEMS,
   villageTapTarget,
   MINE_INCOME,
   WINDMILL_RADIUS,
@@ -80,6 +98,9 @@ import {
   FOOD_LEVEL,
   WOOD_LEVEL,
   MILL_CAPACITY,
+  QUARRY_CRANE,
+  SHIPYARD,
+  WOOD_STORE,
   RACK_CAPACITY,
   landPointPrice,
   landWork,
@@ -101,6 +122,8 @@ import {
 } from "./economy.ts";
 export * from "./economy.ts";
 export * from "./world.ts";
+import { largeFish, recheckFleet, restoreWater } from "./harbor/fishing.ts";
+export * from "./harbor/fishing.ts";
 import {
   findBlock,
   findWork,
@@ -121,20 +144,28 @@ export * from "./balance.ts";
 
 export const coins = (gold: number): Resources => ({ gold, wood: 0, food: 0 });
 export const RESOURCE_KEYS = ["gold", "wood", "food"] as const;
-export function capacity(s: State, r: Resource, sawmills?: number) {
+type StorageCounts = Pick<ReturnType<typeof economy>, "sawmills" | "woodStores">;
+export const woodStoreSize = (s: State) => WOOD_STORE.capacity + 250 * s.improvements.timberStorage;
+export const quarrySize = (s: State) => 2000 + 400 * s.improvements.stoneStorage;
+export const craneSize = (s: State) => 25000 + 5000 * s.improvements.stoneStorage;
+export function stoneCapacity(s: State, counts = economy(s)) {
+  return s.level > RELEASE_LEVEL ? Number.MAX_SAFE_INTEGER
+    : counts.cranes * craneSize(s) + counts.quarries * quarrySize(s);
+}
+export function capacity(s: State, r: Resource, counts?: StorageCounts) {
   if (r === "gold") return Number.MAX_SAFE_INTEGER;
   if (r === "food") return productivity(s.level).foodCapacity;
-  const racks = s.improvements.racks * RACK_CAPACITY;
-  if (s.level > 11) return productivity(s.level).woodCapacity + racks;
   if (s.level < WOOD_LEVEL) return 0;
-  if (sawmills !== undefined) return racks + sawmills * MILL_CAPACITY;
-  let space = racks;
-  for (const t of s.tiles)
-    if (t.revealed && t.building === "lumber") space += MILL_CAPACITY;
-  return space;
+  const racks = s.improvements.racks * RACK_CAPACITY;
+  // Old out-of-campaign test saves keep their prototype allowance. Supply
+  // loss only stops production. Never truncate the balance on a capacity drop.
+  if (s.level > RELEASE_LEVEL) return productivity(s.level).woodCapacity + racks
+    + (counts ?? economy(s)).woodStores * woodStoreSize(s);
+  const stores = counts ?? economy(s);
+  return racks + stores.sawmills * MILL_CAPACITY + stores.woodStores * woodStoreSize(s);
 }
 export const offlineCap = (s: State) =>
-  OFFLINE_CAP + s.improvements.lodging * 15 * 60;
+  OFFLINE_CAP + s.improvements.lodging * 15 * 60 + s.improvements.offlineHours * 3600;
 export const offlineRate = (s: State) =>
   (OFFLINE_FACTOR * (100 + 20 * s.improvements.steward)) / 100;
 export const foodDecay = (s: State) =>
@@ -159,15 +190,19 @@ export const PAYMENT_ERROR = {
   gems: "Мало гемов",
   forestGold: "Не хватает золота.",
   forestGems: "Не хватает гемов.",
-  workshop: "Не хватает ресурсов.",
 } as const;
+export const isGemShortage = (error: unknown) =>
+  error === PAYMENT_ERROR.gems ||
+  error === PAYMENT_ERROR.decoration ||
+  error === PAYMENT_ERROR.forestGems;
 
 export const canAfford = (s: State, cost: Price) =>
-  s.gems.balance >= (cost.gems ?? 0) &&
+  s.gems.balance >= (cost.gems ?? 0) && s.clay >= (cost.clay ?? 0) &&
   RESOURCE_KEYS.every((r) => s.resources[r] >= cost[r]) &&
   MATERIALS.every((m) => s.materials[m] >= (cost[m] ?? 0));
 function pay(s: State, cost: Price) {
   if (cost.gems) s.gems.balance -= cost.gems;
+  if (cost.clay) s.clay -= cost.clay;
   for (const r of RESOURCE_KEYS) s.resources[r] -= cost[r];
   trimProtection(s);
   for (const m of MATERIALS) s.materials[m] -= cost[m] ?? 0;
@@ -189,6 +224,11 @@ export const COSTS: Record<Buildable, Price> = {
   gemMine: { ...coins(5000000), brick: 40000 },
   farm: coins(3000),
   lumber: coins(8000),
+  quarryCrane: { ...coins(0), gems: QUARRY_CRANE.gems },
+  shipyard: { ...coins(SHIPYARD.gold), wood: SHIPYARD.wood },
+  charcoalYard: { ...coins(CHARCOAL.gold), wood: CHARCOAL.wood, stone: CHARCOAL.stone },
+  lilies: coins(LILIES.gold),
+  woodStore: { ...coins(WOOD_STORE.gold), wood: WOOD_STORE.wood },
   house: coins(HOUSE.price),
 };
 export const UNLOCK: Record<Buildable, number> = {
@@ -204,6 +244,11 @@ export const UNLOCK: Record<Buildable, number> = {
   gemMine: 30,
   farm: FOOD_LEVEL,
   lumber: WOOD_LEVEL,
+  quarryCrane: QUARRY_CRANE.level,
+  shipyard: SHIPYARD.level,
+  charcoalYard: CHARCOAL.level,
+  lilies: LILIES.level,
+  woodStore: WOOD_STORE.level,
   house: 2,
 };
 // A price is quoted and charged through the same function. The early
@@ -219,10 +264,13 @@ export function buildCost(
   s: State,
   b: Buildable,
   planting: ForestLevel = 1,
+  t?: Tile,
 ): Price {
-  if (b === "forest" && planting !== 1) {
+  if (b === "quarryCrane" && s.storedCranes) return coins(0);
+  if (b === "forest") {
     const { gold, gems } = FORESTS[planting];
-    return gems ? { ...coins(gold), gems } : coins(gold);
+    const cost = gems ? { ...coins(gold), gems } : coins(gold);
+    return t ? plantingCost(s, t, cost) : cost;
   }
   return chapterPrice(s, COSTS[b]);
 }
@@ -242,7 +290,9 @@ export const BUILDINGS: Record<
 > = {
   ...forCrafts((c, key) => ({
     name: c.name,
-    description: `${key === "quarry" ? "Холм или гора" : "Свободный луг"} у дороги. На склад поступает товар «${MATERIAL_NAME[c.material]}».`,
+    description: key === "quarry"
+      ? "Холм или гора. Для группы нужен один подъезд или крановая башня рядом с каменоломней."
+      : `Свободный луг у дороги. На склад поступает товар «${MATERIAL_NAME[c.material]}».`,
   })),
   well: {
     name: "Колодец",
@@ -319,6 +369,26 @@ export const BUILDINGS: Record<
     description:
       "На лугу у дороги. За каждую соседнюю клетку леса даёт 1 древесину за 9 секунд и добавляет 500 мест на складе.",
   },
+  quarryCrane: {
+    name: QUARRY_CRANE.name,
+    description: "Заменяет дорогу для группы каменоломен. Утраивает добычу только у соседей по сторонам. Бонусы двух башен не складываются.",
+  },
+  charcoalYard: {
+    name: CHARCOAL.name,
+    description: "Нужны дорога и открытая вода в радиусе двух клеток. Топливо не расходует.",
+  },
+  lilies: {
+    name: LILIES.name,
+    description: "Растут на открытой реке. Снижают дым без дороги и верфи.",
+  },
+  shipyard: {
+    name: SHIPYARD.name,
+    description: "Даёт одну лодку и открывает путь по воде. Первой верфи нужен подъезд от замка.",
+  },
+  woodStore: {
+    name: WOOD_STORE.name,
+    description: "Увеличивает вместимость хранилища. Для всей группы складов достаточно одного подъезда по стороне.",
+  },
   house: {
     name: "Дом поселенца",
     description: `На лугу у дороги. +${HOUSE.residents} жителя и ${HOUSE.gold} золота за 9 сек. Ещё +${HOUSE.jobBonus}, если в пределах двух клеток работает ферма, лесопилка или золотая шахта.`,
@@ -326,13 +396,22 @@ export const BUILDINGS: Record<
 };
 export function roadSiteError(t: Tile): string | null {
   if (t.find) return findBlock(t.find);
+  if (swampPlot(t)) return "Сначала осушите болото.";
+  if (t.building === "lilies" || t.building === "charcoalYard")
+    return "Освободите клетку через её карточку.";
+  if (t.boat || t.building === "shipyard")
+    return "Освободите клетку воды через её карточку.";
   if (isDecoration(t))
     return "Сначала уберите украшение через карточку. Гемы не возвращаются.";
   if (isGemSite(t)) return "Самоцветная жила защищена. Проведите дорогу рядом.";
   if (t.forestLevel && t.forestLevel >= 4)
     return "Этот лес улучшен за гемы. Для вырубки откройте его карточку.";
   if (t.building === "quarry")
-    return "Каменоломня защищена. Проведите дорогу рядом.";
+    return "Каменоломня защищена от замены дорогой. Её можно разобрать в карточке.";
+  if (t.building === "quarryCrane")
+    return "Сначала уберите крановую башню на склад через её карточку.";
+  if (t.building === "woodStore")
+    return "Склад можно снести только через карточку. Проведите дорогу рядом.";
   if (isMountain(t))
     return `Гора закрывает путь. Сравнять её с землёй можно с ${MOUNTAIN_LEVEL}-го уровня через карточку.`;
   if (isCraft(t.building))
@@ -350,6 +429,37 @@ export function roadSiteError(t: Tile): string | null {
   return null;
 }
 
+// The same quote applies to new paving and to upgrading a dirt road.
+export function pavingCost(plots: number, bridges: number): Price {
+  return {
+    ...coins((plots - bridges) * PAVING.gold + bridges * PAVING.bridge),
+    stone: plots * PAVING.stone,
+  };
+}
+
+export function pave(s: State, t: Tile) {
+  if (s.level < PAVING.level) return "Мощение доступно с 12-го уровня.";
+  if (!t.revealed || getTile(s, t.x, t.y) !== t || !isRoute(t) || t.paved ||
+      isOpenWater(t))
+    return "Выберите грунтовую дорогу или деревянный мост на реке.";
+  const price = pavingCost(1, Number(t.building === "bridge"));
+  if (!canAfford(s, price)) return PAYMENT_ERROR.build;
+  pay(s, price);
+  t.paved = true;
+  recheckFleet(s);
+  return null;
+}
+
+export function reclaimGround(s: State, t: Tile) {
+  const job = groundPlan(s, t);
+  if (!job || getTile(s, t.x, t.y) !== t) return "Выберите свободную клетку песка, пустыни или болота.";
+  if (job.lock) return job.lock;
+  if (!canAfford(s, job.cost)) return PAYMENT_ERROR.build;
+  pay(s, job.cost);
+  reclaim(t);
+  return null;
+}
+
 export const canReplaceWithRoad = (t: Tile) =>
   canDemolish(t) && !isRoute(t) && !roadSiteError(t);
 // Show every unlocked use of this plot, even when the price or the road
@@ -358,23 +468,33 @@ export function sitePlans(s: State, t: Tile): Buildable[] {
   if (!t.revealed || t.partOf !== undefined || getTile(s, t.x, t.y) !== t)
     return [];
   if (t.building) return canPromoteMine(s, t) ? ["royalMine"] : [];
+  if (t.find === "rubble" && s.improvements.gardening) return ["forest"];
   if (t.find && t.find !== "abandoned") return [];
   let options: Buildable[] = [];
-  if (isMountain(t)) options = ["quarry"];
+  if (isOpenWater(t) && portBank(s, t)) options = ["shipyard"];
+  else if (t.terrain === "water" && !isOpenWater(t)) options = ["lilies"];
+  else if (isMountain(t)) options = ["quarry", "quarryCrane"];
   else if (t.terrain === "vein")
     options = isGemSite(t)
       ? ["gemMine"]
       : isRoyalMinePlot(s, t)
         ? ["mine", "royalMine"]
         : ["mine"];
-  else if (t.terrain === "hill") {
-    options = ["tower", "quarry"];
+  else if (soilAt(t)) {
+    if (!swampPlot(t)) options.push("road");
+    if (s.improvements.gardening && (!swampPlot(t) || s.improvements.earthworks))
+      options.push("forest");
+  } else if (t.terrain === "hill") {
+    options = ["tower", "quarry", "quarryCrane"];
     if (!earthworksPlan(s, [t]).locked) options.push("road");
   } else if (t.terrain === "grass") {
     options = [
       "house",
       "farm",
       "lumber",
+      "woodStore",
+      "charcoalYard",
+      "quarryCrane",
       "forest",
       "road",
       ...CRAFT_KEYS.filter((b) => b !== "quarry"),
@@ -399,6 +519,7 @@ export function buildError(
   b: Buildable,
   replace = false,
   planting: ForestLevel = 1,
+  report?: ReturnType<typeof stats>,
 ): string | null {
   if (b === "forest" && !forestLevels.includes(planting))
     return "Неизвестный вид леса.";
@@ -406,8 +527,13 @@ export function buildError(
   if (s.level < unlock) return `Откроется на уровне ${unlock}.`;
   if (!t.revealed || getTile(s, t.x, t.y) !== t)
     return "Сначала исследуйте землю.";
-  if (t.find && !(t.find === "abandoned" && isGoldMine(b)))
+  const garden = b === "forest" && s.improvements.gardening > 0;
+  if (t.find && !(t.find === "abandoned" && isGoldMine(b)) && !(garden && t.find === "rubble"))
     return findBlock(t.find);
+  if (soilAt(t) && b !== "road") {
+    if (!garden) return swampPlot(t) ? "Сначала осушите болото." : "Сначала оросите землю до луга.";
+    if (swampPlot(t) && !s.improvements.earthworks) return "Нужно исследование «Землекопы».";
+  }
   if (b === "road") {
     const error = roadSiteError(t);
     if (error) return error;
@@ -418,8 +544,22 @@ export function buildError(
     !(replace && b === "road" && canReplaceWithRoad(t))
   )
     return "На этой клетке уже есть постройка.";
-  if (isMountain(t) && b !== "quarry") return roadSiteError(t);
-  if (t.terrain === "water")
+  if (isMountain(t) && b !== "quarry" && b !== "quarryCrane") return roadSiteError(t);
+  if (b === "quarryCrane" && t.terrain !== "grass" && t.terrain !== "hill" && !isMountain(t))
+    return "Выберите свободный луг, холм или гору.";
+  if (b === "charcoalYard") {
+    if (t.terrain !== "grass") return "Выберите свободный луг.";
+    if (!area(s, t, CHARCOAL.reach).some(n => n.revealed && n.terrain === "water"))
+      return "В радиусе двух клеток нужна открытая река, озеро или море.";
+  }
+  if (b === "lilies") {
+    if (t.terrain !== "water" || isOpenWater(t)) return "Выберите свободную клетку реки.";
+  } else if (b === "shipyard") {
+    if (!portBank(s, t)) return "Нужна прибрежная вода в море или озере.";
+    const roads = report?.roads ?? network(s);
+    if (!portEntry(s, t, roads) && !discoveryWaters(s, roads).has(t))
+      return "Подведите дорогу от замка или откройте путь по воде от другой верфи.";
+  } else if (t.terrain === "water")
     return "Для моста выберите два берега в режиме дороги.";
   if (b === "road" && t.terrain === "hill") {
     const job = earthworksPlan(s, [t]);
@@ -429,18 +569,19 @@ export function buildError(
       return "Не хватает золота на расчистку холма и дорогу.";
   }
   if (b === "quarry" && t.terrain !== "hill" && !isMountain(t))
-    return "Выберите холм или гору у дороги.";
+    return "Выберите холм или гору.";
   if (
-    (b === "lumber" || b === "farm" || (isCraft(b) && b !== "quarry")) &&
+    (usesHomesteads(b) || (isCraft(b) && b !== "quarry")) &&
     t.terrain !== "grass"
   )
     return "Выберите свободный луг.";
-  if (
-    (isCraft(b) ||
-      ((b === "lumber" || b === "farm") && !s.improvements.homesteads)) &&
-    !hasRoad(s, t)
-  )
+  if ((isCraft(b) || usesHomesteads(b) || b === "charcoalYard") && !hasSiteAccess(s, t, b, report?.roads)) {
+    if (b === "woodStore")
+      return "Нужна дорога или работающий склад по стороне. Диагональ не подходит.";
+    if (b === "quarry")
+      return "Группе каменоломен нужна дорога или крановая башня по стороне.";
     return "Нужна дорога к поместью по стороне клетки. Диагональ не подходит.";
+  }
   if (b === "lumber" && !productionTiles(s, t, b).length)
     return "Выберите луг рядом с открытым лесом.";
   if (b === "tower" && t.terrain !== "hill") return "Поставьте башню на холме.";
@@ -456,20 +597,17 @@ export function buildError(
   )
     return "Выберите свободный луг.";
   if (b === "house") {
-    const info = stats(s);
+    const info = report ?? stats(s);
     if (!info.housing.free)
       return "Все места заняты. Подключите ещё одну деревню.";
-    // Recheck at the moment of purchase. A harvest since the first tap
-    // can change the food penalty even if the tile itself hasn't changed.
-    const { delta, lostJobs } = housePreview(s, t, info);
-    if (delta.gold < 0)
-      return lostJobs
-        ? "Дом лишит соседей работы и снизит доход. Выберите другой луг."
-        : "Доход упадёт из-за нехватки еды. Пополните запас или смените луг.";
+    if (housePreview(s, t, info).delta.gold < 0)
+      return "Дом снизит общий доход. Выберите другой луг.";
   }
-  const cost = buildCost(s, b, planting);
-  if (!canAfford(s, cost) && b === "forest")
-    return cost.gems ? PAYMENT_ERROR.forestGems : PAYMENT_ERROR.forestGold;
+  const cost = buildCost(s, b, planting, t);
+  if (!canAfford(s, cost) && b === "forest") {
+    if ((cost.gems ?? 0) > s.gems.balance) return PAYMENT_ERROR.forestGems;
+    return (cost.clay ?? 0) > s.clay ? PAYMENT_ERROR.build : PAYMENT_ERROR.forestGold;
+  }
   if (!canAfford(s, cost))
     return cost.gems ? PAYMENT_ERROR.decoration : PAYMENT_ERROR.build;
   return null;
@@ -487,7 +625,16 @@ export function build(
     const blocked = prepareGround(s, [t]);
     if (blocked) return blocked;
   }
-  pay(s, buildCost(s, b, planting));
+  pay(s, buildCost(s, b, planting, t));
+  if (b === "forest") reclaim(t, true);
+  if (b === "quarryCrane" && s.storedCranes) {
+    if (--s.storedCranes === 0) delete s.storedCranes;
+  }
+  recheckFleet(s);
+  if (b === "shipyard") {
+    delete t.boat;
+    if (largeFish(t)) delete t.fish;
+  }
   delete t.find;
   delete t.fallow;
   delete t.tier;
@@ -544,54 +691,32 @@ export function growForest(s: State, t: Tile): string | null {
   return null;
 }
 
-// The first farming level gives players time to sow their first fields.
-// Use whole food units, just like the amount visible in the resource bar.
-export function foodSupply(level: number, population: number, food: number) {
-  const normal = Math.max(1, Math.ceil(population / tuning.residentsPerFood));
-  const abundant = Math.ceil(normal * tuning.abundantRatio);
-  const stock = Math.floor(food);
-  let percent = 0;
-  if (level > UNLOCK.farm && stock < normal) {
-    percent = -Math.ceil((tuning.shortagePenalty * (normal - stock)) / normal);
-  } else if (level >= UNLOCK.farm && stock > normal) {
-    const extra = Math.min(abundant, stock) - normal;
-    percent = Math.floor((tuning.surplusBonus * extra) / (abundant - normal));
-  }
-  return { normal, abundant, stock, percent };
-}
-
-// Keep fractional wood: a 10% bonus on two logs must still be worth 0.2.
-export const adjustedRate = (base: number, percent: number) =>
-  (base * (100 + percent)) / 100;
-
-function suppliedIncome(base: Resources, percent: number): Resources {
-  return {
-    gold: adjustedRate(base.gold, percent),
-    wood: adjustedRate(base.wood, percent),
-    food: base.food,
-  };
-}
-
+// Food is harvested, stored and spent independently of production.
 export function stats(s: State, base = economy(s)) {
-  const supply = foodSupply(s.level, base.population, s.resources.food);
-  const materialIncome = emptyStock();
-  for (const m of MATERIALS)
-    materialIncome[m] = adjustedRate(base.materialBase[m], supply.percent);
+  const climateActive = s.level >= 12 && s.level <= RELEASE_LEVEL;
+  // Apply the single base rounding before smoke, rewards and market quotes.
+  // Source rows stay precise so their component percentages remain visible.
+  const baseIncome = climateActive
+    ? { ...base.baseIncome, gold: Math.round(base.baseIncome.gold) }
+    : base.baseIncome;
   return {
     ...base,
-    materialIncome,
-    supply,
-    income: suppliedIncome(base.baseIncome, supply.percent),
+    baseIncome,
+    materialIncome: { ...base.materialBase },
+    income: {
+      ...baseIncome,
+      gold: climateActive ? Math.round(baseIncome.gold * base.climate.factor) : baseIncome.gold,
+    },
   };
 }
+
 export function productionPreview(
   s: State,
   t: Tile,
   b: Producer,
   info = stats(s),
 ) {
-  const p = marginal(s, t, b, info);
-  return { ...p, wood: adjustedRate(p.wood, info.supply.percent) };
+  return marginal(s, t, b, info);
 }
 
 function previewChange(s: State, t: Tile, changes: Partial<Tile>) {
@@ -613,12 +738,43 @@ function forecast(s: State, t: Tile, changes: Partial<Tile>) {
     previewChange(s, t, changes).after.income,
   );
 }
+// Use the full economy for the quote: a crane can restart more quarries
+// than it directly boosts, share neighbours with a second crane, or cost a field.
+export function craneReport(s: State, t: Tile, info = stats(s)) {
+  const count = directions.filter(([dx, dy]) => {
+    const n = getTile(s, t.x + dx, t.y + dy);
+    return n?.revealed && !n.ruined && n.building === "quarry";
+  }).length;
+  if (t.building === "quarryCrane") return { count, delta: undefined };
+  const { after } = previewChange(s, t, { building: "quarryCrane", fallow: undefined });
+  return {
+    count,
+    delta: {
+      stone: roundStock(after.materialIncome.stone - info.materialIncome.stone),
+      food: roundStock(after.income.food - info.income.food),
+    },
+  };
+}
+// A new yard can join two streets and bring other stores back into service.
+export function woodStorePlan(s: State, t: Tile, info = stats(s)) {
+  const connected = hasSiteAccess(s, t, "woodStore", info.roads);
+  if (!connected) return;
+  const { after } = previewChange(s, t, { building: "woodStore", fallow: undefined });
+  return {
+    limit: capacity(s, "wood", after),
+    reconnected: after.woodStores - info.woodStores - 1,
+  };
+}
+
 // A sawmill can take a field, create jobs or connect an isolated road.
 // Quote the change in the valley's totals, not the sum of all nearby trees.
 export function lumberPlan(s: State, t: Tile, info = stats(s)) {
   const p = productionPreview(s, t, "lumber", info);
   const storage =
-    capacity(s, "wood", info.sawmills + 1) - capacity(s, "wood", info.sawmills);
+    capacity(s, "wood", {
+      sawmills: info.sawmills + 1,
+      woodStores: info.woodStores,
+    }) - capacity(s, "wood", info);
   const delta = p.connected && p.sources.length
     ? incomeDelta(
         info.income,
@@ -629,7 +785,7 @@ export function lumberPlan(s: State, t: Tile, info = stats(s)) {
 }
 export function housePreview(s: State, t: Tile, info = stats(s)) {
   // Occupying the last field can close a workplace, including for families
-  // already living nearby. Price the whole change at the current food stock.
+  // already living nearby. Account for the whole change.
   const { copy, after } =
     t.building === "house"
       ? { copy: t, after: info }
@@ -644,38 +800,47 @@ export function housePreview(s: State, t: Tile, info = stats(s)) {
       after.housing.employed.size - Number(employed && t.building !== "house") <
       info.housing.employed.size,
     workplaces: after.housing.workplaces,
-    gold: adjustedRate(base, after.supply.percent),
+    gold: base,
     harvest: after.income.food,
     delta: incomeDelta(info.income, after.income),
   };
 }
-// Production keeps existing workshop tiers and their output but stops new purchases.
-export const WORKSHOP_UPGRADES = !import.meta.env?.PROD;
-export function workshopOffer(s: State, t: Tile) {
-  if (!WORKSHOP_UPGRADES) return;
-  if (!isWorkshop(t) || !t.revealed || getTile(s, t.x, t.y) !== t) return;
-  const tier = t.tier ?? 1;
-  if (tier >= 3) return;
-  const next = tier + 1;
-  const cost = chapterPrice(s, {
-    gold: { farm: 2400, lumber: 1500, mine: 11000 }[t.building] * tier,
-    wood: 20 * tier,
-    food: 0,
-  });
-  const resource = workshopResource[t.building];
-  const gain = forecast(s, t, { tier: next })[resource];
-  return {
-    cost,
-    next,
-    resource,
-    gain,
-    error: !isConnected(s, t)
-      ? "Сначала восстановите дорогу."
-      : !canAfford(s, cost)
-        ? PAYMENT_ERROR.workshop
-        : null,
-  };
+// A permanent, one-step upgrade for this farm or sawmill. Old mine tiers
+// still load, but gold sites can only be promoted to a royal mine.
+export const WORKSHOP_UPGRADES = LEVEL_CAP >= STONE_WORKSHOP_LEVEL;
+export function workshopPrice(s: State, t: Tile) {
+  if (
+    !WORKSHOP_UPGRADES || s.level < STONE_WORKSHOP_LEVEL ||
+    (t.building !== "farm" && t.building !== "lumber") ||
+    t.tier !== undefined || !t.revealed || t.partOf !== undefined ||
+    getTile(s, t.x, t.y) !== t
+  ) return;
+  const gems = STONE_WORKSHOP_GEMS[t.building];
+  if (!gems || !Number.isSafeInteger(gems) || gems < 1) return;
+  return { ...coins(0), gems };
 }
+
+export function workshopOffer(s: State, t: Tile, report?: ReturnType<typeof stats>) {
+  const cost = workshopPrice(s, t);
+  if (!cost || (t.building !== "farm" && t.building !== "lumber")) return;
+  const resource = workshopResource[t.building];
+  const info = report ?? stats(s);
+  const connected = isConnected(s, t, info.roads);
+  const next = 2;
+  // Only quote the gain after competition for shared fields or forests.
+  const gain = connected
+    ? incomeDelta(info.income, previewChange(s, t, { tier: next }).after.income)[resource]
+    : 0;
+  const error = !connected
+    ? "Сначала восстановите дорогу."
+    : gain <= 0
+      ? "Сейчас выработка не вырастет. Проверьте соседние участки."
+      : !canAfford(s, cost)
+        ? PAYMENT_ERROR.gems
+        : null;
+  return { cost, next, resource, gain, error };
+}
+
 export function improveWorkshop(s: State, t: Tile) {
   const o = workshopOffer(s, t);
   if (!o || o.error) return o?.error ?? "Улучшение недоступно.";
@@ -721,18 +886,21 @@ export function restoreLandmark(s: State, t: Tile) {
   const error = restorationError(s, t.building);
   if (error) return error;
   pay(s, restorationCost(s, t.building));
+  recheckFleet(s);
   delete t.ruined;
   return null;
 }
 
 function harvest(s: State, amount: number, offline: boolean) {
   const stock = s.resources.food;
+  const loss = foodLoss(s, offline);
   s.resources.food = Math.min(
     capacity(s, "food"),
-    roundStock(stock - foodLoss(s, offline) + amount),
+    roundStock(stock - loss + amount),
   );
   s.harvests = ((s.harvests ?? 0) + 1) >>> 0;
   trimProtection(s);
+  return loss;
 }
 
 export function advance(s: State, seconds: number, offline = false): Resources {
@@ -758,7 +926,7 @@ export function advance(s: State, seconds: number, offline = false): Resources {
   if (!ticks) return gained;
   if (!idle) s.gems.ticks = Math.min(MAX_ACTIVITY.ticks, s.gems.ticks + ticks);
   const info = stats(s);
-  const { baseIncome, population, materialBase, towns, sawmills } = info;
+  const { income, materialIncome, towns } = info;
   for (const town of towns) {
     if (town.goldClicks === undefined) continue;
     const { max, refill } = goldReserve(s, town);
@@ -766,52 +934,52 @@ export function advance(s: State, seconds: number, offline = false): Resources {
     if (town.goldClicks >= max) delete town.goldClicks;
   }
   const before = { ...s.resources };
-  const woodLimit = Math.max(before.wood, capacity(s, "wood", sawmills));
+  const woodLimit = Math.max(before.wood, capacity(s, "wood", info));
+  const stoneLimit = Math.max(s.materials.stone, stoneCapacity(s, info));
   if (idle) {
     // OFFLINE_FOOD.md: gold and materials are paid directly at the
     // starting rates. Food alone simulates rounded, full-value cycles.
-    collectGold(s, Math.round(info.income.gold * idle.equivalent));
+    const gold = Math.round(info.income.gold * idle.equivalent);
+    collectGold(s, gold);
     s.resources.wood = Math.min(
       woodLimit,
       roundStock(before.wood + Math.round(info.income.wood * idle.equivalent)),
     );
     for (const m of MATERIALS)
       s.materials[m] = Math.min(
-        Number.MAX_SAFE_INTEGER,
+        m === "stone" ? stoneLimit : Number.MAX_SAFE_INTEGER,
         s.materials[m] + Math.round(info.materialIncome[m] * idle.equivalent),
       );
+    let spoiled = 0;
     if (info.income.food > 0)
       for (let i = 0; i < idle.harvests; i++)
-        harvest(s, info.income.food, true);
+        spoiled += harvest(s, info.income.food, true);
+    if (s.improvements.spoilGold && spoiled)
+      collectGold(s, Math.min(Math.ceil(spoiled / 5), Math.ceil(gold * 0.15)));
   } else {
-    // Re-evaluate the food modifier at the start of each online cycle.
-    // Equal stock on one random roll does not imply future equilibrium.
+    // A catch-up pays the same rates as the HUD. Only spoilage needs
+    // individual rolls and the stock at the start of each harvest.
+    s.resources.gold = Math.min(
+      capacity(s, "gold"),
+      roundStock(before.gold + income.gold * (ticks + 2 * boosted)),
+    );
+    s.resources.wood = Math.min(
+      woodLimit,
+      roundStock(before.wood + income.wood * (ticks + 2 * boosted)),
+    );
+    for (const m of MATERIALS) {
+      if (!materialIncome[m]) continue;
+      s.materials[m] = Math.min(
+        m === "stone" ? stoneLimit : Number.MAX_SAFE_INTEGER,
+        roundStock(s.materials[m] + materialIncome[m] * (ticks + 2 * boosted)),
+      );
+    }
     for (let i = 0; i < ticks; i++) {
-      const stock = s.resources.food;
-      const { percent } = foodSupply(s.level, population, stock);
-      const income = suppliedIncome(baseIncome, percent);
-      const stable =
-        !income.food && !spoilUnits(stock, 55, false, s.premiumFood);
-      const count = stable ? ticks - i : 1;
-      const payments = count + 2 * Math.max(0, Math.min(count, boosted - i));
-      s.resources.gold = Math.min(
-        Number.MAX_SAFE_INTEGER,
-        roundStock(s.resources.gold + income.gold * payments),
-      );
-      s.resources.wood = Math.min(
-        woodLimit,
-        roundStock(s.resources.wood + income.wood * count),
-      );
-      for (const m of MATERIALS) {
-        if (!materialBase[m]) continue;
-        const gain = adjustedRate(materialBase[m], percent) * count;
-        s.materials[m] = Math.min(
-          Number.MAX_SAFE_INTEGER,
-          roundStock(s.materials[m] + gain),
-        );
-      }
-      if (stable) break;
-      harvest(s, income.food, false);
+      if (!income.food && !spoilUnits(s.resources.food, 55, false, s.premiumFood))
+        break;
+      const loss = harvest(s, income.food * (i < boosted ? 3 : 1), false);
+      if (s.improvements.spoilGold && loss)
+        collectGold(s, Math.round(Math.min(Math.ceil(loss / 5), info.baseIncome.gold * 0.15)));
     }
   }
   for (const r of RESOURCE_KEYS)
@@ -832,9 +1000,11 @@ export function strength(s: State, rank = s.improvements.strength) {
   const points =
     1 +
     rank +
+    s.improvements.expertStrength * 3 +
+    s.improvements.premiumStrength * 10 +
     RANK_TWO_POWER * s.improvements.masterStrength +
     GEM_STRENGTH_STEP * (trial?.gems ?? s.gems.rank);
-  return Math.round(points * (trial?.double ? 2 : 1) * (trial?.pass ? 1.5 : 1));
+  return Math.round(points * ((trial?.double ?? s.improvements.doubleStrength) ? 2 : 1) * (trial?.pass ? 1.5 : 1));
 }
 
 // Playtest rule: both terrain bonuses are active from the start. Only
@@ -843,8 +1013,9 @@ export function usesCharge(s: State) {
   return !!s.chargeMode && !s.powerTrial && s.gems.charges > 0;
 }
 
+export const chargePower = (s: State) => s.improvements.ultraClicks ? 10 : 5;
 export const burstMultiplier = (s: State) =>
-  s.powerTrial?.burst ?? (usesCharge(s) ? 5 : merchantPower(s));
+  s.powerTrial?.burst ?? (usesCharge(s) ? chargePower(s) : merchantPower(s));
 
 function consumeCharge(s: State) {
   if (!usesCharge(s)) {
@@ -877,6 +1048,7 @@ export function landStrength(
 
 function terrainWork(t: Tile) {
   if (t.biome) {
+    if (t.soil === "rockSwamp") return landWork(distance(t), "rockSwamp", Math.max(Math.abs(t.x), Math.abs(t.y)));
     const type =
       t.building === "village"
         ? "settlement"
@@ -927,7 +1099,7 @@ export function exploration(s: State, t: Tile) {
   if (!s.powerTrial && left > 1 && (usesCharge(s) || s.rewards?.clicks)) {
     const regular = power / burstMultiplier(s);
     const supers = usesCharge(s) ? Math.min(left, s.gems.charges) : 0;
-    const rest = Math.max(0, points - supers * 5 * regular);
+    const rest = Math.max(0, points - supers * chargePower(s) * regular);
     const boostedPower = regular * merchantPower(s);
     const boosted = Math.min(
       s.rewards?.clicks ?? 0,
@@ -944,9 +1116,13 @@ export function exploration(s: State, t: Tile) {
   return { total, done, step, left, cost, remaining: points * price };
 }
 export const revealCost = (s: State, t: Tile) => exploration(s, t).cost;
+export const WATER_ACCESS_HINT =
+  "Без порта доступна только первая клетка воды у открытого берега. По диагонали нельзя.";
 export function revealError(s: State, t: Tile): string | null {
-  if (getTile(s, t.x, t.y) !== t || !canReveal(s, t))
+  if (getTile(s, t.x, t.y) !== t || !canReveal(s, t)) {
+    if (!t.revealed && isOpenWater(t)) return WATER_ACCESS_HINT;
     return "Начните с земли у границы ваших владений.";
+  }
   if (!canAfford(s, revealCost(s, t))) return PAYMENT_ERROR.reveal;
   return null;
 }
@@ -979,7 +1155,7 @@ export function reveal(
   delete t.work;
   const opened = s.explored;
   const loot = isChest(t.find)
-    ? chestLoot(s, t, t.find, stats(s).income.gold)
+    ? chestLoot(s, t, t.find, stats(s).baseIncome.gold)
     : undefined;
   discoverSite(s, t);
   const cells = townCells(s, t);
@@ -991,6 +1167,7 @@ export function reveal(
     // Hidden legacy villages surrounded by open land can only expand once
     // discovered. Never cover that land with fog or pay the reward twice.
     if (cells.length === 1) expandTown(s, t, productionLand(s));
+    applyFounding(s, t);
     collectGold(s, DISCOVERY_GOLD);
   }
   extendWorld(
@@ -1000,6 +1177,7 @@ export function reveal(
   surveySettlements(s, cells);
   surveyFinds(s, cells);
   const receipt = onDiscovery(s, t, s.explored - opened, loot);
+  restoreWater(s, t);
   if (receipt) report?.(receipt);
   return null;
 }
@@ -1076,7 +1254,7 @@ export function villageProgress(s: State, t: Tile) {
   // Only paid presses count. Future presses may require a refill first,
   // but a final super tap still yields its full multiplier on a partial bar.
   const units = Math.ceil((total - done) / (s.improvements.training ? 3 : 1));
-  const first = s.powerTrial?.burst ?? (usesCharge(s) ? 5 : 1);
+  const first = s.powerTrial?.burst ?? (usesCharge(s) ? chargePower(s) : 1);
   const charged =
     first === 1
       ? 0
@@ -1095,18 +1273,19 @@ export function villageProgress(s: State, t: Tile) {
     left: charged + boosts + Math.max(0, after - boosts * multi),
   };
 }
-function promotionPrice(s: State, base: Price) {
-  const pct = 100 - s.improvements.townDiscount;
-  if (pct === 100) return base;
-  const gold = Math.round((base.gold * pct) / 100);
-  const step =
-    gold > 1e6
-      ? 10 ** (Math.floor(Math.log10(gold)) - 1)
-      : gold > 1e5
-        ? 1000
-        : 1;
-  return { ...base, gold: Math.round(gold / step) * step };
+function promotionPrice(s: State, base: Price): Price {
+  const town = 100 - s.improvements.townDiscount;
+  const goods = s.improvements.townSupplies ? 85 : 100;
+  if (town === 100 && goods === 100) return base;
+  const price = { ...base };
+  for (const id of [...RESOURCE_KEYS, ...MATERIALS]) {
+    const n = base[id];
+    if (!n) continue;
+    price[id] = roundedAmount(n * (id === "gold" ? town : 100) * goods / 10000);
+  }
+  return price;
 }
+
 export function villageCost(s: State, t: Tile): Price {
   const rank = townCentre(s, t).rank ?? 1;
   return rank >= LEVEL_CAP ? coins(0) : promotionPrice(s, townCost(rank));
@@ -1165,7 +1344,9 @@ export function villageError(
   if ((t.rank ?? 1) >= Math.max(3, s.level))
     return "Сначала повысьте уровень поместья.";
   const goal = villageGoal(s, t, info);
-  if (goal && !goalMet(goal)) return goal.description;
+  if (goal && !goal.suppliesOnly && !goalMet(goal)) return goal.description;
+  const cold = heatError(t.rank ?? 1, info.climate.free);
+  if (cold) return cold;
   if (!canAfford(s, villageCost(s, t))) return PAYMENT_ERROR.village;
   return null;
 }
@@ -1175,25 +1356,43 @@ export function upgradeVillage(s: State, t: Tile): string | null {
   t = townCentre(s, t);
   pay(s, villageCost(s, t));
   t.rank = (t.rank ?? 1) + 1;
+  delete t.skippedAt;
   delete t.goldClicks;
   return null;
 }
+export function applyFounding(s: State, t: Tile) {
+  if (s.improvements.founding && t.revealed && t.building === "village" &&
+      t.partOf === undefined && (t.rank ?? 1) < 5) {
+    t.rank = 5;
+  }
+}
 export type Currency = "gold" | "gems";
+const chapterStudy = (id: Improvement) =>
+  Object.hasOwn(CHAPTER_STUDIES, id) ? CHAPTER_STUDIES[id as ChapterStudy] : undefined;
 export function improvementOffer(s: State, id: Improvement) {
   const data = IMPROVEMENTS[id];
   const rank = Math.min(s.improvements[id], data.max - 1);
+  const study = chapterStudy(id);
+  const gold = !study || (study.goldFrom !== null && s.level >= study.goldFrom);
   return {
     ...data,
-    level: data.level,
-    price: data.gold[rank] ?? 0,
-    gemPrice: data.gems ? gemPrice(data.gems, rank) : 0,
+    price: gold ? data.gold[rank] ?? 0 : 0,
+    gemPrice: study ? study.gems[rank] ?? 0 : data.gems ? gemPrice(data.gems, rank) : 0,
   };
 }
 export function researchLock(s: State, id: Improvement) {
   const data = improvementOffer(s, id);
   if (s.improvements[id] >= data.max) return "Изучено";
   if (s.level < data.level) return `С уровня ${data.level}`;
-  if (id === "dailySkips") return "Нет в продаже";
+  if (id === "dailySkips" || id === "riftFill") return "Нет в продаже";
+  const study = chapterStudy(id);
+  if (study?.prerequisite) {
+    const need = IMPROVEMENTS[study.prerequisite];
+    if (s.improvements[study.prerequisite] < need.max)
+      return `Сначала изучите «${need.name}» до ${need.max}-го уровня`;
+  }
+  if (study && studyRanks(s) < study.requiredRanks)
+    return `Уровни улучшений · ${studyRanks(s)} / ${study.requiredRanks}`;
   if (id === "masterStrength" && !s.improvements.strength)
     return "Сначала изучите артель";
   return null;
@@ -1226,6 +1425,7 @@ export function buyImprovement(
   if (payWith === "gems") s.gems.balance -= offer.gemPrice;
   else s.resources.gold -= offer.price;
   s.improvements[id]++;
+  if (id === "founding") for (const t of s.tiles) applyFounding(s, t);
   return null;
 }
 
@@ -1337,6 +1537,8 @@ export interface Goal {
   alternate?: { label: string; current: number; target: number };
   unlock?: string;
   suppliesOnly?: true;
+  both?: true;
+  skipped?: true;
 }
 
 export function levelGoal(s: State, info = stats(s)): Goal | undefined {
@@ -1352,7 +1554,7 @@ export function villageGoal(
 ): Goal | undefined {
   const town = townCentre(s, t);
   const rank = town.rank ?? 1;
-  if (town.building !== "village" || rank >= LEVEL_CAP || rank > GROVE_LEVEL)
+  if (town.building !== "village" || rank >= LEVEL_CAP)
     return;
   const target = villageNeed(s, town);
   if (target)
@@ -1375,10 +1577,15 @@ function settlementGoal(
   village?: Tile,
 ): Goal | undefined {
   if (rank >= LEVEL_CAP) return;
-  const ranks = Object.values(s.improvements).reduce(
-    (a, b) => a + b,
-    s.gems.rank,
-  );
+  const hub = village ?? getTile(s, 0, 0)!;
+  if (rank >= 11 && rank < RELEASE_LEVEL) {
+    const next = chapterGoal(s, info, hub, rank);
+    if (next) {
+      if (hub.skippedAt === rank) next.skipped = true;
+      return next;
+    }
+  }
+  const ranks = studyRanks(s);
   switch (rank) {
     case 1:
       if (village)
@@ -1506,7 +1713,7 @@ function settlementGoal(
         unlock: "Густой лес и ледник",
       };
     default: {
-      const price = upgradeCost(s);
+      const price = village ? villageCost(s, village) : upgradeCost(s);
       const needed = [...RESOURCE_KEYS, ...MATERIALS].filter(
         (key) => (price[key] ?? 0) > 0,
       );
@@ -1517,13 +1724,13 @@ function settlementGoal(
             : s.materials[key as keyof State["materials"]]) >= price[key]!,
       ).length;
       return {
-        title: `Уровень ${s.level + 1}`,
-        description: `Соберите припасы для перехода на уровень ${s.level + 1}.`,
+        title: `Уровень ${rank + 1}`,
+        description: `Соберите припасы для перехода на уровень ${rank + 1}.`,
         label: "Припасы",
         current,
         target: needed.length,
         suppliesOnly: true,
-        unlock: unlockAt(s.level + 1),
+        unlock: unlockAt(rank + 1),
       };
     }
   }
@@ -1575,20 +1782,45 @@ export const fieldsForStock = (food: number, decay: number = FOOD_DECAY) =>
       : Math.ceil(food * decay);
 
 export function goalMet(goal: Goal) {
-  return (
-    goal.current >= goal.target ||
-    !!(goal.alternate && goal.alternate.current >= goal.alternate.target)
-  );
+  if (goal.skipped) return true;
+  const first = goal.current >= goal.target;
+  const second = goal.alternate && goal.alternate.current >= goal.alternate.target;
+  return goal.both ? first && !!second : first || !!second;
+}
+// A paid skip is attached to one hub and rank. Losing a road or heat
+// later cannot spend the skip or bypass the remaining requirements.
+export function skipOffer(s: State, tile: Tile, info = stats(s)) {
+  if (!tile.revealed || getTile(s, tile.x, tile.y) !== tile || s.powerTrial) return;
+  const hub = townCentre(s, tile);
+  if (!isTownCentre(hub)) return;
+  const capital = hub.building === "manor";
+  const rank = capital ? s.level : hub.rank ?? 1;
+  if (rank < 11 || rank >= RELEASE_LEVEL || rank === 13 ||
+      (!capital && (rank >= s.level || !isConnected(s, hub, info.roads)))) return;
+  const goal = capital ? levelGoal(s, info) : villageGoal(s, hub, info);
+  if (!goal || goal.suppliesOnly || goalMet(goal)) return;
+  const cost = { ...coins(0), gems: rank >= 20 ? 150 : 100 };
+  return { hub, rank, goal, cost, error: canAfford(s, cost) ? null : PAYMENT_ERROR.gems };
+}
+
+export function skipTask(s: State, tile: Tile) {
+  const offer = skipOffer(s, tile);
+  if (!offer || offer.error) return offer?.error ?? "Пропуск задания недоступен.";
+  pay(s, offer.cost);
+  offer.hub.skippedAt = offer.rank;
+  return null;
 }
 export const upgradeCost = (s: State): Price =>
   s.level >= LEVEL_CAP
     ? coins(0)
     : promotionPrice(s, LEVEL_PRICES[s.level - 1]);
-export function upgradeError(s: State): string | null {
-  const goal = levelGoal(s);
+export function upgradeError(s: State, info = stats(s)): string | null {
+  const goal = levelGoal(s, info);
   if (!goal) return "В этой главе замок уже достиг высшего уровня.";
   if (!goal.suppliesOnly && !goalMet(goal))
     return "Завершите задание летописи.";
+  const cold = heatError(s.level, info.climate.free);
+  if (cold) return cold;
   if (!canAfford(s, upgradeCost(s)))
     return "Накопите ресурсы для следующего уровня.";
   return null;
@@ -1598,6 +1830,7 @@ export function upgrade(s: State, now = s.lastSaved): string | null {
   if (error) return error;
   pay(s, upgradeCost(s));
   s.level++;
+  delete getTile(s, 0, 0)!.skippedAt;
   delete getTile(s, 0, 0)!.goldClicks;
   if (s.level === 10) s.gems.shop.levelTenAt ??= now;
   return null;

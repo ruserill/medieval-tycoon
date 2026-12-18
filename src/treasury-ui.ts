@@ -3,6 +3,7 @@ import {
   stats,
   capacity,
   strength,
+  chargePower,
   TICK_SECONDS,
   type State,
 } from "./game.ts";
@@ -12,7 +13,6 @@ import {
   ACTIVE_TICKS,
   dailyGems,
   GEM_LEVEL,
-  GEM_STRENGTH_STEP,
   TRADE_LOTS,
   rewardReady,
   tradeLimit,
@@ -45,6 +45,8 @@ import {
 export type TreasuryView = "treasury" | "market" | ShopView;
 const names = {
   ...resourceNames,
+  stone: "Камень",
+  clay: "Глина",
   charges: "Супернажатия",
   gems: "Гемы",
   strength: "Сила клика",
@@ -58,6 +60,8 @@ const captions: Record<Purchase, string> = {
   energy: "Сила мастера",
   stack: "Сила гильдии",
   wood: "Обоз древесины",
+  stone: "Обоз камня",
+  clay: "Запас глины",
   food: "Запас провизии",
 };
 function receipt(
@@ -86,10 +90,10 @@ function tokenGoods(s: State, now: number) {
   return `${chargePanel(s)}<section class="gem-power">
     <div>${resourceImage("strength")}<div><small>РАНГ ${w.rank} / ${ranks}</small>
       <strong>${captions.strength}</strong>
-      <p>Сила клика <b>${strength(s)}${full ? "" : " → " + (strength(s) + GEM_STRENGTH_STEP)}</b></p></div>
+      <p>Сила клика <b>${strength(s)}${full ? "" : " → " + (strength(s) + power.quantity)}</b></p></div>
       ${full ? icon("check") : orderButton(power)}</div>
     <div class="gem-ranks" aria-label="Цены пяти рангов в гемах">${GEM_STRENGTH_PRICES.map((price, i) => `<span class="${i < w.rank ? "owned" : i === w.rank ? "next" : ""}">${i < w.rank ? icon("check") : price}</span>`).join("")}</div>
-    <p>${full ? "Все ранги изучены." : s.level < 4 ? "Можно улучшить с 4-го уровня поместья." : `+5 к силе навсегда. ${power.error ? "Не хватает гемов — " + (power.price - w.balance) + "." : "Цена разведки не меняется."}`}</p>
+    <p>${full ? "Все ранги изучены." : s.level < 4 ? "Можно улучшить с 4-го уровня поместья." : `+${power.quantity} к силе навсегда. ${power.error ? "Не хватает гемов — " + (power.price - w.balance) + "." : "Цена разведки не меняется."}`}</p>
   </section>
   <div class="gem-row"><div><strong>Подарок дня</strong><small>${s.level < GEM_LEVEL ? "Откроется с уровня " + GEM_LEVEL : w.dailyTaken ? "Сегодня уже в казне" : "Можно забрать"}</small></div>
     <button class="gem-order reward" data-reward="daily" ${daily ? "" : "disabled"} aria-label="Подарок дня">${receipt(dailyGems(s), "gems", "+")}</button></div>
@@ -102,16 +106,16 @@ function tokenGoods(s: State, now: number) {
 
 function chargePanel(s: State) {
   if (!s.gems.charges || s.powerTrial) return "";
-  return `<div class="charge-panel"><div class="gem-row"><div><strong>Супернажатия · ×5</strong><span class="gem-yield">${receipt(s.gems.charges, "charges")}</span></div>
+  return `<div class="charge-panel"><div class="gem-row"><div><strong>Супернажатия · ×${chargePower(s)}</strong><span class="gem-yield">${receipt(s.gems.charges, "charges")}</span></div>
     <button type="button" class="gem-order" data-switch-charges aria-pressed="${!!s.chargeMode}">${s.chargeMode ? "Отключить" : "Включить"}</button></div>
-    <p>При нажатии на поселение расходуется до 5 кликов с золотом. Если запас пуст, заряд сохранится. Стоимость открытия земли прежняя.</p></div>`;
+    <p>При нажатии на поселение расходуется до ${chargePower(s)} кликов с золотом. Если запас пуст, заряд сохранится. Стоимость открытия земли прежняя.</p></div>`;
 }
 
 function market(s: State, now: number) {
-  const rates = stats(s).income;
+  const rates = stats(s);
   const spend = testSpend(s.gems.shop);
   const resources = (
-    ["gold", "chest", "convoy", "reserve", "food", "wood"] as Trade[]
+    ["gold", "chest", "convoy", "reserve", "food", "wood", "stone", "clay"] as Trade[]
   ).filter((id) => {
     const lot = TRADE_LOTS[id];
     return s.level >= lot.level && (!("spend" in lot) || spend >= lot.spend);
@@ -122,7 +126,7 @@ function market(s: State, now: number) {
   return (
     chargePanel(s) +
     (resources.length
-      ? `<p class="treasury-note">Количество припасов зависит от дохода за 9 секунд с учётом еды.</p>`
+      ? `<p class="treasury-note">Суточные лимиты обновляются при получении подарка дня.</p>`
       : `<p class="treasury-note">Припасы откроются на 6-м уровне замка.${s.level < 4 ? " Супернажатия — на 4-м." : ""}</p>`) +
     resources
       .map((id) => {
@@ -131,7 +135,7 @@ function market(s: State, now: number) {
           id === "food"
             ? "Раз в 3 часа"
             : `Сегодня ${s.gems[id]} / ${tradeLimit(s.level, id)}`;
-        const free = capacity(s, "wood") - s.resources.wood;
+        const free = capacity(s, "wood", rates) - s.resources.wood;
         const status =
           id === "wood" && offer.error === "Мало места на складе"
             ? `Нужно ещё ${number(Math.ceil(offer.quantity - free))} мест на складе`
@@ -139,20 +143,20 @@ function market(s: State, now: number) {
               ? offer.error
               : limit;
         return `<div class="gem-row"><div><strong>${captions[id]}</strong>
-        <span class="gem-yield">${receipt(offer.quantity, offer.gain, "+")} · ×${number(TRADE_LOTS[id].multiple)}</span>
+        <span class="gem-yield">${receipt(offer.quantity, offer.gain, "+")}${id === "stone" || id === "clay" ? "" : " · ×" + number(TRADE_LOTS[id].multiple)}</span>
         <small>${status}${offer.error === "Мало гемов" ? " · " + offer.error : ""}</small>
         </div>${orderButton(offer)}</div>`;
       })
       .join("") +
     (charges.length
-      ? `<div class="charge-offers"><strong>Супернажатия · ×5</strong>
+      ? `<div class="charge-offers"><strong>Супернажатия · ×${chargePower(s)}</strong>
     ${charges
       .map((id) => {
         const offer = offerFor(s, id, now, rates);
         return `<div class="gem-row"><div><strong>${captions[id]}</strong><span class="gem-yield">${receipt(offer.quantity, "charges", "+")}</span></div>${orderButton(offer)}</div>`;
       })
       .join("")}
-    <p class="treasury-note">В пять раз больше золота за клик или в пять раз больше силы при открытии земель. Включайте по желанию.</p></div>`
+    <p class="treasury-note">Один заряд даёт до ${chargePower(s)} сборов золота за раз или умножает силу расчистки на ${chargePower(s)}.</p></div>`
       : "")
   );
 }
@@ -162,7 +166,7 @@ function confirm(s: State, offer: Offer) {
   return `<div class="gem-confirm">
     <h3>${captions[offer.id]}</h3>
     <div class="gem-receipt">${receipt(offer.price, offer.cost)}${icon("arrow")}${receipt(offer.quantity, offer.gain, "+")}</div>
-    <p>${offer.id === "strength" ? "Новая сила клика — " + (strength(s) + offer.quantity) + ". Улучшение останется до конца игры." : offer.gain === "charges" ? "Чтобы тратить заряды, включите супернажатия в казне." : "Ресурсы поступят в хранилище сразу после обмена."}</p>
+    <p>${offer.id === "strength" ? "Новая сила клика — " + (strength(s) + offer.quantity) + ". Улучшение останется до конца игры." : offer.gain === "charges" ? "Чтобы тратить заряды, включите супернажатия в казне." : offer.gain === "stone" ? "Весь камень поступит в хранилище, даже если свободных мест меньше. Добыча возобновится, когда появится место." : "Ресурсы поступят в хранилище сразу после обмена."}</p>
     <p>В казне после обмена <strong>${receipt(balance, "gems")}</strong></p>
     <div class="clear-buttons"><button class="secondary" id="cancel-order">Отмена</button>
     <button class="primary" id="confirm-order">Подтвердить</button></div></div>`;

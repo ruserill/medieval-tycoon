@@ -1,12 +1,14 @@
+import { bakeNow, staticTexture, type TextureRegistration } from "./static-texture";
 import Phaser from "phaser";
-import { makePeopleSheet } from "./people-art";
+import { makePeopleSheet, PEOPLE_SHEET } from "./people-art";
 import { paintForest, type ForestPaint } from "./forest-art";
 import { FOREST_GROUND, forestFamily, forestFrame } from "./forest-textures";
 import { type Point, type Ctx, poly, ellipse, line } from "./drawing";
 import { countryTextures } from "./countryside-art";
 import { paintKnoll } from "./quarry-art";
 import { makeRuins } from "./ruins";
-import { BANNERS, type State } from "./world";
+import { BANNERS, type Banner, type State } from "./world";
+import { flagTexture } from "./heraldry";
 import {
   paintFigures,
   paintCapital,
@@ -463,8 +465,11 @@ function paintLegacyManor(c: Ctx, level: number, colour: string) {
   ellipse(c, flagX, finial, 2, 2, "#e4c876");
 }
 
-export function makeTextures(scene: Phaser.Scene) {
-  makePeopleSheet(scene);
+export function makeTextures(
+  scene: Phaser.Scene,
+  register: TextureRegistration = bakeNow,
+) {
+  register(PEOPLE_SHEET, () => makePeopleSheet(scene));
   const draw = pixelKit(scene);
   if (draw) paintFigures(scene, draw, footings);
   function texture(
@@ -476,31 +481,34 @@ export function makeTextures(scene: Phaser.Scene) {
   ) {
     // If the sheets are unavailable, the original procedural figures still work.
     if (scene.textures.exists(name)) return;
-    const tex = scene.textures.createCanvas(
+    const tex = staticTexture(
+      scene.textures,
       name,
       width * resolution,
       height * resolution,
-    )!;
-    const c = tex.context;
-    c.scale(resolution, resolution);
-    draw(c);
-    tex.refresh();
+      (c) => {
+        c.scale(resolution, resolution);
+        draw(c);
+      },
+    );
     if (resolution === 1) tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
+  const figure: typeof texture = (name, w, h, paint, resolution = 1) =>
+    register(name, () => texture(name, w, h, paint, resolution));
   paintLandTextures(texture);
   makeRuins(
-    (name, w, h, paint) => texture(name, w, h, paint, 1),
+    figure,
     draw && ((c) => ruinedHut(c, draw)),
   );
   countryTextures((name, w, h, paint) =>
-    texture(name, w, h, paint, name === "interest" ? 2 : 1),
+    figure(name, w, h, paint, name === "interest" ? 2 : 1),
   );
   const fog = mistFrame(0, 0, 1, 1);
   texture("fog", fog.width, fog.height, (c) => paintMist(c, fog), 1);
   for (const kind of ["forest", "pines"] as const) {
     for (let level = 1; level <= 5; level++) {
       for (let variant = 0; variant < 3; variant++) {
-        texture(
+        figure(
           forestFrame(kind, level, variant),
           112,
           119,
@@ -537,79 +545,29 @@ export function makeTextures(scene: Phaser.Scene) {
     },
     1,
   );
-  for (const axis of ["x", "y"]) {
-    // The inspector uses the complete bridge. On the map the front rail
-    // and deck straddle the travellers in the display list.
-    for (const layer of ["", "-deck", "-rail"])
-      texture(
-        "bridge-" + axis + layer,
-        100,
-        80,
-        (c) => {
-          c.translate(50, 40);
-          if (axis === "y") c.scale(-1, 1);
-          // The centre line runs from one tile midpoint to the opposite one.
-          const point = (u: number, v: number, h = 0): Point => [
-            24 * u - 11 * v,
-            12 * u + 5.5 * v - h,
-          ];
-          if (layer !== "-rail") {
-            poly(
-              c,
-              [
-                point(-1, -1, -5),
-                point(1, -1, -5),
-                point(1, 1, -5),
-                point(-1, 1, -5),
-              ],
-              "#28465864",
-            );
-            for (const side of [-1, 1]) {
-              line(c, [point(-1, side, -1), point(1, side, -1)], "#542b22", 5);
-              for (const u of [-0.9, 0, 0.9])
-                line(c, [point(u, side, -4), point(u, side, 5)], "#7e3824", 4);
-            }
-            for (let i = 0; i < 10; i++) {
-              const u = (i - 5) / 5;
-              poly(
-                c,
-                [
-                  point(u, -1, 2),
-                  point(u + 0.19, -1, 2),
-                  point(u + 0.19, 1, 2),
-                  point(u, 1, 2),
-                ],
-                ["#de883d", "#ffc867", "#ed9e4c"][i % 3],
-                "#74371e",
-              );
-            }
-          }
-          for (const side of [-1, 1]) {
-            if (
-              (layer === "-rail" && side === -1) ||
-              (layer === "-deck" && side === 1)
-            )
-              continue;
-            for (const u of [-0.92, 0, 0.92]) {
-              line(c, [point(u, side, 1), point(u, side, 11)], "#763821", 4);
-              const [x, y] = point(u, side, 11);
-              ellipse(c, x, y, 2.4, 1.4, "#ffdc8d");
-            }
-            line(
-              c,
-              [point(-0.98, side, 8), point(0.98, side, 8)],
-              "#5f3221",
-              3,
-            );
-            line(
-              c,
-              [point(-0.98, side, 9.3), point(0.98, side, 9.3)],
-              "#ffb952",
-              1.3,
-            );
-          }
-        },
-        1,
-      );
+  for (const colour of Object.keys(BANNERS) as Banner[]) {
+    const id = "crane-" + colour;
+    if (!scene.textures.exists(id)) continue;
+    const sprite = scene.textures.get(id).getSourceImage() as HTMLImageElement;
+    figure(flagTexture("quarryCrane", colour), 112, 119, (c) => c.drawImage(sprite, 0, 0), 1);
+  }
+  if (scene.textures.exists("wood-store-c01")) {
+    const sheet = scene.textures.get("wood-store-c01").getSourceImage() as HTMLImageElement;
+    // C01 has the standard 56,98 footing. Keep its native pixel grid in the inspector too.
+    figure("woodStore", 112, 119, (c) => c.drawImage(sheet, 0, 0), 1);
+  }
+  if (scene.textures.exists("bridge-m04")) {
+    // M04. The inspector uses the whole crossing. On the map travellers
+    // pass between the far and near rails, in either direction.
+    const sheet = scene.textures.get("bridge-m04").getSourceImage() as HTMLImageElement;
+    for (const [row, axis] of ["x", "y"].entries())
+      for (const [column, layer] of ["", "-deck", "-rail"].entries())
+        figure(
+          "bridge-" + axis + layer,
+          100,
+          80,
+          (c) => c.drawImage(sheet, column * 100, row * 80, 100, 80, 0, 0, 100, 80),
+          1,
+        );
   }
 }

@@ -1,4 +1,4 @@
-import type { State } from "./game.ts";
+import { chargePower, type State } from "./game.ts";
 import { number, rateNumber, resourceImage } from "./goods-ui.ts";
 import {
   PACKS,
@@ -67,15 +67,15 @@ function card(q: Quote) {
   </button>`;
 }
 
-function checkout(q: Quote) {
+function checkout(q: Quote, s: State) {
   const item = PACKS[q.id];
   return `<div class="checkout">
     <div class="pack-hero">${model(q.id)}</div>
     <h3>${item.title}</h3>
     <div class="pack-contents">${contents(q, true)}</div>
     ${q.doubled ? `<p>В сумму входит бонус +${number(item.gems)} гемов.</p>` : ""}
-    ${q.gold ? `<p>Золото за ${number(item.multiple)} циклов по текущему доходу с учётом запасов еды.</p>` : ""}
-    ${q.charges ? `<p>Включите супернажатия в казне. Они усиливают клики в 5 раз.</p>` : ""}
+    ${q.gold ? `<p>Золото за ${number(item.multiple)} циклов по базовому доходу.</p>` : ""}
+    ${q.charges ? `<p>Включите супернажатия в казне. Множитель силы ×${chargePower(s)}.</p>` : ""}
     <p class="test-price">Цена в игре <b>${euros(q.cents)}</b>${q.expires ? " · " + timer(q.expires) : ""}</p>
     ${simulated}
     <div class="checkout-actions"><button type="button" id="cancel-pack" class="secondary">Отмена</button>
@@ -133,7 +133,7 @@ export function storefront(
   now: number,
 ) {
   if (shop.award) return thanks(shop.award);
-  if (shop.pending) return checkout(shop.pending);
+  if (shop.pending) return checkout(shop.pending, s);
   const base = view === "shop";
   const offers = shopOffers(s, now, shop.group);
   shop.offers = offers.filter((q) => isBasic(q.id) === base);
@@ -142,7 +142,7 @@ export function storefront(
     .sort((a, b) => (a.expires ?? Infinity) - (b.expires ?? Infinity));
   let content = "";
   if (!sorted.length) {
-    const next = base
+    const next = base && s.level < SHOP_LEVEL
       ? `Витрина гемов откроется на ${SHOP_LEVEL}-м уровне замка.`
       : s.level < 5
         ? "Первый набор появится на 5-м уровне замка."
@@ -156,7 +156,7 @@ export function storefront(
     content += `<div class="pack-grid ${base ? "basics" : "bundles"}">${sorted.map(card).join("")}</div>`;
     if (!base && sorted.some((q) => q.charges))
       content +=
-        '<p class="treasury-note">Супернажатие даёт в пять раз больше золота за клик или снимает в пять раз больше прочности. Цена земли остаётся прежней.</p>';
+        `<p class="treasury-note">Супернажатие даёт до ${chargePower(s)} сборов золота за раз или умножает силу расчистки на ${chargePower(s)}. Цена земли остаётся прежней.</p>`;
   }
   return `<div class="storefront">${simulated}${content}</div>`;
 }

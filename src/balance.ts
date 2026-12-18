@@ -1,3 +1,4 @@
+import { CHAPTER_STUDIES, type ChapterStudy } from "./chapter-studies.ts";
 // Current campaign rules: docs/chapter.md. The earlier PDF notes are historical.
 export const TICK_SECONDS = 9;
 export const OFFLINE_CAP = 60 * 60;
@@ -12,6 +13,9 @@ export const villageTapTarget = (rank: number, x: number) =>
   rank === 8 && Math.abs(x) % 3 !== 0 ? 200 : 0;
 export const MINE_INCOME = 100;
 export const ROYAL_MINE_INCOME = 250;
+export const STONE_WORKSHOP_LEVEL = 12;
+// One purchase per building. Royal mines have a separate price.
+export const STONE_WORKSHOP_GEMS = { farm: 25, lumber: 35 } as const;
 export const HOUSE = {
   price: 1500,
   residents: 4,
@@ -48,11 +52,6 @@ export const TEST_BALANCE = {
   tapGold: 50,
   tapGoldPerLevel: 10,
   storagePerLevel: 5000,
-  // The granary is a reserve, not another cost deducted from the harvest.
-  residentsPerFood: 2,
-  abundantRatio: 1.5,
-  surplusBonus: 10,
-  shortagePenalty: 10,
 };
 
 // Display prices. The specialist strength schedule includes the final
@@ -65,6 +64,39 @@ export const HOLD_DELAY = 300;
 export const PURSE_GAIN = 10;
 export const RACK_CAPACITY = 3500;
 export const MILL_CAPACITY = 500;
+export const QUARRY_CRANE = {
+  name: "Крановая башня",
+  level: 13,
+  gems: 25,
+  factor: 3,
+} as const;
+export const CHARCOAL = {
+  name: "Угольный двор", level: 20,
+  gold: 78000, wood: 7000, stone: 20000, remove: 5000,
+  reach: 2, heat: 150, smoke: 80,
+} as const;
+export const LILIES = {
+  name: "Кувшинки", level: 22, gold: 92000, remove: 5000, smoke: -8,
+} as const;
+export const PAVING = {
+  level: 12, stone: 50, gold: 500, bridge: 7500, income: 1,
+} as const;
+export const SHIPYARD = {
+  name: "Малая верфь",
+  level: 15,
+  gold: 52000,
+  wood: 1200,
+  remove: 2500,
+  reach: 5,
+  boatLevel: 16,
+} as const;
+export const WOOD_STORE = {
+  name: "Склад древесины",
+  level: 14,
+  gold: 14000,
+  wood: 400,
+  capacity: 2500,
+} as const;
 export const FOOD_LEVEL = 6;
 export const WOOD_LEVEL = 8;
 export const RANK_TWO_POWER = 2;
@@ -132,7 +164,7 @@ export const IMPROVEMENTS = {
     13,
     5,
     "Землекопы",
-    `Разрешают расчистку холмов. Каждый холм стоит 5 000 золота и даёт 1 глину.`,
+    `Разрешают осушать болота и расчищать холмы. Расчистка холма стоит 5 000 золота и даёт 1 глину.`,
     [19000],
   ),
   strength: research(
@@ -279,7 +311,7 @@ export const IMPROVEMENTS = {
     28,
     9,
     "Дальние хутора",
-    "Фермы и лесопилки работают без дороги",
+    "Фермы, лесопилки и склады древесины работают без дороги",
     [],
     600,
   ),
@@ -291,14 +323,11 @@ export const IMPROVEMENTS = {
     [],
     350,
   ),
-  uniformTax: research(
-    42,
-    16,
-    "Единая подать",
-    "Нажатие на деревню даёт не меньше золота, чем на столицу",
-    [],
-    4500,
-  ),
+  ...Object.fromEntries(
+    Object.entries(CHAPTER_STUDIES).map(([id, u]) => [
+      id, research(u.ref, u.level, u.name, u.detail, u.gold, (u.gems as readonly number[])[0], u.max),
+    ]),
+  ) as Record<ChapterStudy, ReturnType<typeof research>>,
   // Granted only by an external entitlement. Never offer it in the shop.
   dailySkips: research(
     336,
@@ -333,6 +362,7 @@ const landFactors = {
   water: 20,
   mountain: 25,
   marsh: 16,
+  rockSwamp: 21,
   moor: 25,
   settlement: 20,
   chest: 30,

@@ -135,28 +135,24 @@ console.table(
   }),
 );
 function supplySnapshot(state) {
-  const { population, supply, income } = stats(state);
+  const { population, income } = stats(state);
   return {
     population,
-    food: supply.stock,
-    normal: supply.normal,
-    abundant: supply.abundant,
-    percent: supply.percent,
+    food: state.resources.food,
     gold: income.gold,
     wood: income.wood,
     harvest: income.food,
   };
 }
 const testValley = demoFor("food").state;
-const { normal } = stats(testValley).supply;
-console.log("Зависимость выплаты от запасов в пробной долине");
+console.log("Проверка одинаковых доходов при разных запасах еды");
 console.table(
-  [0, 0.5, 1, 1.5].map((share) => {
-    testValley.resources.food = Math.ceil(share * normal);
+  [0, 150, 300, 450].map((food) => {
+    testValley.resources.food = food;
     return supplySnapshot(testValley);
   }),
 );
-console.log("Восстановление дохода после покупки замка по числу урожаев");
+console.log("Запасы после повышения уровня замка по числу урожаев");
 console.table(
   Array.from({ length: 14 }, (_, cycle) => {
     if (cycle) advance(castle, TICK_SECONDS);

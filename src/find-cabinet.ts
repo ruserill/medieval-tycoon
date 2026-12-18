@@ -3,6 +3,7 @@ import {
   type State,
   type Tile,
   canReveal,
+  isOpenWater,
   visibleRuins,
   distance,
 } from "./game.ts";
@@ -13,6 +14,7 @@ import {
   chestInterval,
   newJournal,
 } from "./find-data.ts";
+import { chestLimit } from "./finds.ts";
 import { findArt, lootItems } from "./find-ui.ts";
 import {
   AD_SLOTS,
@@ -64,10 +66,10 @@ const glyph = (id: RewardId) => {
 function bonusItems(q: RewardQuote | Granted) {
   if (q.bonus) {
     const bonus = q.bonus;
-    return (["gold", "wood", "food"] as const)
+    return (["gold", "wood", "food", "stone"] as const)
       .map((k) =>
         bonus[k]
-          ? `<span>${resourceImage(k)}+${rateNumber(bonus[k]!)} ${resourceNames[k].toLowerCase()}</span>`
+          ? `<span>${resourceImage(k)}+${rateNumber(bonus[k]!)} ${k === "stone" ? "камень" : resourceNames[k].toLowerCase()}</span>`
           : "",
       )
       .join("");
@@ -87,7 +89,7 @@ function rewardLine(s: State, q: RewardQuote) {
   return `<article class="offer-line">
     <div class="find-symbol">${glyph(id)}</div>
     <div><strong>${q.title}</strong>
-      <div class="offer-loot">${items || (id === 15 ? "×3 золота за цикл на 5 минут" : id === 7 ? "Исследуйте, чтобы открыть" : q.detail.split(".")[0])}</div>
+      <div class="offer-loot">${items || (id === 15 ? "×3 к доходу и сбору ресурсов на 5 минут" : id === 7 ? "Исследуйте, чтобы открыть" : q.detail.split(".")[0])}</div>
       <small>${status}</small>
     </div>
     <button class="primary" data-watch="${id}" aria-label="Просмотр · ${q.title}" ${error ? "disabled" : ""}><i class="play-mark" aria-hidden="true"></i><span>Смотреть</span></button>
@@ -148,8 +150,8 @@ function siteList(s: State, page: number) {
     <span>Сундуков открыто<b>${number(j.opened)}</b></span>
     <span>Руин разобрано<b>${number(j.ruins)}</b></span>
   </div>
-  <p class="find-note">Новый сундук каждые ${chestInterval(s.level)} клеток, пока на карте меньше двух. Прогресс · ${j.progress} / ${chestInterval(s.level)}.</p>
-  ${j.fish ? `<p class="find-note">Выловлено рыб · ${number(j.fish)}</p>` : ""}
+  <p class="find-note">Новый сундук каждые ${chestInterval(s.level)} клеток, пока на карте меньше ${chestLimit(s)}. Прогресс · ${j.progress} / ${chestInterval(s.level)}. Группы до пяти богатых сундуков можно найти и в море.</p>
+  ${j.fish ? `<p class="find-note">Найдено косяков рыбы · ${number(j.fish)}</p>` : ""}
   ${active ? `<p class="find-note">Нажатия ×${s.rewards!.power} · осталось ${active}</p>` : ""}
   <h3>Видно на карте · ${sites.length}</h3>
   ${
@@ -165,7 +167,9 @@ function siteList(s: State, page: number) {
               ? "На вашей земле"
               : canReveal(s, t)
                 ? "Можно исследовать"
-                : "За границей";
+                : isOpenWater(t)
+                  ? "Нужен порт или открытый берег"
+                  : "За границей";
             return `<button type="button" class="find-go" data-locate="${t.x},${t.y}"><div class="find-symbol">${art}</div>
       <span><strong>${findName(t.find!)}</strong><small>${status}</small></span><b>X ${t.x} · Y ${t.y}</b></button>`;
           })

@@ -298,13 +298,13 @@ describe("independent settlement reserves and cumulative town objectives", () =>
     expect(villageGoal(s, a)?.current).toBe(2);
     expect(villageScope(s, a, stats(s), true).marked.length).toBe(2);
   });
-  it("keeps whole gold through 95,000, including fractional hundreds", () => {
+  it("rounds discounted promotion costs over 10,000 to hundreds", () => {
     const { s, a } = capitalAndVillages();
     s.improvements.townDiscount = 1;
     for (const [rank, price] of [
-      [8, 34650],
-      [9, 61380],
-      [10, 94050],
+      [8, 34700],
+      [9, 61400],
+      [10, 94100],
     ]) {
       s.level = a.rank = rank;
       expect(villageCost(s, a).gold).toBe(price);

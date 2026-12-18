@@ -1,7 +1,7 @@
 // Native map art for treasure and lost landmarks. All plots use (48,56)
 // as the world centre. A dot leaves the underlying layer untouched.
 // Run node scripts/export-finds.mjs [--check].
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { writeIcon } from "./grid-png.mjs";
 
 const output = new URL("../public/art/finds/", import.meta.url);
@@ -1954,6 +1954,14 @@ ee`,
 // The whole map uses one small download, independent of the number of sites.
 // The standalone files remain available for illustrated dialogs.
 const frames = [...sheet.keys()].filter(k=>!["chest-open","safe"].includes(k)).sort();
+// Append C15 so existing frame indices stay stable across releases.
+{
+  const { rows, inks } = JSON.parse(await readFile(new URL("./chest-raft.json", import.meta.url), "utf8"));
+  const tile = start();
+  tile.stamp(0, 0, rows.join("\n"));
+  await tile.save("chest-raft", inks);
+  frames.push("chest-raft");
+}
 const swatches = {};
 const byColor = new Map();
 const atlas = Array.from({length:80*Math.ceil(frames.length/4)},()=>Array(96*4).fill("."));
@@ -1973,7 +1981,6 @@ for(const [i,name] of frames.entries()) {
 await writeIcon(output,"sites",atlas.map(r=>r.join("")),swatches);
 const index=new URL("../src/find-frames.json",import.meta.url);
 const json=JSON.stringify(frames,null,2)+"\n";
-const {readFile, writeFile}=await import("node:fs/promises");
 if (process.argv.includes("--check")) {
   if(await readFile(index,"utf8")!==json)throw Error("Outdated finds frame index");
 } else await writeFile(index,json);

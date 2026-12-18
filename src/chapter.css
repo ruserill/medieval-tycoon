@@ -1,0 +1,55 @@
+#app #route-guide #road-surface {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 32px;
+  min-width: 62px;
+  margin: 0;
+  padding: 3px 6px;
+  font-size: 15px;
+}
+#app #route-guide #road-surface[aria-pressed=true] {
+  color: #fff6cf;
+  background-color: #4a453e;
+  background-blend-mode: multiply;
+}
+#app #route-guide #route-info { flex: 1 1 auto; min-width: 0; white-space: normal; }
+#app #route-guide:has(#road-surface:not([hidden])) {
+  padding-inline: 5px;
+  column-gap: 4px;
+}
+#app #route-guide :is(#cancel-road, #road-remove) { flex-shrink: 0; }
+@media (max-height: 530px) {
+  #app .game-layout.routing:not(.overview) #route-guide:has(#road-surface:not([hidden])) {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 2px;
+    padding-block: 3px;
+    @media (min-width: 536px) { max-width: min(45vw, 260px); }
+  }
+  #app #route-guide:has(#road-surface:not([hidden])) #route-info {
+    flex-basis: 100%; order: 2;
+  }
+}
+#app #route-guide #route-info .cost { white-space: nowrap; }
+#app .soil-work {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  margin-block: 4px 8px;
+}
+#app .soil-work small { line-height: 1.15; }
+#app :is(#pave-route, #reclaim-ground) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 9px;
+  padding: 5px 8px;
+}
+#app :is(#pave-route, #reclaim-ground) > span { display: inline-flex; gap: 6px; align-items: center; }
+#app :is(#pave-route, #reclaim-ground) .cost { color: inherit; margin: 0; }
+#app :is(#pave-route, #reclaim-ground) img { width: 20px; height: 20px; }

@@ -1,3 +1,4 @@
+import { staticTexture } from "./static-texture";
 import type Phaser from "phaser";
 import atlas from "./detail-map.json";
 import { type Ctx, type Point, ellipse, line, poly } from "./drawing";
@@ -42,11 +43,12 @@ const settlements = {
 export const detailFrames = { ...valley, ...settlements };
 type Icon = keyof typeof detailFrames;
 export function pixelKit(scene: Phaser.Scene) {
-  // The game only requests the small atlas. The artwork exporters use
-  // the original sheets below to keep this file reproducible from source.
-  if (scene.textures.exists("map-details")) {
+  // The same source rectangles are shared by the ordinary campaign
+  // and the full legacy atlas. Exporters use the original source sheets.
+  const sheet = scene.textures.exists("map-details-all") ? "map-details-all" : "map-details";
+  if (scene.textures.exists(sheet)) {
     const image = scene.textures
-      .get("map-details")
+      .get(sheet)
       .getSourceImage() as HTMLImageElement;
     const sizes: Partial<Record<Icon, Record<number, number[]>>> = atlas;
     return (
@@ -173,11 +175,10 @@ export function paintFigures(
     paint: (c: Ctx) => void,
   ) {
     if (scene.textures.exists(name)) return;
-    const tex = scene.textures.createCanvas(name, w, h)!;
-    const c = tex.context;
-    c.translate(Math.round(center[0]), Math.round(center[1]));
-    paint(c);
-    tex.refresh();
+    const tex = staticTexture(scene.textures, name, w, h, (c) => {
+      c.translate(Math.round(center[0]), Math.round(center[1]));
+      paint(c);
+    });
     tex.setFilter(nearest);
   }
   for (const name of ["meadow", "village"]) {

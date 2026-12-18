@@ -63,6 +63,7 @@ try {
           textures.set(key, canvas);
           return {
             context: canvas.getContext("2d"),
+            add() {},
             setFilter() {},
             refresh() {},
           };

@@ -1,3 +1,4 @@
+import { bakeNow, staticTexture, type TextureRegistration } from "./static-texture";
 import { paintHillQuarry } from "./quarry-art";
 import type Phaser from "phaser";
 import { MOUNTAIN_QUARRY_FRAMES, paintCrags } from "./biome-art";
@@ -1052,15 +1053,20 @@ class Workshop {
   }
 }
 
-export function makeCraftTextures(scene: Phaser.Scene) {
+export function makeCraftTextures(
+  scene: Phaser.Scene,
+  register: TextureRegistration = bakeNow,
+) {
   const draw = pixelKit(scene);
   const add = (name: string, paint: (shop: Workshop) => void) => {
     if (scene.textures.exists(name)) return;
-    const tex = scene.textures.createCanvas(name, 112, 119)!;
-    tex.context.translate(56, 98);
-    paint(new Workshop(tex.context, draw));
-    tex.refresh();
-    tex.setFilter(nearest);
+    register(name, () => {
+      const tex = staticTexture(scene.textures, name, 112, 119, (c) => {
+        c.translate(56, 98);
+        paint(new Workshop(c, draw));
+      });
+      tex.setFilter(nearest);
+    });
   };
   for (const [i, name] of MOUNTAIN_QUARRY_FRAMES.entries())
     add(name, (shop) => shop.mountainQuarry(i));

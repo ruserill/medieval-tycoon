@@ -169,3 +169,300 @@
   background: linear-gradient(24deg, #2996d4, #6cd7fb 80%);
   box-shadow: inset 0 2px #c5f6ff;
 }
+
+/* Find frames are 96 × 80. The map places (48, 56) at the tile centre. */
+#app .inspector .tile-art.find-pedestal {
+  --find-size: 120px;
+  --find-centre: 56%;
+}
+#app .inspector .tile-art.find-pedestal #tile-image {
+  position: absolute;
+  left: 50%;
+  top: var(--find-centre);
+  width: var(--find-size);
+  height: auto;
+  max-height: none;
+  margin: 0;
+  transform: translate(-50%, -70%);
+  filter: none;
+}
+#app .inspector .tile-art.find-pedestal .art-halo::before,
+#app .inspector .tile-art.find-pedestal .art-halo::after {
+  top: var(--find-centre);
+  width: var(--find-size);
+  height: calc(var(--find-size) / 2);
+}
+@media (min-width: 761px) and (max-height: 760px) {
+  #app .inspector .tile-art.find-pedestal {
+    --find-size: 96px;
+    --find-centre: 52%;
+  }
+}
+@media (max-width: 760px) {
+  #app .inspector .tile-art.find-pedestal {
+    --find-size: 84px;
+  }
+}
+
+/* Match the map origins of the native A2/L06 and shoal frames. */
+#app .inspector .tile-art.find-pedestal #tile-image:is([data-art^="shipyard-"], [data-art="seiner"]) {
+  width: calc(var(--find-size) * 112 / 96);
+  transform: translate(-50%, -82.353%);
+}
+#app .inspector .tile-art.find-pedestal:has([data-art^="shipyard-"]) {
+  --find-centre: 68%;
+}
+#app .inspector .tile-art.find-pedestal #tile-image[data-art^="shoal-"] {
+  transform: translate(-50%, -50%);
+}
+
+/* The same estimate is shown during exploration and before salvage. */
+#app #tile-yield .salvage-summary {
+  container: salvage / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 5px 6px;
+  line-height: 1.15;
+  text-align: center;
+  color: #70401c;
+}
+.salvage-gold {
+  display: grid;
+  grid-template-columns: 18px repeat(3, minmax(0, 1fr));
+  align-items: center;
+  font: 600 11.5px/1.15 var(--typeface);
+  white-space: nowrap;
+}
+#app .salvage-gold > .resource-symbol {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  image-rendering: pixelated;
+}
+.salvage-gold > span:last-child {
+  border-left: 1px solid #c89852;
+  font-weight: 680;
+}
+.salvage-gold strong {
+  display: block;
+  font-size: clamp(11px, calc(6.3cqw - 1.2px), 14px);
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+}
+.salvage-gold .loss {
+  color: #96361b;
+}
+.salvage-gold .gain,
+.salvage-summary .find-loot {
+  color: #26572c;
+}
+.salvage-summary .find-loot {
+  justify-content: center;
+  gap: 2px 8px;
+}
+
+/* A side inspector can be narrower than the portrait card. */
+@container salvage (max-width: 185px) {
+  .salvage-gold {
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 2px 5px;
+  }
+  .salvage-gold > img {
+    grid-row: 1 / 4;
+  }
+  .salvage-gold > span {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .salvage-gold > span:last-child {
+    border-left: none;
+    border-top: 1px solid #c89852;
+    padding-top: 2px;
+  }
+  .salvage-gold strong {
+    font-size: 12px;
+  }
+}
+
+@media (min-width: 761px) and (min-height: 531px) {
+  #app .game-layout:not(.overview):has(.inspector:not(.collapsed) .salvage-summary) {
+    --salvage-card: max(244px, var(--side));
+    .inspector {
+      width: var(--salvage-card);
+    }
+    .world-caption {
+      right: calc(var(--salvage-card) + 2 * var(--gap));
+    }
+  }
+}
+@media (max-width: 760px) {
+  #app .game-layout .inspector:not(.collapsed):has(.salvage-summary) .tile-heading {
+    min-height: 25px;
+  }
+}
+@media (max-width: 760px) and (min-height: 531px) {
+  #app .game-layout .inspector:not(.collapsed):has(.salvage-summary) {
+    max-height: min(41dvh, 286px);
+  }
+  #app .game-layout .inspector:has(.salvage-summary) .inspector-body {
+    padding: 7px 10px 9px;
+  }
+}
+@media (max-height: 700px) {
+  #app .game-layout .inspector:has(.salvage-summary) #tile-action:has([data-action="reveal"]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 8px;
+    align-items: center;
+    margin-top: 4px;
+    .build-cost {
+      display: grid;
+      gap: 1px;
+      justify-items: center;
+      margin: 0;
+    }
+    .build-cost > span {
+      display: block;
+      font-size: 9px;
+    }
+    .action-hint {
+      grid-column: 1 / -1;
+    }
+  }
+}
+@media (min-width: 761px) and (min-height: 531px) and (max-height: 615px) {
+  #app .game-layout .inspector:has(.salvage-summary) {
+    .tile-art.find-pedestal {
+      --find-size: 84px;
+      --find-centre: 50%;
+      height: 120px;
+    }
+    .inspector-body {
+      padding-block: 4px 6px;
+    }
+    #tile-title {
+      font-size: 19px;
+      margin: 3px 0;
+    }
+    #tile-description {
+      font-size: 12px;
+      line-height: 1.15;
+      margin: 2px 0 4px;
+    }
+  }
+}
+@media (min-width: 480px) and (max-height: 530px) {
+  #app .game-layout:not(.overview) .inspector:not(.collapsed):has(.salvage-summary) {
+    width: clamp(234px, 34vw, 268px);
+    left: auto;
+    right: 8px;
+    max-height: calc(100% - 54px);
+  }
+  #app .game-layout .inspector:not(.collapsed):has(.salvage-summary) #tile-expand ~ .inspector-body {
+    padding: 5px 8px 7px;
+  }
+  #app #tile-yield .salvage-summary {
+    padding-block: 3px;
+    gap: 2px;
+  }
+  #app .game-layout .inspector:has(.salvage-summary)
+    #tile-expand[aria-expanded="false"] ~ .inspector-body #tile-description {
+    display: none;
+  }
+}
+@media (min-width: 480px) and (max-height: 615px) {
+  #app .game-layout .inspector:has(.salvage-summary) #tile-action .primary {
+    min-height: 36px;
+    padding-block: 4px;
+  }
+  #app .game-layout .inspector:has(.salvage-summary) #tile-detail {
+    .progress-label,
+    .remaining {
+      margin-block: 2px;
+      line-height: 1.1;
+    }
+    .progress-track {
+      height: 6px;
+    }
+  }
+}
+@media (min-width: 480px) and (max-height: 370px),
+  (min-width: 480px) and (max-width: 535px) and (max-height: 530px) {
+  #app .game-layout:not(.overview):has(.inspector:not(.collapsed) .salvage-summary) {
+    --salvage-card: clamp(234px, 34vw, 268px);
+    .inspector:not(.collapsed) {
+      top: 7px;
+      bottom: auto;
+      max-height: calc(100% - 14px);
+    }
+    .world-caption {
+      right: calc(var(--salvage-card) + 16px);
+    }
+  }
+}
+@media (min-width: 480px) and (max-width: 535px) and (max-height: 530px) {
+  #app .game-layout .inspector:not(.collapsed):has(.salvage-summary) .tile-heading #tile-title {
+    padding-right: 0;
+    font-size: 14px;
+  }
+  /* The four demo shortcuts must fit to the left of the selected card. */
+  #app .game-layout.demo.demo-finds .journal {
+    inset: 45px auto auto 8px;
+    width: 106px;
+    max-height: calc(100% - 90px);
+    .quest-card {
+      padding: 4px;
+    }
+    .demo-nav {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+.find-gain {
+  position: fixed;
+  z-index: 20;
+  translate: -50% calc(-100% - 12px);
+  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 6px;
+  justify-content: center;
+  width: max-content;
+  max-width: min(154px, 86vw);
+  text-align: center;
+  color: #fff2bd;
+  font: 680 14px/1.1 var(--typeface);
+  text-shadow:
+    -1px 0 #35180a, 1px 0 #35180a,
+    0 -1px #35180a, 0 1px #35180a,
+    0 2px #35180a;
+}
+.find-gain[hidden] {
+  display: none;
+}
+.find-gain strong {
+  flex-basis: 100%;
+  font: 680 20px/1.1 var(--typeface);
+  color: #ffdf57;
+}
+.find-gain span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.find-gain .resource-symbol {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  image-rendering: pixelated;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.no-motion) .find-gain {
+    animation: timber-gain 2s ease-out both;
+  }
+}

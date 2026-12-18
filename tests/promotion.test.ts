@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BUILDINGS,
-  CHAPTER_LEVELS,
+  RELEASE_LEVEL,
   FORESTS,
   IMPROVEMENTS,
   LEVEL_NAMES,
@@ -14,12 +14,13 @@ import {
   townGold,
   type Buildable,
 } from "../src/game";
+import { number } from "../src/goods-ui";
 import { GEM_STRENGTH_LEVEL } from "../src/gems";
 import { levelUpPanel } from "../src/promotion";
 import { demoFor, demoGrowth } from "../src/demo";
 
 describe("capital level-up notice", () => {
-  for (let level = 2; level <= CHAPTER_LEVELS; level++)
+  for (let level = 2; level <= RELEASE_LEVEL; level++)
     it(`shows only new construction, effects and improvements at level ${level}`, () => {
       const state = newGame();
       state.level = level;
@@ -31,9 +32,9 @@ describe("capital level-up notice", () => {
       for (const id of improvementIds) {
         const row = IMPROVEMENTS[id];
         expect(view.includes(`<strong>${row.name}</strong>`)).toBe(
-          row.level === level && id !== "dailySkips",
+          row.level === level && id !== "dailySkips" && id !== "riftFill",
         );
-        if (row.level === level && id !== "dailySkips")
+        if (row.level === level && id !== "dailySkips" && id !== "riftFill")
           expect(view).toContain(row.detail);
       }
       expect(view.includes("Самоцветная кирка")).toBe(
@@ -50,7 +51,7 @@ describe("capital level-up notice", () => {
         `${townGold(level - 1, true)} <i>→</i> <b>${townGold(level, true)}</b>`,
       );
       expect(view).toContain(
-        `${residents(level - 1)} <i>→</i> <b>${residents(level)}</b>`,
+        `${number(residents(level - 1))} <i>→</i> <b>${number(residents(level))}</b>`,
       );
       expect(view).not.toMatch(/undefined|NaN/);
     });
@@ -79,6 +80,6 @@ describe("capital level-up notice", () => {
   it("keeps the preview between level 2 and the public level cap", () => {
     expect(demoFor("promotion")?.state.level).toBe(8);
     expect(demoFor("promotion", 2)?.state.level).toBe(2);
-    expect(demoFor("promotion", 99)?.state.level).toBe(CHAPTER_LEVELS);
+    expect(demoFor("promotion", 99)?.state.level).toBe(RELEASE_LEVEL);
   });
 });

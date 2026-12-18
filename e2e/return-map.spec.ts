@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { demoGrowth } from "../src/demo";
+import { demoGrowth, demoValley } from "../src/demo";
 import { newGame, getTile, type State, advance } from "../src/game";
 import { serialize, SAVE_KEY } from "../src/save";
 
@@ -39,6 +39,33 @@ async function choose(page: Page, x: number, y: number) {
     await page.keyboard.press(y > 0 ? "ArrowDown" : "ArrowUp");
   await expect(page.locator("#coordinates")).toHaveText(`X ${x} · Y ${y}`);
 }
+
+test("a second offshore cell cannot spend gold, charges or old progress with Space", async ({ page }) => {
+  const s = newGame(now, 7);
+  s.level = 11;
+  s.resources.gold = 254000;
+  for (const y of [15, 16]) {
+    const t = getTile(s, 1, y)!;
+    t.revealed = true;
+    s.explored++;
+  }
+  getTile(s, 1, 17)!.work = 3;
+  await open(page, s);
+  await choose(page, 1, 17);
+  await expect(page.locator("#tile-action")).toContainText("Без порта");
+  await expect(page.locator("#do-action")).not.toBeVisible();
+  const before = await saved(page);
+  for (let n = 0; n < 3; n++) await page.keyboard.press("Space");
+  await page.reload();
+  await expect(page.locator("#gold")).not.toBeEmpty();
+  const after = await saved(page);
+  expect(after.resources).toEqual(before.resources);
+  expect(after.gems.charges).toBe(before.gems.charges);
+  expect(after.explored).toBe(s.explored);
+  expect(after.tiles).toContainEqual(
+    expect.objectContaining({ x: 1, y: 17, work: 3, revealed: false }),
+  );
+});
 
 async function background(page: Page, hidden: boolean) {
   await page.evaluate((hidden) => {
@@ -388,6 +415,39 @@ test("a plot offers both unlocked woods, paid once, and one two-second harvest r
   await expect(page.locator(".timber-gain")).toBeVisible();
   await page.clock.fastForward(1);
   await expect(page.locator(".timber-gain")).toHaveCount(0);
+});
+
+test("a wood store shows its price, survives a cut road and fits the narrow inspector", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const s = demoValley(now);
+  s.level = 14;
+  s.resources = { gold: 50000, wood: 2000, food: 500 };
+  await open(page, s);
+  await choose(page, 1, 2);
+  await page.locator("#site-menu").tap();
+  const offer = page.locator("#modal [data-plan=woodStore]");
+  await expect(offer).toContainText(/14\s000/);
+  await expect(offer).toContainText("400");
+  await offer.tap();
+  await expect(page.locator("#tile-yield")).toContainText(/500 → 3\s000/);
+  expect((await saved(page)).resources.gold).toBe(50000);
+  await page.locator("#do-action").tap();
+  await expect(page.locator("#tile-image")).toHaveAttribute("data-art", "woodStore");
+  expect((await saved(page)).resources).toMatchObject({ gold: 36000, wood: 1600 });
+  await choose(page, 0, 2);
+  await page.locator("#do-action").tap();
+  await expect(page.locator("#modal")).toContainText(/3\s000 → 500/);
+  await page.locator("#demolish-confirm").tap();
+  await choose(page, 1, 2);
+  await expect(page.locator("#tile-title")).toHaveText("Склад древесины");
+  await expect(page.locator("#repair-link")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#do-action")).toBeInViewport({ ratio: 1 });
+  await page.locator("#repair-link").tap();
+  await page.locator("#road-confirm").tap();
+  await expect(page.locator("#tile-yield")).toContainText(/1\s600 \/ 3\s000/);
+  await expect(page.locator("#repair-link")).toHaveCount(0);
 });
 
 test("the mine upgrade is explicit and the entire kingdom changes flag colour", async ({

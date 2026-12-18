@@ -1,4 +1,5 @@
 import type { Tile } from "./world.ts";
+import { bogAtSea, hillOdds, mountainOdds, terrainBand } from "./biome-zones.ts";
 import { hillGroups } from "./hill-groups.ts";
 import { sample } from "./frontier.ts";
 import { WORLD_RADIUS, chunkId, tileIndex } from "./regions.ts";
@@ -233,8 +234,8 @@ function zone(kind: Zone, x: number, y: number) {
 }
 // A sparse save regenerates unseen land from this version, including at a
 // chart seam. Old kingdoms retain their original banks and crossings.
-export type Geography = 1 | 2 | 3;
-export const CURRENT_GEOGRAPHY: Geography = 3;
+export type Geography = 1 | 2 | 3 | 4;
+export const CURRENT_GEOGRAPHY: Geography = 4;
 function legacyRiver(x: number, y: number) {
   // Crossings north of the manor and to the south-west of the first road.
   const north =
@@ -262,9 +263,15 @@ function fringe(x: number, y: number) {
 // rounding the two banks independently, leaves a single, continuous channel.
 // The courses are built once, before random features or charts are rolled.
 const channels = new Set<number>();
+const coastalChannels = new Map<number, Coordinate>();
+function channel(x: number, y: number) {
+  const id = tileIndex(x, y);
+  channels.add(id);
+  if (fringe(x, y) >= 0) coastalChannels.set(id, [x, y]);
+}
 function trace(...points: Coordinate[]) {
   let [x, y] = points[0];
-  channels.add(tileIndex(x, y));
+  channel(x, y);
   for (const [a, b] of points.slice(1)) {
     if (a !== x && b !== y) throw new Error("Diagonal river reach");
     const dx = Math.sign(a - x),
@@ -272,7 +279,7 @@ function trace(...points: Coordinate[]) {
     while (x !== a || y !== b) {
       x += dx;
       y += dy;
-      channels.add(tileIndex(x, y));
+      channel(x, y);
     }
   }
 }
@@ -348,6 +355,7 @@ function baseTile(
   x: number,
   y: number,
   geography: Geography,
+  oldMouth = false,
 ): Tile {
   const d = Math.abs(x) + Math.abs(y),
     id = tileIndex(x, y);
@@ -376,34 +384,69 @@ function baseTile(
   const islet = (d >= 20 && zone("island", x, y)) || market;
   const fjord =
     d >= 151 && sea > 0 && Math.sin(x / 6 + y / 7) + Math.cos(y / 11) > 1.65;
-  const dunes = d >= 21 && zone("sand", x, y);
-  const mountains = d >= 69 && zone("mountain", x, y);
   const mountain = () =>
     tile(geography === 1 ? "hill" : "mountain", "mountain");
+  const swamp = (rocks: boolean): Tile => rocks
+    ? { ...tile("grass", "marsh"), soil: "rockSwamp" }
+    : tile("grass", "marsh");
+  const water = (body: "lake" | "sea") =>
+    geography >= 4 && bogAtSea(id, salt(59)) ? swamp(salt(60) < 3500) : tile("water", body);
+  if (d >= 14 && zone("lake", x, y) && !market) return water("lake");
+  const ocean =
+    !northland && !islet && !fjord && sea > 0 &&
+    (sea > 2 || salt(30) < (geography >= 4 ? (sea === 1 ? 5000 : 9000) : sea * 3500));
+  if (geography >= 4 && ocean) return water("sea");
+  if (geography >= 2 && channels.has(id)) {
+    // The sea owns the irregular first two coastal rows too. A channel can
+    // cut through land, but must never override an existing ocean cell.
+    return tile("water", ocean && (!oldMouth || sea > 2) ? "sea" : "river");
+  }
+  if (geography >= 4 && d > 15) {
+    // Random rolls are stable per plot, including when generating an adjacent
+    // chart first. Dry and mountain bands exclude ordinary random land.
+    const band = terrainBand(id);
+    const desert = (): Tile => ({ ...tile("grass", "sand"), soil: "desert" });
+    if (band === "bogCentre") return swamp(false);
+    if (band === "bogInner") {
+      if (salt(51) < 3500) return swamp(true);
+      if (salt(52) < 7500) return swamp(false);
+    }
+    if (band === "bogOuter" && salt(52) < 3500) return swamp(false);
+    const dry = band === "dry" || band === "arid";
+    if (!dry && band !== "range") {
+      if (d > 50 && salt(31) < 85) return swamp(false);
+      if (d > 75 && salt(53) < 85) return swamp(true);
+    }
+    if (salt(34) < 65) return gold();
+    if (dry) {
+      if (band === "dry" && salt(21) >= 8500) return tile("grass", "meadow");
+      return salt(54) < 5000 ? desert() : tile("grass", "sand");
+    }
+    if (band === "range")
+      return salt(23) < 8500 ? mountain() : tile("hill", "downs");
+    if (!northland && !islet && !fjord && sea >= 1) return tile("grass", "coast");
+    if (d > 130 && (salt(32) < 150 || (d >= 239 && zone("moor", x, y) && salt(24) < 8500)))
+      return tile("grass", "moor");
+    if (salt(36) < forestChance(d) * 100) return tile("forest", "grove");
+    if (salt(35) < hillOdds(x, y, d)) return tile("hill", "downs");
+    if (salt(33) < mountainOdds(x, y, d)) return mountain();
+    if (!band && d > 50) {
+      if (salt(55) < 800) return desert();
+      if (salt(56) < 500) return tile("grass", "sand");
+    }
+    return tile("grass", fjord ? "fjord" : islet ? "island" : "meadow");
+  }
+  // Old saves must still reproduce unopened plots, borders and paid work.
+  const dunes = d >= 21 && zone("sand", x, y);
+  const mountains = d >= 69 && zone("mountain", x, y);
   const marsh = d >= 42 && zone("marsh", x, y);
   const moor = d >= 239 && zone("moor", x, y);
-  if (d >= 14 && zone("lake", x, y) && !market) return tile("water", "lake");
-  if (geography >= 2 && channels.has(id)) {
-    // Let a mouth meet the ocean, even where a random dune, ore deposit
-    // or mountain would otherwise interrupt the channel.
-    return tile(
-      "water",
-      !northland && !islet && !fjord && sea > 2 ? "sea" : "river",
-    );
-  }
   if (!market && dunes && salt(21) < 8500) return tile("grass", "sand");
   if (!market && marsh && salt(22) < 8500) return tile("grass", "marsh");
   if (!market && mountains)
     return salt(23) < 8500 ? mountain() : tile("hill", "downs");
   if (!market && moor && salt(24) < 8500) return tile("grass", "moor");
-  if (
-    !northland &&
-    !islet &&
-    !fjord &&
-    sea > 0 &&
-    (sea > 2 || salt(30) < sea * 3500)
-  )
-    return tile("water", "sea");
+  if (ocean) return tile("water", "sea");
   if (geography === 1 && !market && legacyRiver(x, y))
     return tile("water", "river");
   if (!northland && !islet && !fjord && sea >= 1) return tile("grass", "coast");
@@ -416,9 +459,62 @@ function baseTile(
   return tile("grass", fjord ? "fjord" : islet ? "island" : "meadow");
 }
 
+// A channel can also enter open water through a gap in the coast. Follow
+// the sea upstream through cells without two banks. Stop at a narrow reach,
+// keeping bends and inland junctions intact. Use raw geography on both sides
+// of chart boundaries, regardless of which charts the player has explored.
+let mouthSeed: number | undefined;
+let mouthVersion: Geography | undefined;
+const mouths = new Set<number>();
+function openMouth(seed: number, x: number, y: number, source: Geography) {
+  if (fringe(x, y) < 0) return false;
+  const version = source >= 4 ? source : 2;
+  if (mouthSeed !== seed || version !== mouthVersion) {
+    mouthVersion = version;
+    mouthSeed = seed;
+    mouths.clear();
+    const reaches = new Map<number, Tile[]>();
+    for (const [id, [a, b]] of coastalChannels) {
+      if (baseTile(seed, a, b, version).biome !== "river") continue;
+      reaches.set(id, [
+        baseTile(seed, a + 1, b, version),
+        baseTile(seed, a, b + 1, version),
+        baseTile(seed, a - 1, b, version),
+        baseTile(seed, a, b - 1, version),
+      ]);
+    }
+    let changed;
+    do {
+      changed = false;
+      for (const [id, neighbours] of reaches) {
+        let water = 0, rivers = 0, sea = false;
+        for (const n of neighbours) {
+          if (n.terrain !== "water") continue;
+          water++;
+          if (n.biome === "sea" || mouths.has(tileIndex(n.x, n.y))) sea = true;
+          else if (n.biome === "river") rivers++;
+        }
+        if (sea && (water > 2 || !rivers)) {
+          mouths.add(id);
+          reaches.delete(id);
+          changed = true;
+        }
+      }
+    } while (changed);
+  }
+  return mouths.has(tileIndex(x, y));
+}
+
+// Only used to recognise the exact former channel when loading a saved
+// river plot now belonging to the sea. Other biome mismatches stay invalid.
+export function formerChannel(seed: number, { x, y }: Point) {
+  return baseTile(seed, x, y, 2, true).biome === "river";
+}
+
 // Keep only the handful of substitutions per chart, never mutable game tiles.
 // Data from a different campaign cannot affect the result of a fresh roll.
 let hillSeed: number | undefined;
+let hillVersion: Geography | undefined;
 const groups = new Map<number, ReturnType<typeof hillGroups>>();
 
 export function generateTile(
@@ -428,6 +524,8 @@ export function generateTile(
   geography: Geography = CURRENT_GEOGRAPHY,
 ): Tile {
   const tile = baseTile(seed, x, y, geography);
+  if (geography >= 2 && tile.biome === "river" && openMouth(seed, x, y, geography))
+    tile.biome = "sea";
   if (
     geography < 3 ||
     Math.abs(x) + Math.abs(y) <= 15 ||
@@ -437,7 +535,8 @@ export function generateTile(
   )
     return tile;
   const id = chunkId(x, y);
-  if (hillSeed !== seed) {
+  if (hillSeed !== seed || hillVersion !== geography) {
+    hillVersion = geography;
     groups.clear();
     hillSeed = seed;
   }
@@ -449,7 +548,8 @@ export function generateTile(
       (x, y) => baseTile(seed, x, y, geography),
       (x, y) =>
         fixedYards.has(tileIndex(x, y)) ||
-        (Math.abs(x) + Math.abs(y) >= 69 && zone("mountain", x, y)),
+        (geography >= 4 ? !!terrainBand(tileIndex(x, y)) :
+          Math.abs(x) + Math.abs(y) >= 69 && zone("mountain", x, y)),
     );
     groups.set(id, layout);
   }

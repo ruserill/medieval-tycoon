@@ -1,3 +1,4 @@
+import { staticTexture } from "./static-texture";
 import type Phaser from "phaser";
 import { isMountain, type Tile } from "./world";
 import { type Ctx, type Point, ellipse, terrainVariant } from "./drawing";
@@ -794,10 +795,10 @@ export function makeBiomeTextures(scene: Phaser.Scene) {
     paint: (c: Ctx) => void,
   ) => {
     if (scene.textures.exists(name)) return;
-    const texture = scene.textures.createCanvas(name, w, h)!;
-    texture.context.translate(x, y);
-    paint(texture.context);
-    texture.refresh();
+    const texture = staticTexture(scene.textures, name, w, h, (c) => {
+      c.translate(x, y);
+      paint(c);
+    });
     texture.setFilter(nearest);
   };
   for (let i = 0; i < 3; i++) {

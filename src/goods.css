@@ -320,8 +320,54 @@
     font-size: 11px;
   }
 }
+#app .storage-warning {
+  color: #842d16;
+  font: 700 14px/1.26 var(--typeface);
+  margin: 6px 0;
+}
+#app .storage-warning .resource-symbol {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+#app .game-layout:not(.demo) .journal:not([hidden]):has(.later-level) {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  & > * { flex-shrink: 0; }
+  & .quest-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+  & #quest-toggle, & .section-label { flex-shrink: 0; }
+  & #quest-content {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #9c572c #f4d4a2;
+    padding: 1px 3px 4px;
+  }
+  & .progress-label strong { white-space: nowrap; }
+}
 @media (max-width: 760px) {
-  .growth .later-level .level-lines,
+  #app .later-level .storage-warning,
+  #app #tile-detail .storage-warning {font-size: 13px; margin: 4px 0;}
+  #app .growth #quest-toggle[aria-expanded="false"] ~ #quest-content
+    :is(.level-lines, .chapter-task > p, .skip-task, .storage-warning, .supply-details, .stock-link),
+  #app .growth:not(.demo) .later-level .chapter-head {display: none;}
+  #app .growth #quest-toggle[aria-expanded="true"] ~ #quest-content .field-warning {
+    display: block;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  #app .growth .later-level .chapter-task .heat-need {margin: 4px 0;}
+  #app .growth .later-level .level-lines {gap: 4px;}
+  #app .growth .later-level .supply-good {grid-template-columns: 17px auto 1fr; gap: 4px;}
+  #app .growth .later-level .supply-good img {width: 17px; height: 17px;}
   .growth .later-level .level-bonus,
   .growth .later-level .supply-forecast,
   .growth .later-level .field-warning,

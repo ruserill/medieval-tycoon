@@ -583,7 +583,7 @@
 #app dialog .study-gems {
   color: #6c318e;
 }
-#app dialog #study-confirm:enabled .study-gems {
+#app dialog :is(#study-confirm, #workshop-confirm):enabled .study-gems {
   color: #fff3ff;
 }
 #app dialog .study-balance:not(:has(.study-gems)) {

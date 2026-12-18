@@ -1,24 +1,27 @@
 import { describe, expect, it } from "vitest";
 import source from "../scripts/study-icons.json?raw";
 import {
-  CHAPTER_LEVELS,
+  RELEASE_LEVEL,
   IMPROVEMENTS,
   improvementIds,
   newGame,
 } from "../src/game";
 import { GEM_STRENGTH_LEVEL } from "../src/gems";
 import { levelUpPanel } from "../src/promotion";
-import { studyIcon, type StudyIcon } from "../src/study-icons";
+import { studyIcon, studyIconSource, APPROVED_STUDY_ICONS, type StudyIcon } from "../src/study-icons";
 import { improvementsMenu, studyConfirmation } from "../src/ui";
 
 const keys: StudyIcon[] = [...improvementIds, "gemStrength"];
 
 describe("council emblems", () => {
-  it("keeps a unique hand-drawn silhouette for every study, even outside the chapter", () => {
+  it("preserves every original silhouette and resolves every reused study image", () => {
     const { frames } = JSON.parse(source) as {
       frames: { name: string; rows: string[] }[];
     };
-    expect(frames.map((f) => f.name).sort()).toEqual([...keys].sort());
+    expect(frames.map((f) => f.name).sort()).toEqual(keys.filter(k=>!(k in APPROVED_STUDY_ICONS)).sort());
+    const artwork = import.meta.glob("../public/icons/**/*.{svg,png}");
+    for (const key of keys)
+      expect(artwork, key).toHaveProperty(["../public" + studyIconSource(key)]);
     const shapes = new Set<string>();
     for (const { name, rows } of frames) {
       expect(rows, name).toHaveLength(28);
@@ -31,17 +34,17 @@ describe("council emblems", () => {
       expect(shape, name).toContain("#");
       shapes.add(shape);
     }
-    expect(shapes.size).toBe(keys.length);
+    expect(shapes.size).toBe(frames.length);
   });
 
   it("identifies each unlock with the same icon in the council and the notice", () => {
     const state = newGame(0, 7);
-    state.level = CHAPTER_LEVELS;
+    state.level = RELEASE_LEVEL;
     const menu = improvementsMenu(state);
     for (const key of keys) {
       const level =
         key === "gemStrength" ? GEM_STRENGTH_LEVEL : IMPROVEMENTS[key].level;
-      const available = key !== "dailySkips" && level <= CHAPTER_LEVELS;
+      const available = key !== "dailySkips" && key !== "riftFill" && level <= RELEASE_LEVEL;
       expect(menu.includes(studyIcon(key)), key).toBe(available);
       if (available)
         expect(levelUpPanel({ ...state, level }, "town")).toContain(

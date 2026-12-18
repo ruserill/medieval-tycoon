@@ -41,6 +41,8 @@ import {
   validFind,
 } from "../src/find-data";
 import { newBook } from "../src/reward-data";
+import { richChestSite, townZone } from "../src/find-zones";
+import { chunkId, WORLD_RADIUS } from "../src/regions";
 
 function land(seed = 7) {
   const s = newGame(100, seed);
@@ -67,6 +69,123 @@ function mark(s: State, id: Find) {
 }
 
 describe("ruins, wrecks and chests", () => {
+  it("applies taxicab distance floors to every ruin, including town groups", () => {
+    const s = land(38181);
+    for (const c of CHUNKS.filter((c) => c.ring === 1)) addChunk(s, c.id);
+    const fixed = s.tiles.filter((t) => t.find === "ruin-small");
+    expect(fixed).toHaveLength(3);
+    // Survey every possible frontier without consuming the neighbouring fog.
+    surveyFinds(s, s.tiles.map((t) => ({ ...t, revealed: true })));
+    for (const [kind, first] of [
+      ["ruin-small", 35],
+      ["rubble", 46],
+      ["ruin-medium", 49],
+      ["ruin-large", 66],
+    ] as const) {
+      const plots = s.tiles.filter((t) => t.find === kind && !fixed.includes(t));
+      const ranges = plots.map(distance);
+      expect(Math.min(...ranges)).toBe(first);
+    }
+    // Previously a large ruin in a near group. Another group's centre and
+    // big roll remain empty until their type is allowed. No re-roll.
+    expect(getTile(s, -18, 16)!.find).toBeUndefined();
+    expect(getTile(s, -21, -25)!.find).toBeUndefined();
+    expect(getTile(s, -22, -23)!.terrain).toBe("mountain");
+    expect(getTile(s, -19, -25)!.find).toBe("ruin-small");
+    expect(getTile(s, -23, -23)!.find).toBe("rubble");
+    expect(getTile(s, -25, -24)!.find).toBe("ruin-medium");
+    expect(getTile(s, 18, -48)!.find).toBe("ruin-large");
+    expect(getTile(s, 31, 47)!.find).toBe("ruin-large");
+    expect(distance(getTile(s, -18, 16)!)).toBe(34);
+    expect(fixed.every((t) => t.find === "ruin-small")).toBe(true);
+  });
+
+  it("clips the documented circles at the map edge and excludes their exact radius", () => {
+    let chests = 0, ruins = 0, first = Infinity;
+    for (let x = -WORLD_RADIUS; x <= WORLD_RADIUS; x++)
+      for (let y = -WORLD_RADIUS; y <= WORLD_RADIUS; y++) {
+        if (richChestSite({ x, y })) {
+          chests++;
+          first = Math.min(first, Math.abs(x) + Math.abs(y));
+        }
+        if (townZone({ x, y })) ruins++;
+      }
+    expect([chests, first, ruins]).toEqual([70, 52, 663]);
+    expect(richChestSite({ x: 1, y: 52 })).toBe(false);
+    expect(townZone({ x: -21, y: -24 })).toBe("ruin-small");
+    expect(townZone({ x: 51, y: -55 })).toBe("core");
+    expect(townZone({ x: 54, y: -56 })).toBeUndefined();
+    expect(townZone({ x: 216, y: -230 })).toBe("core");
+    expect(townZone({ x: 217, y: -230 })).toBe("edge");
+  });
+
+  it("keeps a deep sea chest and previously paid work locked without a port", () => {
+    const s = land(38181);
+    addChunk(s, chunkId(0, 53));
+    placeChests(s, chestSites(s, 2));
+    const edge = getTile(s, 0, 51)!;
+    edge.revealed = true;
+    s.explored++;
+    surveyFinds(s, [edge]);
+    const first = getTile(s, 0, 52)!;
+    expect([first.biome, first.find, pendingChests(s).length]).toEqual(["sea", "chest-rich", 3]);
+    expect(validFind({ ...first, y: 51 })).toBe(false);
+    expect(validFind({ ...first, find: "chest" })).toBe(false);
+    expect(findSprite(first)).toBe("chest-raft");
+    expect(findSprite({ ...first, terrain: "grass" })).toBe("chest-rare");
+    expect(plotWork(first)).toBe(624);
+    expect(reveal(s, first)).toMatch(/порта/);
+    first.work = 623; // Paid before the coastal restriction was introduced.
+    const copy = parseSave(serialize(s))!;
+    const restored = getTile(copy, 0, 52)!;
+    expect(restored).toEqual(first);
+    const before = serialize(copy);
+    expect(reveal(copy, restored)).toMatch(/порта/);
+    expect(serialize(copy)).toBe(before);
+    expect(copy.finds!.opened).toBe(0);
+  });
+
+  it("retains a coastal five-chest group through saves and awards each chest once", () => {
+    const s = land(12);
+    s.resources.gold = 16000000;
+    s.level = 14;
+    s.improvements.strength = 4;
+    addChunk(s, chunkId(-156, 49));
+    placeChests(s, chestSites(s, 2));
+    const shore = getTile(s, -155, 50)!;
+    shore.revealed = true;
+    s.explored++;
+    surveyFinds(s, [shore]);
+    const first = getTile(s, -156, 50)!;
+    expect(first.biome).toBe("sea");
+    expect(reveal(s, first)).toBeNull();
+    const copy = parseSave(serialize(s))!;
+    expect(getTile(copy, -156, 50)).toEqual(first);
+    for (const [x, y] of [[-156, 50], [-156, 49], [-157, 49], [-155, 49], [-156, 48]]) {
+      const t = getTile(copy, x, y)!;
+      expect(t.find).toBe("chest-rich");
+      const receipts = finish(copy, t);
+      expect(receipts.filter((r) => "id" in r && r.id === "chest-rich")).toHaveLength(1);
+      expect([t.revealed, t.find]).toEqual([true, undefined]);
+    }
+    surveyFinds(copy, copy.tiles);
+    const next = parseSave(serialize(copy))!;
+    expect(next.finds?.opened).toBe(5);
+    expect(pendingChests(next)).toHaveLength(2);
+  });
+
+  it("preserves a previously marked near city on reload and on repeat visits", () => {
+    const s = land(38181);
+    const t = getTile(s, -18, 16)!;
+    t.find = "ruin-large";
+    const neighbour = getTile(s, -18, 15)!;
+    neighbour.revealed = true;
+    s.explored++;
+    const reloaded = parseSave(serialize(s))!;
+    surveyFinds(reloaded, [getTile(reloaded, -18, 15)!]);
+    expect(getTile(reloaded, -18, 16)!.find).toBe("ruin-large");
+  });
+
   it("uses the same discoveries for a seed without occupying a village, unfinished mill or gem vein", () => {
     for (const seed of [0, 1, 7, 12, 34, 104357, 0xffffffff]) {
       const s = land(seed);

@@ -6,6 +6,15 @@ import {
   IMPROVEMENTS,
   LEVEL_NAMES,
   TICK_SECONDS,
+  IRRIGATION_LEVEL,
+  PAVING,
+  SHIPYARD,
+  SMOKE_LEVEL,
+  SMOKE_LIMIT,
+  STONE_WORKSHOP_LEVEL,
+  STONE_WORKSHOP_GEMS,
+  heatForLevel,
+  townHeat,
   UNLOCK,
   connectedVillages,
   goldMineBase,
@@ -34,7 +43,7 @@ function studies(s: State) {
     const row = IMPROVEMENTS[id];
     if (
       row.level !== s.level ||
-      id === "dailySkips" ||
+      id === "dailySkips" || id === "riftFill" ||
       s.improvements[id] >= row.max
     )
       continue;
@@ -60,7 +69,7 @@ function studies(s: State) {
 
 function buildings(s: State) {
   const short: Partial<Record<Buildable, string>> = {
-    road: "Соединяет постройки. На одной клетке воды появится мост.",
+    road: "Соединяет постройки. Через одну клетку реки можно провести мост.",
     forest: `Каждая клетка даёт ${FORESTS[1].income} золото за ${TICK_SECONDS} сек.`,
     house: `+${HOUSE.residents} жителя и от ${HOUSE.gold} золота за ${TICK_SECONDS} сек.`,
     tower: `Открывает обзор в радиусе ${towerRadius(s)} клеток.`,
@@ -78,7 +87,7 @@ function buildings(s: State) {
     const b = BUILDINGS[id];
     entries.push({
       key: id === "road" ? "tools/road" : id,
-      texture: id === "road" ? undefined : id,
+      texture: id === "road" ? undefined : id === "shipyard" ? "shipyard-" + s.banner : id,
       name: id === "road" ? "Дороги и мосты" : b.name,
       detail: short[id] ?? b.description,
     });
@@ -121,6 +130,39 @@ export function levelUpPanel(s: State, townArt: string) {
     ["people", "Жители", residents(previous.level), residents(level)],
   ] as const;
   const additions: Entry[] = [];
+  if (level === IRRIGATION_LEVEL)
+    additions.push({
+      key: "sand", name: "Орошение",
+      detail: "Уберите песок и оросите пустыню. На новом лугу можно строить и сеять.",
+    });
+  if (level === SMOKE_LEVEL)
+    additions.push({
+      key: "gold", name: "Дым и тепло",
+      detail: `Свыше ${number(SMOKE_LIMIT)} дыма доход золота падает. Лес очищает воздух. Подробности в ресурсах.`,
+    });
+  if (level === PAVING.level)
+    additions.push({
+      key: "stone", name: "Каменные дороги и мосты",
+      detail: `Выберите камень в режиме дороги или замостите готовый участок. Каждый приносит +${PAVING.income} золота за ${TICK_SECONDS} сек.`,
+    });
+  if (level === STONE_WORKSHOP_LEVEL)
+    additions.push({
+      key: "farm", texture: "farm-II", name: "Конный амбар",
+      detail: `На 50% больше еды с полей этой фермы. Цена улучшения — ${STONE_WORKSHOP_GEMS.farm} гемов.`,
+    }, {
+      key: "lumber", texture: "lumber-II", name: "Каменная лесопилка",
+      detail: `На 50% больше древесины у этой лесопилки. Цена улучшения — ${STONE_WORKSHOP_GEMS.lumber} гемов.`,
+    });
+  if (level === SHIPYARD.boatLevel)
+    additions.push({
+      key: "boat", texture: "seiner", name: "Рыбалка",
+      detail: "Отправьте лодку на открытую воду возле рыбы. Для улова нужны верфь и связь с замком.",
+    });
+  if (townHeat(level) > 0)
+    additions.push({
+      key: "crown", name: "Отопление столицы",
+      detail: `Столице нужно ${townHeat(level)} тепла. На этом уровне расход вырос на ${heatForLevel(level - 1)}.`,
+    });
   if (level === GEM_LEVEL && !s.powerTrial)
     additions.push({
       key: "gems",

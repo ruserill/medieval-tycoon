@@ -121,7 +121,6 @@ test("settlement controls fit after rotating, a free specialty persists and the 
 }) => {
   const s = demoGrowth(11);
   s.resources.gold = 150000;
-  s.resources.food = stats(s).supply.normal;
   await open(page, s);
   await page.locator("#game").focus();
   await page.keyboard.press("0");

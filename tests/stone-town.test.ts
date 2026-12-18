@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { paintCourtyard } from "../src/courtyard";
 import { paintIsoTown } from "../src/iso-town";
+import bounds from "../src/poses/frames.json";
 import { roadInk } from "../src/pixel-terrain";
 import { STONE_START, STONE_END } from "../src/stone-town";
 import {
@@ -100,9 +101,14 @@ describe("limestone gallery and game sprites", () => {
     expect(townStage(24)).toBeGreaterThan(STONE_END);
   });
 
-  it("loops on the static art and keeps the selected flag on the hall or the keep", () => {
-    for (const capital of [false, true])
-      for (let n = STONE_START; n <= STONE_END; n++) {
+  const ranks = Array.from(
+    { length: STONE_END - STONE_START + 1 },
+    (_, i) => STONE_START + i,
+  );
+  it.each(ranks)(
+    "level %i loops on the static art and keeps the selected flag",
+    (n) => {
+      for (const capital of [false, true]) {
         const still = hash(
           drawing((c) => paintIsoTown(c, capital, n, amber, true)),
         );
@@ -122,6 +128,23 @@ describe("limestone gallery and game sprites", () => {
                 .includes(parseInt(colour.slice(1), 16)),
             ).toBe(true);
           }
+      }
+    },
+  );
+
+  it("keeps the complete motion sheets clear of the active reserve sign", () => {
+    for (const capital of [false, true])
+      for (let n = STONE_START; n <= STONE_END; n++) {
+        const first = drawing((c) => paintIsoTown(c, capital, n, amber, true));
+        const top = Math.floor(first.findIndex((v) => v !== 0) / TOWN_WIDTH);
+        // scene.protectBuilding uses six-pixel bands. A live reserve sits
+        // 22 px above the first band and extends 17 px below its centre.
+        const signBottom = Math.floor(top / 6) * 6 - 22 + 17;
+        // The exporter trims to the union of all 24 poses with a 1px gutter.
+        for (const name of capital ? Object.keys(BANNERS) : ["village"]) {
+          const key = (name + "-" + n) as keyof typeof bounds;
+          expect(bounds[key].y + 1 - signBottom, key).toBeGreaterThanOrEqual(3);
+        }
       }
   });
 

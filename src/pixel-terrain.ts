@@ -1,3 +1,4 @@
+import { roadTexture } from "./paving/art";
 import type Phaser from "phaser";
 import {
   type State,
@@ -406,10 +407,11 @@ export function drawRoad(
   s: State,
   t: Tile,
 ) {
+  if (t.building === "shipyard") return; // A2 supplies the landing and approach.
   let mask = 0;
   directions.forEach(([dx, dy], i) => {
     const n = getTile(s, t.x + dx, t.y + dy);
-    if (!n?.revealed || !streetLink(t, n)) return;
+    if (!n?.revealed || n.building === "shipyard" || !streetLink(t, n)) return;
     if (
       isSettlement(t) &&
       isSettlement(n) &&
@@ -425,7 +427,8 @@ export function drawRoad(
         mask |= 1 << (i ^ 1);
     }
   });
-  if (mask || t.building === "road") layer(scene, world, t, `track-${mask}`);
+  if (mask || t.building === "road")
+    layer(scene, world, t, roadTexture(scene, s, t, mask));
 }
 
 export function fieldFenceMask(s: State, t: Tile, fields: ReadonlySet<Tile>) {
