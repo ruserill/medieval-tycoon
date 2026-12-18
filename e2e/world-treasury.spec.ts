@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { demoWorld } from "../src/demo";
 import { SAVE_KEY, serialize } from "../src/save";
 import { newGame } from "../src/game";
+import { ACTIVE_TAPS, ACTIVE_TICKS } from "../src/gems";
 
 const now = Date.UTC(2026, 8, 24, 23, 50);
 const read = (page: Page) =>
@@ -76,7 +77,7 @@ test("the entire first ring appears only after the last tap at the eastern edge 
   expect((await read(page)).resources.gold).toBe(paid.resources.gold);
 });
 
-test("the treasury excludes gold-to-gem orders, keeps five ranks and pays each daily gift once", async ({
+test("the market never sells pick ranks and research keeps all five upgrades after reload", { tag: "@qa" }, async ({
   page,
 }) => {
   const s = newGame(now);
@@ -86,27 +87,43 @@ test("the treasury excludes gold-to-gem orders, keeps five ranks and pays each d
   await start(page, serialize(s));
 
   await page.locator("#gems-card").click();
+  await expect(page.locator("[data-treasury]")).toHaveText(["Гемы", "Наборы", "Рынок"]);
+  await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("[data-reward=daily]")).toBeDisabled();
-  await expect(page.locator("[data-order=exchange]")).toHaveCount(0);
+  await expect(page.locator("[data-order=strength], [data-study=gemStrength]")).toHaveCount(0);
+  await page.locator("#modal-close").click();
+  await page.locator("#charge-action").click();
+  await expect(page.locator("[data-treasury=market]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-order=energy]")).toBeVisible();
+  await expect(page.locator("[data-order=exchange], [data-order=strength], [data-study=gemStrength], #confirm-order")).toHaveCount(0);
+  expect((await read(page)).gems).toMatchObject({ balance: 670, charges: 0 });
   await expect(page.locator("#modal-body")).not.toContainText(
     "Купеческий обмен",
   );
-  const rank = page.locator("[data-order=strength]");
+  await page.locator("#modal-close").click();
+  await page.locator("#improve").click();
+  const rank = page.locator("[data-study=gemStrength]");
   await rank.click();
-  await page.locator("#cancel-order").click();
-  expect((await read(page)).gems.balance).toBe(670);
+  await page.locator("#study-cancel").click();
+  await expect(rank).toBeFocused();
+  expect((await read(page)).gems).toMatchObject({ balance: 670, rank: 0 });
   expect((await read(page)).resources.gold).toBe(10_000);
+  await page.locator("#modal-close").click();
+  await page.locator("#resources-toggle").click();
+  await page.locator("#strength-card").click();
+  await page.locator("[data-open-pickaxe]").click();
+  await expect(rank).toBeFocused();
+  await expect(rank).toBeInViewport();
   for (const [index, cost] of [90, 110, 130, 160, 180].entries()) {
-    await expect(rank).toHaveText(String(cost));
+    await expect(rank.locator(".study-gems")).toHaveText(String(cost));
     await rank.click();
-    await expect(page.locator(".gem-confirm")).toContainText(
-      "Новая сила клика",
-    );
-    await page.locator("#confirm-order").click();
+    await expect(page.locator("#study-confirm")).toContainText(String(cost));
+    await page.locator("#study-confirm").click();
     await expect(page.locator("#strength")).toHaveText(String(6 + index * 5));
+    expect((await read(page)).gems.rank).toBe(index + 1);
   }
-  await expect(rank).toHaveCount(0);
-  await expect(page.locator("#gem-balance")).toHaveText("0");
+  await expect(rank).toBeDisabled();
+  await expect(page.locator("#gems")).toHaveText("0");
   await page.reload();
   await expect(page.locator("#strength")).toHaveText("26");
   await page.clock.setFixedTime(new Date(now + 601_000));
@@ -129,12 +146,88 @@ test("the treasury excludes gold-to-gem orders, keeps five ranks and pays each d
   await expect(page.locator("#modal-body")).toContainText("1 + 25 → 26");
 });
 
+test("daily and activity gifts pay once on the Gems tab, even after switching tabs and reloading", { tag: "@layout" }, async ({ page }) => {
+  const s = newGame(now, 7);
+  s.level = 9;
+  s.gems.dailyTaken = false;
+  s.gems.taps = ACTIVE_TAPS;
+  s.gems.ticks = ACTIVE_TICKS;
+  s.gems.charges = 10;
+  await start(page, serialize(s));
+  await page.locator("#game").focus();
+  await page.keyboard.press("ArrowRight");
+  const coordinates = await page.locator("#coordinates").innerText();
+  await expect(page.locator("#gift-ready")).toBeVisible();
+  await expect(page.locator("#gems-card")).toHaveAccessibleName(/Забрать награду/);
+  await page.locator("#gems-card").click();
+  for (const tab of ["shop", "bundles", "market"]) {
+    const selected = page.locator(`[data-treasury=${tab}]`);
+    if (tab !== "shop") await selected.click();
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-order=strength], [data-study=gemStrength]")).toHaveCount(0);
+    await expect(page.locator("[data-reward]")).toHaveCount(tab === "shop" ? 2 : 0);
+    for (const [width, height] of [[320, 568], [390, 844], [500, 292], [770, 313], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      const clipped = await page.locator("#modal, [data-treasury], [data-reward], [data-switch-charges]").evaluateAll(
+        nodes => nodes.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.id || el.textContent),
+      );
+      expect(clipped, `${tab} ${width}×${height}`).toEqual([]);
+    }
+  }
+  await page.locator("[data-switch-charges]").click();
+  await expect(page.locator("[data-switch-charges]")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("[data-treasury=shop]").click();
+  for (const reward of ["daily", "active"]) {
+    const button = page.locator(`[data-reward=${reward}]`);
+    await button.click();
+    await expect(button).toBeDisabled();
+    await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
+  }
+  const paid = await read(page);
+  expect(paid.gems).toMatchObject({ dailyTaken: true, activeTaken: true, balance: 30, charges: 10 });
+  await page.locator("#modal-close").click();
+  await expect(page.locator("#charge-action")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#coordinates")).toHaveText(coordinates);
+  await page.reload();
+  await expect(page.locator("#gems-card")).toHaveAccessibleName(/Магазин гемов/);
+  await expect(page.locator("#gift-ready")).toBeHidden();
+  await page.locator("#gems-card").click();
+  await expect(page.locator("[data-reward=daily]")).toBeDisabled();
+  await expect(page.locator("[data-reward=active]")).toBeDisabled();
+  expect((await read(page)).gems).toEqual(paid.gems);
+  expect((await read(page)).resources).toEqual(paid.resources);
+});
+
 test.describe("phone controls", () => {
   test.use({
     viewport: { width: 320, height: 568 },
     hasTouch: true,
     isMobile: true,
   });
+  test("using the last super tap keeps zero visible and the next tap opens the market without a purchase", async ({ page }) => {
+    const s = newGame(now, 7);
+    s.level = 4;
+    s.gems.charges = 1;
+    s.gems.balance = 670;
+    await start(page, serialize(s));
+    const charge = page.locator("#charge-action");
+    await charge.tap();
+    await expect(charge).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#game").focus();
+    await page.keyboard.press("0");
+    await page.keyboard.press("Space");
+    await expect(charge).toHaveAttribute("aria-pressed", "false");
+    await expect(charge.locator("#charge-count")).toHaveText("0");
+    await expect(charge).toHaveAccessibleName(/×5\b/);
+    const before = await read(page);
+    expect(before.gems).toMatchObject({ balance: 670, charges: 0, chargesUsed: 1 });
+    await charge.tap();
+    await expect(page.locator("[data-treasury=market]")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-order=energy]")).toBeInViewport();
+    await expect(page.locator("#confirm-order, [data-switch-charges]")).toHaveCount(0);
+    expect((await read(page)).gems).toEqual(before.gems);
+  });
+
   test("all eight starting plots have a free hit target on the smallest screen", async ({
     page,
   }) => {
@@ -142,6 +235,9 @@ test.describe("phone controls", () => {
     await expect(page.locator("#zoom")).toHaveText("80%");
     await expect(page.locator("#gems-card")).toBeInViewport({ ratio: 1 });
     await expect(page.locator("#gems")).toHaveText("10");
+    await page.locator("#charge-action").tap();
+    await expect(page.locator("#toast")).toContainText("4-м уровне");
+    await expect(page.locator("#modal")).toBeHidden();
     await page.locator("#gems-card").tap();
     await expect(page.locator("#gem-balance")).toHaveText("10");
     await expect(page.locator("[data-reward=daily]")).toBeDisabled();

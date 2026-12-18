@@ -363,6 +363,8 @@ const landFactors = {
   mountain: 25,
   marsh: 16,
   rockSwamp: 21,
+  smallRift: 21,
+  largeRift: 46,
   moor: 25,
   settlement: 20,
   chest: 30,

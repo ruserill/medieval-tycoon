@@ -32,9 +32,9 @@ describe("capital level-up notice", () => {
       for (const id of improvementIds) {
         const row = IMPROVEMENTS[id];
         expect(view.includes(`<strong>${row.name}</strong>`)).toBe(
-          row.level === level && id !== "dailySkips" && id !== "riftFill",
+          row.level === level && id !== "dailySkips",
         );
-        if (row.level === level && id !== "dailySkips" && id !== "riftFill")
+        if (row.level === level && id !== "dailySkips")
           expect(view).toContain(row.detail);
       }
       expect(view.includes("Самоцветная кирка")).toBe(
@@ -66,6 +66,14 @@ describe("capital level-up notice", () => {
       `${tapGold(old)} <i>→</i> <b>${tapGold(s)}</b>`,
     );
     expect(JSON.stringify(s)).toBe(before);
+  });
+  it("omits rift filling on old maps without rifts", () => {
+    const s = newGame(0, 0);
+    s.level = 18;
+    s.geography = 3;
+    const view = levelUpPanel(s, "town");
+    expect(view).not.toContain(IMPROVEMENTS.riftFill.name);
+    expect(view).toContain(IMPROVEMENTS.doubleStrength.name);
   });
   it("explains the prerequisite and skips a fully researched item from an older save", () => {
     const s = demoGrowth(10);

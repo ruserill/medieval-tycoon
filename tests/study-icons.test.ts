@@ -44,7 +44,7 @@ describe("council emblems", () => {
     for (const key of keys) {
       const level =
         key === "gemStrength" ? GEM_STRENGTH_LEVEL : IMPROVEMENTS[key].level;
-      const available = key !== "dailySkips" && key !== "riftFill" && level <= RELEASE_LEVEL;
+      const available = key !== "dailySkips" && level <= RELEASE_LEVEL;
       expect(menu.includes(studyIcon(key)), key).toBe(available);
       if (available)
         expect(levelUpPanel({ ...state, level }, "town")).toContain(

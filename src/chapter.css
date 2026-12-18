@@ -19,18 +19,6 @@
   column-gap: 4px;
 }
 #app #route-guide :is(#cancel-road, #road-remove) { flex-shrink: 0; }
-@media (max-height: 530px) {
-  #app .game-layout.routing:not(.overview) #route-guide:has(#road-surface:not([hidden])) {
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 2px;
-    padding-block: 3px;
-    @media (min-width: 536px) { max-width: min(45vw, 260px); }
-  }
-  #app #route-guide:has(#road-surface:not([hidden])) #route-info {
-    flex-basis: 100%; order: 2;
-  }
-}
 #app #route-guide #route-info .cost { white-space: nowrap; }
 #app .soil-work {
   display: grid;
@@ -39,6 +27,30 @@
   margin-block: 4px 8px;
 }
 #app .soil-work small { line-height: 1.15; }
+#app .soil-work #reclaim-ground { min-height: 44px; }
+@media (max-height: 480px) {
+  #app .game-layout.demo.demo-rifts .journal {
+    inset: 40px auto auto 8px;
+    width: fit-content;
+    transform: none;
+  }
+  #app .game-layout.demo.demo-rifts .journal .quest-card {
+    margin: 0;
+    padding: 5px;
+    width: fit-content;
+  }
+  #app .game-layout.demo.demo-rifts .demo-nav {
+    display: flex;
+    gap: 4px;
+  }
+  #app .game-layout.demo.demo-rifts .demo-nav .secondary {
+    width: auto;
+    min-width: 46px;
+    min-height: 32px;
+    padding: 4px;
+  }
+  #app .game-layout.demo.demo-rifts .demo-nav .icon { display: none; }
+}
 #app :is(#pave-route, #reclaim-ground) {
   display: flex;
   width: 100%;

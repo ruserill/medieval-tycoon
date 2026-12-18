@@ -18,15 +18,18 @@ import { chestLimit } from "./finds.ts";
 import { findArt, lootItems } from "./find-ui.ts";
 import {
   AD_SLOTS,
+  INCOME_GEMS,
+  INCOME_TICKS,
   SKIP_PACKS,
   SIDE_LIMIT,
   isMerchant,
   isLimited,
   type RewardId,
 } from "./reward-data.ts";
-import { rewardQuote, type RewardQuote, type Granted } from "./rewards.ts";
+import { incomeOffer, rewardQuote, type IncomePurchase, type RewardQuote, type Granted } from "./rewards.ts";
 import {
   resourceImage,
+  minutesSeconds,
   number,
   rateNumber,
   resourceNames,
@@ -43,12 +46,9 @@ const timer = (until: number) => `<time data-rotation="${until}"></time>`;
 export function showTimers(root: HTMLElement, now: number) {
   let expired = false;
   root.querySelectorAll<HTMLTimeElement>("[data-rotation]").forEach((el) => {
-    const seconds = Math.max(
-      0,
-      Math.ceil((Number(el.dataset.rotation) - now) / 1000),
-    );
-    if (!seconds) expired = true;
-    const label = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const remaining = Number(el.dataset.rotation) - now;
+    if (remaining <= 0) expired = true;
+    const label = minutesSeconds(remaining);
     if (el.textContent !== label) el.textContent = label;
   });
   return expired;
@@ -89,14 +89,51 @@ function rewardLine(s: State, q: RewardQuote) {
   return `<article class="offer-line">
     <div class="find-symbol">${glyph(id)}</div>
     <div><strong>${q.title}</strong>
-      <div class="offer-loot">${items || (id === 15 ? "×3 к доходу и сбору ресурсов на 5 минут" : id === 7 ? "Исследуйте, чтобы открыть" : q.detail.split(".")[0])}</div>
+      <div class="offer-loot">${items || (id === 15 ? `×3 на ${INCOME_TICKS[3]} начисления` : id === 7 ? "Исследуйте, чтобы открыть" : q.detail.split(".")[0])}</div>
       <small>${status}</small>
     </div>
     <button class="primary" data-watch="${id}" aria-label="Просмотр · ${q.title}" ${error ? "disabled" : ""}><i class="play-mark" aria-hidden="true"></i><span>Смотреть</span></button>
   </article>`;
 }
 
-export function rewardList(s: State, now: number) {
+// A purchase is a separate action. Never label it as a view or allow
+// an ad skip to pay for it.
+function incomeLine(s: State, now: number, lastTick: number) {
+  const offer = incomeOffer(s, now, lastTick);
+  if (!offer || offer.phase === "ready" || offer.phase === "blocked") return;
+  const active = offer.phase === "active";
+  const factor = active ? offer.factor : 5;
+  const status = active ? "Действует · " + timer(offer.until)
+    : offer.phase === "paid" ? "Покупок осталось · " + offer.left : "На сегодня всё";
+  return `<article class="offer-line">
+    <div class="find-symbol">${glyph(15)}</div>
+    <div><strong>Доход ×${factor}</strong>
+      <div class="offer-loot">${factor === 5 ? INCOME_TICKS[5] + " начислений" : INCOME_TICKS[3] + " начисления"}</div>
+      <small>${status}</small>
+    </div>
+    ${offer.phase === "paid" ? `<button class="primary" data-buy-income aria-label="Доход ×5 за ${INCOME_GEMS} гемов">${resourceImage("gems")}${INCOME_GEMS}</button>` : ""}
+  </article>`;
+}
+
+export function incomeDialog(s: State, offer: IncomePurchase) {
+  const after = number(s.gems.balance - INCOME_GEMS);
+  const balance = s.gems.balance < 100_000_000
+    ? number(s.gems.balance) + " → " + after
+    : "Остаток · " + after;
+  return `<section class="income-purchase">
+    <h2 id="income-title">Доход ×5</h2>
+    <strong>${INCOME_TICKS[5]} начислений · около 6 минут</strong>
+    <p>В пять раз больше золота, еды, древесины и камня. Вне игры таймер идёт, доход обычный.</p>
+    <div class="income-balance">${resourceImage("gems", "Гемы")} ${balance}</div>
+    <small>Покупок осталось сегодня · ${offer.left}</small>
+    <div class="watch-actions">
+      <button class="primary" id="income-confirm">Купить за ${INCOME_GEMS} гемов</button>
+      <button class="secondary" id="income-cancel">Отмена</button>
+    </div>
+  </section>`;
+}
+
+export function rewardList(s: State, now: number, lastTick = now) {
   const info = stats(s),
     r = s.rewards;
   let side = "";
@@ -113,7 +150,9 @@ export function rewardList(s: State, now: number) {
         : "сегодня " + r.merchant + " из " + SIDE_LIMIT
     }</p>`;
   }
-  return `${side}<div class="reward-list">${([14, 17, 15, 23] as const).map((id) => rewardLine(s, rewardQuote(s, id, now, {}, info))).join("")}</div>
+  return `${side}<div class="reward-list">${([14, 17, 15, 23] as const).map((id) =>
+    (id === 15 ? incomeLine(s, now, lastTick) : undefined) ??
+    rewardLine(s, rewardQuote(s, id, now, {}, info))).join("")}</div>
     <p class="find-note">Просмотры тестовые. Лимиты обновляются в полночь по UTC.</p>
     ${
       s.level >= 8
@@ -183,12 +222,13 @@ export function findCabinet(
   rewards: boolean,
   now: number,
   page: number,
+  lastTick = now,
 ) {
   return `<section class="find-cabinet">
     <header>${findArt("chest-open")}<div><div class="eyebrow">ДНЕВНИК РАЗВЕДКИ</div><h2>Находки</h2></div></header>
     <nav><button data-cabinet="finds" aria-pressed="${!rewards}">На карте</button>
     <button data-cabinet="rewards" aria-pressed="${rewards}">За просмотр</button></nav>
-    ${rewards ? rewardList(s, now) : siteList(s, page)}
+    ${rewards ? rewardList(s, now, lastTick) : siteList(s, page)}
   </section>`;
 }
 

@@ -106,19 +106,19 @@ describe("sites for four neighbouring stone quarries", () => {
     }
   });
   it("keeps sparse version 2 saves exact and round trips the new placements", () => {
-    for (const version of [2, 3, 4] as const) {
+    for (const version of [2, 3, 4, 5] as const) {
       const s = seedValley(0, 35, version);
       expect(applyTownLots(s, townLots(newGame(0, 35)))).toBe(true);
       s.explored = 4;
       addChunk(s, chunkId(30, -29));
       const saved = serialize(s);
       const copy = parseSave(saved)!;
-      expect(copy.geography).toBe(version);
+      expect(copy.geography).toBe(version === 4 ? 5 : version);
       expect(copy.tiles.map((t) => t.terrain)).toEqual(
         s.tiles.map((t) => t.terrain),
       );
       expect(
-        parseSave(JSON.stringify({ ...JSON.parse(saved), geography: 5 })),
+        parseSave(JSON.stringify({ ...JSON.parse(saved), geography: 6 })),
       ).toBeNull();
     }
   });

@@ -14,7 +14,7 @@ async function show(page: Page, route = "") {
 }
 const rows = async (page: Page) =>
   page
-    .locator("#resources-list button:visible")
+    .locator("#resources-list button[data-resource]:visible")
     .evaluateAll((buttons) =>
       buttons.map((b) => b.getAttribute("data-resource")),
     );
@@ -113,6 +113,7 @@ test("currency badges stay outside the stock list, which supports the keyboard a
 }) => {
   const unlocked = newGame(now, 7);
   unlocked.level = 3;
+  unlocked.resources.gold = 5_149_852;
   await page.addInitScript(
     ([k, raw]) => localStorage.setItem(k, raw),
     [SAVE_KEY, serialize(unlocked)],
@@ -120,7 +121,9 @@ test("currency badges stay outside the stock list, which supports the keyboard a
   await show(page);
   const initial = await save(page);
   await expect(page.locator("#gems-card")).toBeVisible();
-  await expect(page.locator("button.gold")).toBeVisible();
+  await expect(page.locator("#gold-card")).toBeVisible();
+  await expect(page.locator("#gold")).toHaveText("5 149 852");
+  await expect(page.locator("#gold-income")).toBeVisible();
   await expect(page.locator("#supply-heading")).toBeHidden();
   await expect(page.locator("#food-warning")).toBeHidden();
   await expect(page.locator("#gift-ready")).toBeHidden();
@@ -129,6 +132,7 @@ test("currency badges stay outside the stock list, which supports the keyboard a
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("button.population")).toBeFocused();
   expect(await rows(page)).toEqual(["population", "strength", "lands"]);
+  await expect(list(page).locator("#income-boost")).toBeHidden();
   await page.keyboard.press("End");
   await expect(page.locator("#land-count")).toBeFocused();
   await page.keyboard.press("Escape");
@@ -140,7 +144,7 @@ test("currency badges stay outside the stock list, which supports the keyboard a
   await expect(page.locator("#gem-balance")).toHaveText("10");
   await page.locator("#modal-close").click();
   await drawer(page);
-  await page.locator("button.gold").click();
+  await page.locator("#gold-card").click();
   await expect(list(page)).toBeHidden();
   await expect(page.locator("#modal-body")).toContainText("Золото");
   expect(await save(page)).toBe(initial);
@@ -340,7 +344,7 @@ test("a paid forest tier needs confirmation and raises gold but preserves sawmil
 
 });
 
-test("stock and currency controls line up without clipping on small phones and wide screens", async ({
+test("stock and currency controls line up without clipping on small phones and wide screens", { tag: "@layout" }, async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -362,6 +366,9 @@ test("stock and currency controls line up without clipping on small phones and w
   await expect(page.locator("#tile-kicker")).toContainText("УРОВЕНЬ 249");
   await expect(page.locator("#upgrade")).toHaveCount(0);
   await drawer(page);
+  const boost = list(page).locator("button#income-boost");
+  await expect(boost).toBeVisible();
+  await expect(boost).not.toHaveAttribute("data-resource");
   expect(await rows(page)).toEqual([
     "food",
     "wood",
@@ -389,13 +396,19 @@ test("stock and currency controls line up without clipping on small phones and w
     [375, 667],
     [390, 844],
     [455, 760],
+    [500, 292],
     [536, 680],
+    [568, 320],
     [760, 400],
     [768, 1024],
+    [770, 313],
+    [844, 390],
     [1080, 720],
+    [1280, 720],
     [1440, 900],
   ]) {
     await page.setViewportSize({ width, height });
+    await boost.scrollIntoViewIfNeeded();
     await expect
       .poll(
         () =>
@@ -404,12 +417,12 @@ test("stock and currency controls line up without clipping on small phones and w
             const controls = [
               ".topbar .brand",
               "#gems-card",
-              "button.gold",
-              "#quick-strength",
+              "#gold-card",
+              "#charge-action",
+              "#gold-income",
               "#resources-toggle",
               "#climate-overview [data-climate=smoke]",
               "#climate-overview [data-climate=heat]",
-              "#help",
             ]
               .map(el)
               .filter((e) => e.clientWidth > 0);
@@ -441,8 +454,10 @@ test("stock and currency controls line up without clipping on small phones and w
               panel.scrollWidth > panel.clientWidth + 1
             )
               problems.push("panel");
+            if (box.bottom + 6 > el(".bottom-bar").getBoundingClientRect().top)
+              problems.push("panel touches navigation");
             const lines = Array.from(
-              panel.querySelectorAll<HTMLButtonElement>("button:not([hidden])"),
+              panel.querySelectorAll<HTMLButtonElement>("button[data-resource]:not([hidden])"),
             ).filter(line => line.offsetWidth);
             const center = (box: DOMRect) => box.left + box.width / 2;
             const base = center(lines[0].querySelector("img")!.getBoundingClientRect());
@@ -460,6 +475,25 @@ test("stock and currency controls line up without clipping on small phones and w
                 line.scrollWidth > line.clientWidth + 1
               )
                 problems.push(line.dataset.resource!);
+            }
+            const boost = el("#income-boost");
+            const button = boost.getBoundingClientRect();
+            const hit = document.elementFromPoint(center(button), button.top + button.height / 2);
+            if (
+              button.top < el('[data-resource="clay"]').getBoundingClientRect().bottom ||
+              button.bottom > el("#climate-summary").getBoundingClientRect().top ||
+              button.top < box.top || button.bottom > box.bottom ||
+              button.left < box.left || button.right > box.right ||
+              !boost.contains(hit)
+            ) problems.push("income boost position");
+            for (const part of [boost, ...boost.querySelectorAll<HTMLElement>("*")]) {
+              const rect = part.getBoundingClientRect();
+              if (!rect.width) continue;
+              if (
+                rect.left < button.left || rect.right > button.right ||
+                rect.top < button.top || rect.bottom > button.bottom ||
+                (part.clientWidth && part.scrollWidth > part.clientWidth + 1)
+              ) problems.push("income boost clipping " + part.className);
             }
             return problems;
           }),
@@ -532,7 +566,9 @@ test("the level-up preview fits a narrow phone, shows real art and leaves the ac
   ).toBeTruthy();
   await ok.click();
   await expect(page.locator("#modal")).toBeHidden();
+  await page.locator("#settings").click();
   await page.locator("#help").click();
+  await expect(page.locator("dialog .help-title h2")).toHaveText("Как играть");
   await expect(page.locator("#modal-close")).toBeVisible();
   await expect(page.locator("#modal")).not.toHaveAttribute(
     "aria-labelledby",

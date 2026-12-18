@@ -67,12 +67,12 @@ export function roadTexture(scene: Phaser.Scene, s: State, t: Tile, mask: number
   return name;
 }
 
-// Existing inspector code reads one complete canvas by key. Composite the
-// actual junction over the same grass tile as the original dirt-road card.
-export function pavingCard(scene: Phaser.Scene, s: State, t: Tile & Surface) {
-  if (!t.paved) return;
-  if (t.building === "bridge") return bridgeTexture(t);
-  if (t.building !== "road" || !scene.textures?.exists("grass0")) return;
+// The inspector must update its ground even when irrigation leaves the
+// junction and paving unchanged.
+export function pavingCard(scene: Phaser.Scene, s: State, t: Tile & Surface, ground = "grass0") {
+  if (!t.paved && ground === "grass0") return;
+  if (t.building === "bridge" && t.paved) return bridgeTexture(t);
+  if (t.building !== "road" || !scene.textures?.exists(ground)) return;
   let mask = 0;
   for (const [i, [dx, dy]] of directions.entries()) {
     const n = getTile(s, t.x + dx, t.y + dy);
@@ -80,12 +80,12 @@ export function pavingCard(scene: Phaser.Scene, s: State, t: Tile & Surface) {
       mask |= 1 << i;
   }
   const key = roadTexture(scene, s, t, mask);
-  const name = "paved-road-" + key;
+  const name = ground === "grass0" ? "paved-road-" + key : ground + "-" + key;
   if (!scene.textures.exists(name)) {
     staticTexture(scene.textures, name, 100, 58, (c) => {
-      for (const layer of ["grass0", key]) {
-        const canvas = scene.textures.get(layer).getSourceImage() as HTMLCanvasElement;
-        c.drawImage(canvas, 0, 0);
+      for (const layer of [ground, key]) {
+        const source = scene.textures.get(layer).getSourceImage() as CanvasImageSource;
+        c.drawImage(source, 0, 0);
       }
     }).setFilter(nearest);
   }

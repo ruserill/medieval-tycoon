@@ -56,7 +56,7 @@
     4px 0 #753013;
 }
 
-#app .topbar :is(.resource.gold, #gems-card, #resources-toggle),
+#app .topbar :is(.resource.gold, #gold-income, #gems-card, #resources-toggle),
 #app .header-actions .icon-button,
 #app .tool,
 #app .map-controls .icon-button,
@@ -71,7 +71,7 @@
   box-shadow: var(--plaque-shadow);
   text-shadow: var(--touch-drop);
 }
-#app .topbar :is(.resource.gold, #gems-card) {
+#app .topbar :is(.resource.gold, #gold-income, #gems-card) {
   background: linear-gradient(#331911, #4a2718);
   color: #ffdf72;
   box-shadow:
@@ -87,7 +87,7 @@
     inset 0 -2px #894690,
     0 2px #af6238;
 }
-#app .topbar :is(.resource.gold, #gems-card, #resources-toggle) img {
+#app .topbar :is(.resource.gold, #gold-income, #gems-card, #resources-toggle) img {
   filter: drop-shadow(0 2px #271217);
 }
 #app .topbar #resources-toggle[aria-expanded="true"],
@@ -556,7 +556,7 @@
 }
 #app
   dialog
-  :is(.gem-power, .gem-confirm, .alternate-gems:enabled, .study-balance) {
+  :is(.gem-confirm, .alternate-gems:enabled, .study-balance) {
   color: #492656;
   background: linear-gradient(#fff4fc, #f1defb);
   border-color: #a46bb1;
@@ -576,7 +576,7 @@
 #app dialog .alternate-gems:enabled:is(:hover, :focus-visible) {
   background: #fff9ff;
 }
-#app dialog :is(.gem-ranks > *, .gem-progress, .study-gems) {
+#app dialog :is(.gem-progress, .study-gems) {
   border-radius: 3px;
 }
 #app dialog .gem-amount #gem-balance,

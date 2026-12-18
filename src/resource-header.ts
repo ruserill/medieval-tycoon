@@ -1,4 +1,13 @@
-import { boostedIncome } from "./reward-data.ts";
+import {
+  AD_SLOTS,
+  INCOME_GEMS,
+  INCOME_TICKS,
+  boostedIncome,
+  incomeMultiplier,
+  merchantPower,
+} from "./reward-data.ts";
+import { incomeOffer } from "./rewards.ts";
+import { chargeIcon } from "./store-ui";
 import {
   MATERIAL_NAME,
   MATERIALS,
@@ -8,6 +17,7 @@ import {
 } from "./levels";
 import {
   capacity,
+  chargePower,
   foodReserve,
   RELEASE_LEVEL,
   SMOKE_LEVEL,
@@ -29,6 +39,7 @@ import {
   resourceNames,
   resourceHeading,
   resourceImage,
+  minutesSeconds,
   abbreviated,
   number,
   rateNumber,
@@ -37,6 +48,8 @@ import {
 type ResourcePanel =
   | keyof typeof resourceNames
   | Material
+  | "boost"
+  | "paid-income"
   | "lands"
   | "gems"
   | "strength"
@@ -63,14 +76,17 @@ export function resourceHeader() {
   return `<div class="resources" aria-label="Ресурсы королевства">
    <button id="gems-card" data-resource="gems" aria-haspopup="dialog" hidden>
       ${resourceImage("gems")}
-      <span><strong id="gems"></strong><small id="gem-note">Казна</small></span>
+      <strong id="gems"></strong>
       <b id="gift-ready" aria-hidden="true" hidden></b>
    </button>
-   <button id="gold-card" class="resource gold" data-resource="gold" aria-haspopup="dialog">${resourceImage("gold")}
-    <span><strong id="gold"></strong><small id="gold-rate"></small></span>
+   <button id="gold-card" class="resource gold" data-resource="gold" aria-haspopup="dialog">
+      ${resourceImage("gold")}<strong id="gold"></strong>
    </button>
-   <button id="quick-strength" aria-haspopup="dialog">
-      ${resourceImage("strength")}<strong id="hud-strength"></strong>
+   <button id="charge-action" type="button" aria-pressed="false" hidden>
+      ${chargeIcon}<strong id="charge-count"></strong>
+   </button>
+   <button id="gold-income" class="resource" data-resource="gold" aria-haspopup="dialog">
+      <span id="gold-rate"><strong id="gold-gain"></strong>${resourceImage("gold")} <small>/ ${TICK_SECONDS} с<span>ек</span></small></span>
    </button>
    <div class="resources-picker">
      <button id="resources-toggle" aria-expanded="false" aria-controls="resources-list">
@@ -82,6 +98,10 @@ export function resourceHeader() {
       ${rows}
       <button data-resource="clay" aria-haspopup="dialog" hidden><span class="goods-name">Глина</span>
         <strong id="clay"></strong>${resourceImage("clay", "", true)}</button>
+      <button id="income-boost" type="button" class="primary" aria-haspopup="dialog" hidden>
+        <strong><i class="play-mark" aria-hidden="true"></i><span id="boost-label">Доход ×3</span></strong>
+        <span class="boost-meta">${resourceImage("gems")}<span class="boost-note"></span></span>
+      </button>
       <div id="climate-summary" hidden>
         <div class="supply-heading"><span>Долина</span><span id="climate-effect"></span></div>
         <button data-resource="smoke" aria-haspopup="dialog">
@@ -158,18 +178,33 @@ export function clayPanel(state: State) {
     </div></section>`;
 }
 
-const rate = (n: number) =>
-  "+" +
-  (n >= 10000 ? abbreviated(n) : rateNumber(n)) +
-  " / " +
-  TICK_SECONDS +
-  " сек";
+const rateValue = (n: number) => "+" + (n >= 10000 ? abbreviated(n) : rateNumber(n));
+const period = ` / ${TICK_SECONDS} сек`;
+
+export function incomeBoostView(s: State, now: number, lastTick: number) {
+  const offer = incomeOffer(s, now, lastTick);
+  if (!offer) return;
+  switch (offer.phase) {
+    case "ready":
+      return { phase: "ready", factor: 3, note: `${INCOME_TICKS[3]} начисления · ${offer.left}/${AD_SLOTS[15].limit}` };
+    case "active":
+      return { phase: "active", factor: offer.factor, note: "Действует · " + minutesSeconds(offer.until - now) };
+    case "paid":
+      return { phase: "paid", factor: 5, note: `${INCOME_GEMS} · ${INCOME_TICKS[5]} начислений` };
+    case "spent":
+      return { phase: "blocked", factor: 5, note: "На сегодня всё" };
+    case "blocked":
+      return { phase: "blocked", factor: 3, note: offer.error + (offer.until ? " · " + minutesSeconds(offer.until - now) : "") };
+  }
+}
 
 export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
   const resources = document.querySelector<HTMLElement>(".resources")!;
   const picker = resources.querySelector<HTMLElement>(".resources-picker")!;
   const toggle = picker.querySelector<HTMLButtonElement>("#resources-toggle")!;
   const list = picker.querySelector<HTMLElement>("#resources-list")!;
+  const boost = list.querySelector<HTMLButtonElement>("#income-boost")!;
+  const boostNote = boost.querySelector<HTMLElement>(".boost-note")!;
   const setOpen = (open: boolean) => {
     if (open === !list.hidden) return;
     list.hidden = !open;
@@ -177,19 +212,16 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     if (open) list.scrollTop = 0;
   };
   toggle.addEventListener("click", () => setOpen(list.hidden));
-  resources.querySelector("#quick-strength")!.addEventListener("click", () => {
-    setOpen(false);
-    choose("strength");
-  });
   resources.addEventListener("click", (e) => {
     const button = (e.target as Element).closest<HTMLButtonElement>(
-      "button[data-resource]",
+      "button[data-resource], #income-boost",
     );
-    if (!button || button.hidden) return;
+    if (!button || button.hidden || button.disabled) return;
     if (!list.hidden) {
       setOpen(false);
       if (list.contains(button)) toggle.focus({ preventScroll: true });
     }
+    if (button === boost) return choose(boost.dataset.phase === "paid" ? "paid-income" : "boost");
     choose(button.dataset.resource as ResourcePanel);
   });
   const outside = (e: Event) => {
@@ -230,9 +262,9 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     options[next].focus();
   });
 
-  // Six digits fit in portrait too. Keep precision stable through rotation
-  // without measuring layout or waiting for the next game tick.
-  const compact = (n: number) => n < 1_000_000 ? number(n) : abbreviated(n);
+  // Keep the labels stable through rotation. The balance has its own button.
+  const compact = (n: number, threshold = 1_000_000) =>
+    n < threshold ? number(n) : abbreviated(n, true);
   const elements = new Map(
     Array.from(
       resources.querySelectorAll<HTMLElement>("[id]"),
@@ -248,7 +280,21 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
   const text = (element: HTMLElement, value: string) => {
     if (element.textContent !== value) element.textContent = value;
   };
-  return (state: State, info: ReturnType<typeof stats>) => {
+  const renderBoost = (state: State, now: number, lastTick: number) => {
+    const view = incomeBoostView(state, now, lastTick);
+    if (boost.hidden !== !view) boost.hidden = !view;
+    if (!view) return;
+    if (boost.dataset.phase !== view.phase) boost.dataset.phase = view.phase;
+    const disabled = view.phase !== "ready" && view.phase !== "paid";
+    if (boost.disabled !== disabled) boost.disabled = disabled;
+    const name = "Доход ×" + view.factor;
+    text(el("boost-label"), name);
+    text(boostNote, view.note);
+    label(boost, name + " · " + (view.phase === "paid"
+      ? `${INCOME_GEMS} гемов за ${INCOME_TICKS[5]} начислений`
+      : view.note));
+  };
+  const renderResources = (state: State, info: ReturnType<typeof stats>) => {
     const climate = info.climate;
     const show = state.level >= SMOKE_LEVEL;
     const penalty = show && climate.effect < 0;
@@ -285,22 +331,33 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     const gems = el("gems-card");
     gems.hidden = !!state.powerTrial;
     const ready = rewardReady(state, "daily") || rewardReady(state, "active");
-    gems.classList.toggle("reward-ready", ready);
     text(el("gems"), compact(state.gems.balance));
     el("gift-ready").hidden = !ready;
-    text(el("gem-note"), ready ? "Награда" : "Казна");
     label(
       gems,
       "Гемы · " +
         number(state.gems.balance) +
-        (ready ? " · Забрать награду" : " · Королевская казна"),
+        (ready ? " · Забрать награду" : " · Магазин гемов"),
     );
+    const charge = el("charge-action");
+    charge.hidden = !!state.powerTrial;
+    const merchant = !state.chargeMode && !!state.rewards?.clicks;
+    const count = merchant ? state.rewards!.clicks : state.gems.charges;
+    const factor = merchant ? merchantPower(state) : chargePower(state);
+    const active = merchant || !!state.chargeMode;
+    if (charge.getAttribute("aria-pressed") !== String(active))
+      charge.setAttribute("aria-pressed", String(active));
+    text(el("charge-count"), abbreviated(count, true));
+    resources.classList.toggle("long-balances", state.gems.balance >= 10_000 || count >= 10_000);
+    label(charge, merchant
+      ? `Усиленные нажатия ×${factor} · Осталось ${number(count)}`
+      : count
+        ? `${active ? "Выключить" : "Включить"} супернажатия ×${factor} · Осталось ${number(count)}`
+        : `Супернажатия ×${factor} · Зарядов нет. Как получить`);
     text(el("land-value"), number(state.explored));
     const power = strength(state);
     text(el("strength"), String(power));
-    text(el("hud-strength"), String(power));
     label(el("strength-card"), "Сила клика " + power);
-    label(el("quick-strength"), "Сила клика " + power);
     const hasClay = state.improvements.earthworks > 0 || state.clay > 0;
     el("supply-heading").hidden = state.level < UNLOCK.farm && !hasClay;
     text(
@@ -317,14 +374,23 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     );
     for (const id of ["gold", "food", "wood"] as const) {
       const n = state.resources[id];
-      const gain = rate(boostedIncome(state, info.income[id]));
+      const income = boostedIncome(state, info.income[id]);
+      const amount = rateValue(income);
+      const gain = amount + period;
       const button = el(id).closest("button")!;
       button.hidden =
         (id === "food" && state.level < UNLOCK.farm) ||
         (id === "wood" && state.level < UNLOCK.lumber);
       if (button.hidden) continue;
-      text(el(id), id === "gold" ? compact(n) : abbreviated(n));
-      text(el(id + "-rate"), gain);
+      text(el(id), id === "gold" ? compact(n, 10_000_000) : abbreviated(n));
+      if (id === "gold") {
+        text(el("gold-gain"), amount);
+        const exact = income >= 10000 ? "+" + rateNumber(income) + period : gain;
+        const factor = incomeMultiplier(state);
+        const rate = el("gold-income");
+        rate.classList.toggle("boosted", factor > 1);
+        label(rate, "Доход золота" + (factor > 1 ? " ×" + factor : "") + " · " + exact);
+      } else text(el(id + "-rate"), gain);
       let limit = "";
       if (id === "food" && state.level <= RELEASE_LEVEL) {
         const reserve = foodReserve(state, info.income.food);
@@ -359,7 +425,7 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
       const value = state.materials[id],
         gain = boostedIncome(state, info.materialIncome[id]);
       text(el(id), abbreviated(value));
-      text(el(id + "-rate"), rate(gain));
+      text(el(id + "-rate"), rateValue(gain) + period);
       if (id === "stone") {
         const cap = stoneCapacity(state, info);
         text(el("stone-limit"), abbreviated(cap));
@@ -380,4 +446,5 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
       );
     }
   };
+  return { renderResources, renderBoost };
 }

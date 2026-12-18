@@ -97,7 +97,13 @@ export function bindShortfall(
     },
     true,
   );
-  document.addEventListener("close", hide, true);
+  // Dialog close events are queued. A quick tap can already have opened
+  // a new notice on the map by the time the menu's event is delivered.
+  document.addEventListener("close", (event) => {
+    const owner = note.parentElement;
+    if (owner instanceof HTMLDialogElement && event.target === owner && !owner.open)
+      hide();
+  }, true);
   document.addEventListener("scroll", hide, true);
   window.addEventListener("resize", hide);
   return show;

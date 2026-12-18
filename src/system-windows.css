@@ -1,7 +1,7 @@
 #app #modal:has(.system-title) {
   padding: 5px;
-  max-height: calc(100dvh - 24px);
-  width: min(478px, calc(100vw - 20px));
+  max-height: calc(var(--safe-height) - 24px);
+  width: min(478px, calc(var(--safe-width) - 20px));
   scroll-padding-top: 68px;
   scrollbar-width: thin;
 }
@@ -49,7 +49,7 @@
 #app #modal .system-title h2 {
   margin: 0;
   color: #fff1c8;
-  font: 800 clamp(19px, 5vw, 25px) / 1.1 var(--title);
+  font: 800 clamp(19px, 5vw, 25px) / 1.34 var(--title);
   text-shadow: 0 2px #351410;
 }
 #app #modal .system-title + ol {
@@ -75,6 +75,16 @@
 #app #modal .save-files {
   margin: 12px;
 }
+#app #modal .system-settings #help {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0 0 12px;
+}
+#app #modal .system-settings #help img { width: 22px; height: 22px; }
 #app #modal .switch-list {
   border: 1px solid #cf9857;
   border-radius: 5px;
@@ -233,7 +243,7 @@
 @media (max-height: 430px) {
   #app #modal:has(.mine-comparison) {
     padding: 9px 14px 12px;
-    max-height: calc(100dvh - 14px);
+    max-height: calc(var(--safe-height) - 14px);
   }
   #app #modal:has(.mine-comparison) :is(p, .clear-buttons, .decoration-offer) {
     margin: 5px 0 0;
@@ -259,29 +269,5 @@
     min-height: 36px;
     margin: 0;
     padding-block: 4px;
-  }
-}
-@media (max-height: 530px) and (min-width: 536px) {
-  #app .game-layout.routing:not(.overview) #route-guide {
-    left: 7px;
-    top: 50px;
-    transform: none;
-    max-width: min(36vw, 270px);
-    padding: 3px 5px 3px 9px;
-    gap: 4px;
-    font-size: 11px;
-  }
-  #app .game-layout.routing:not(.overview) #route-info {
-    white-space: normal;
-    line-height: 1.2;
-  }
-  #app .game-layout.routing .inspector:not(.collapsed) #tile-description {
-    display: none;
-  }
-  #app .game-layout.routing:not(.overview) .inspector:not(.collapsed) {
-    width: min(250px, 36vw);
-  }
-  #app .game-layout.routing:not(.overview) .inspector .inspector-body {
-    padding: 5px 8px;
   }
 }

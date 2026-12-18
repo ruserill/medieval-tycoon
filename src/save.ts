@@ -74,6 +74,7 @@ import {
   tileIndex,
 } from "./game.ts";
 import { restoreSoil } from "./soil.ts";
+import { restorePreRiftLand, upgradeRiftLand } from "./rift-upgrade.ts";
 
 import { saveTerrain, unpackTerrain } from "./chart-save.ts";
 import { readJournal, validFind } from "./find-data.ts";
@@ -406,6 +407,7 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         return null;
       for (const id of data.chunks) if (!addChunk(s, id, true)) return null;
     }
+    if (!restorePreRiftLand(s, data.preRiftLand)) return null;
     if (data.towns !== undefined && (!sparse || !applyTownLots(s, data.towns)))
       return null;
     if (
@@ -454,7 +456,7 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         return null;
       s.banner = data.banner;
     }
-    for (const key of ["bellsMuted", "animationsOff", "savePower"] as const) {
+    for (const key of ["bellsMuted", "animationsOff", "savePower", "fillRiftsOnPlanting"] as const) {
       if (data[key] === undefined) continue;
       if (data[key] !== true) return null;
       s[key] = true;
@@ -728,7 +730,8 @@ function loadKingdom(raw: string, upgradeTime?: number) {
   const blocked = needsUpgrade
     ? expandSettlements(state, productionLand(state)).filter((t) => t.revealed)
     : [];
-  return { state, needsBackup: needsUpgrade || uncovered, blocked };
+  const addedRifts = upgradeRiftLand(state);
+  return { state, needsBackup: needsUpgrade || uncovered || addedRifts, blocked };
 }
 
 export function parseSave(raw: string) {

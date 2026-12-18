@@ -1,4 +1,5 @@
 import { isGemSite } from "./world.ts";
+import { soilAt, type Soil } from "./soil.ts";
 import type { Biome } from "./realms.ts";
 import {
   type State,
@@ -31,6 +32,14 @@ export function atlasFrame(s: State, global: boolean) {
   };
 }
 
+const soils: Record<Soil, string> = {
+  sand: "#f5bd4b",
+  desert: "#d27546",
+  swamp: "#1d5553",
+  rockSwamp: "#8a8391",
+  smallRift: "#764533",
+  largeRift: "#442335",
+};
 const regions: Partial<Record<Biome, string>> = {
   sand: "#e8be72",
   marsh: "#6e9a76",
@@ -51,6 +60,12 @@ const palette = {
   water: "#4786ac",
   vein: "#e6b23d",
 };
+
+function terrainColor(t: Tile) {
+  const soil = soilAt(t);
+  if (soil) return soils[soil];
+  return (t.biome && regions[t.biome]) || palette[t.terrain];
+}
 
 // Bake the atlas into one small texture. At the world scale even a single
 // pixel may represent several cells. Never draw unrevealed terrain or towns.
@@ -122,7 +137,7 @@ export function paintAtlas(
             ? "#ac6043"
             : isGemSite(t)
               ? "#bb66fc"
-              : (t.biome && regions[t.biome]) || palette[t.terrain];
+              : terrainColor(t);
     ctx.fillRect(t.x - 0.54, t.y - 0.54, 1.08, 1.08);
   }
   ctx.restore();

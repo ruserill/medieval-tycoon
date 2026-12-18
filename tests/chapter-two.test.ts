@@ -153,17 +153,13 @@ describe("ordinary kingdom in chapter two", () => {
 });
 
 describe("research and supply", () => {
-  it("hides unavailable rifts, retains 20 types and 52 ranks, and uses the actual price of each rank",()=>{
-    const s = demoGrowth(23);
+  it("shows all 21 chapter studies and the actual price for each of the 53 ranks",()=>{
+    const s = newGame(0, 0);
+    s.level = 23;
     const menu=improvementsMenu(s);
     let count=0,total=0;
     for(const [id,spec] of Object.entries(CHAPTER_STUDIES)){
       const key=id as keyof typeof CHAPTER_STUDIES;
-      if (key==="riftFill") {
-        expect(menu).not.toContain('data-study="riftFill"');
-        expect(buyImprovement(s,key,"gems")).toBeTruthy();
-        continue;
-      }
       expect(menu).toContain('data-study="'+key+'"');
       count++;total+=spec.max;
       for(let rank=0;rank<spec.max;rank++) {
@@ -173,14 +169,13 @@ describe("research and supply", () => {
         expect(offer.gemPrice).toBe(spec.gems[rank]??0);
       }
     }
-    expect([count,total]).toEqual([20,52]);
+    expect([count,total]).toEqual([21,53]);
   });
   it("checks ranks, prerequisites, and strength in the correct order",()=>{
     const s = newGame(100,25);
     s.level=20;
     expect(researchLock(s,"stoneStorage")).toContain("0 / 3");
     s.improvements.dailySkips=1;
-    s.improvements.riftFill=1;
     expect(researchLock(s,"stoneStorage")).toContain("0 / 3");
     s.gems.rank=3;
     expect(researchLock(s,"stoneStorage")).toBeNull();

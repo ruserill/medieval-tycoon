@@ -1,3 +1,4 @@
+import { useMapShortcut } from "./map-shortcuts";
 import { test, expect, type Page } from "@playwright/test";
 import { getTile, stats, classicValley, type State, area } from "../src/game";
 import { demoGrowth } from "../src/demo";
@@ -20,6 +21,9 @@ async function open(page: Page, s: State) {
     [SAVE_KEY, raw],
   );
   await page.goto("/");
+  await waitForMap(page);
+}
+async function waitForMap(page: Page) {
   await expect(page.locator("#tile-image")).toHaveAttribute(
     "src",
     /^data:image/,
@@ -79,7 +83,7 @@ test("the selected road start is retained while cancelling tree clearance on a b
   const s = river();
   getTile(s, 0, 3)!.terrain = "forest";
   await open(page, s);
-  await page.locator("[data-tool=road]").tap();
+  await useMapShortcut(page, "road", "tap");
   await tap(page, 0, 1);
   await tap(page, 0, 2);
   await expect(page.locator("[data-bridge]")).toHaveCount(1);
@@ -116,7 +120,7 @@ test("deselection dismisses both the card and the castle journal without consumi
   await tap(page, 1, 1);
   await expect(page.locator(".inspector")).toBeHidden();
 });
-test("settlement controls fit after rotating, a free specialty persists and the main upgrade spends once", async ({
+test("settlement controls fit after rotating, a free specialty persists and the main upgrade spends once", { tag: "@layout" }, async ({
   page,
 }) => {
   const s = demoGrowth(11);
@@ -181,7 +185,7 @@ test("settlement controls fit after rotating, a free specialty persists and the 
               )
                 broken.push("covered " + q);
             }
-            for (const t of document.querySelectorAll(".map-tools .tool")) {
+            for (const t of document.querySelectorAll("#clear-tool")) {
               const b = t.getBoundingClientRect();
               if (
                 !t.contains(
@@ -211,10 +215,7 @@ test("settlement controls fit after rotating, a free specialty persists and the 
   expect(result.resources.gold).toBe(88000);
   expect(getTile(result, 0, 4)).toMatchObject({ rank: 10, specialty: "gold" });
   await page.reload();
-  await expect(page.locator("#tile-image")).toHaveAttribute(
-    "src",
-    /^data:image/,
-  );
+  await waitForMap(page);
   await page.locator("#game").focus();
   for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
   await expect(page.locator("#specialty")).toContainText("Торговцы");

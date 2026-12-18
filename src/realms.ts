@@ -1,7 +1,8 @@
 import type { Tile } from "./world.ts";
 import { bogAtSea, hillOdds, mountainOdds, terrainBand } from "./biome-zones.ts";
 import { hillGroups } from "./hill-groups.ts";
-import { sample } from "./frontier.ts";
+import { landmarkRoll, sample } from "./frontier.ts";
+import { townZone } from "./find-zones.ts";
 import { WORLD_RADIUS, chunkId, tileIndex } from "./regions.ts";
 
 // Coordinates in this module are always world coordinates. Geography is
@@ -234,8 +235,8 @@ function zone(kind: Zone, x: number, y: number) {
 }
 // A sparse save regenerates unseen land from this version, including at a
 // chart seam. Old kingdoms retain their original banks and crossings.
-export type Geography = 1 | 2 | 3 | 4;
-export const CURRENT_GEOGRAPHY: Geography = 4;
+export type Geography = 1 | 2 | 3 | 4 | 5;
+export const CURRENT_GEOGRAPHY: Geography = 5;
 function legacyRiver(x: number, y: number) {
   // Crossings north of the manor and to the south-west of the first road.
   const north =
@@ -517,11 +518,11 @@ let hillSeed: number | undefined;
 let hillVersion: Geography | undefined;
 const groups = new Map<number, ReturnType<typeof hillGroups>>();
 
-export function generateTile(
+function groundBeforeRifts(
   seed: number,
   x: number,
   y: number,
-  geography: Geography = CURRENT_GEOGRAPHY,
+  geography: Geography,
 ): Tile {
   const tile = baseTile(seed, x, y, geography);
   if (geography >= 2 && tile.biome === "river" && openMouth(seed, x, y, geography))
@@ -556,6 +557,39 @@ export function generateTile(
   const replacement = layout.get(tileIndex(x, y));
   if (replacement) Object.assign(tile, replacement);
   return tile;
+}
+
+// BIOMES_GENERATION §6. The second roll selects the size of an existing
+// rift, not a second chance to create one. One roll per coordinate and seed.
+export function riftRoll(seed: number, x: number, y: number) {
+  const d = Math.abs(x) + Math.abs(y);
+  if (d < 46) return;
+  const chance = x < 0 && y > 0 ? 0.045 * Math.abs((d - 200) * 0.012) : 0.01;
+  if (sample(x, y, seed ^ 1101) / 2 ** 32 >= chance) return;
+  return d >= 66 && sample(x, y, seed ^ 1102) / 2 ** 32 < (5 + 0.05 * d) / 100
+    ? "largeRift" : "smallRift";
+}
+
+export function generateTile(
+  seed: number,
+  x: number,
+  y: number,
+  geography: Geography = CURRENT_GEOGRAPHY,
+): Tile {
+  // Keep the entire v4 relief and its hill clusters stable. Only ordinary
+  // open ground and the late random sand/desert rolls can give way to a rift.
+  const t = groundBeforeRifts(seed, x, y, geography >= 4 ? 4 : geography);
+  if (geography < 5 || t.terrain !== "grass" ||
+      (t.biome !== "meadow" && t.biome !== "island" && t.biome !== "fjord" && t.biome !== "sand"))
+    return t;
+  const soil = riftRoll(seed, x, y);
+  if (!soil) return t;
+  const id = tileIndex(x, y);
+  if (fixedYards.has(id) || marketLand.has(id) || terrainBand(id) ||
+      townZone(t) || landmarkRoll(x, y)) return t;
+  t.biome = "meadow";
+  t.soil = soil;
+  return t;
 }
 
 // Only a former gold roll can give natural grass in the downs biome.

@@ -27,6 +27,7 @@ import {
 } from "./find-data.ts";
 import { sample } from "./frontier.ts";
 import { richChestSite, townZone } from "./find-zones.ts";
+import { riftPlot } from "./soil.ts";
 
 export type FindReceipt = {
   id: Find;
@@ -71,7 +72,7 @@ function near(s: State, kind: Find, x: number, y: number) {
         Math.abs(distance(t) - d) > 3
       )
         continue;
-      if (t.terrain !== (water ? "water" : "grass")) continue;
+      if (riftPlot(t) || t.terrain !== (water ? "water" : "grass")) continue;
       const score =
         50 * Math.abs(distance(t) - d) +
         10 * (Math.abs(t.x - x) + Math.abs(t.y - y)) +
@@ -86,7 +87,7 @@ function near(s: State, kind: Find, x: number, y: number) {
   // wheat or on a plot where a player has started paying for exploration.
   if (!best && kind === "monument") {
     for (const t of s.tiles) {
-      if (t.terrain !== "grass" || distance(t) < 6 || onApproach(t)) continue;
+      if (t.terrain !== "grass" || riftPlot(t) || distance(t) < 6 || onApproach(t)) continue;
       const score = Math.abs(t.x - x) + Math.abs(t.y - y);
       if (score < bestScore && free(s, t)) {
         best = t;
@@ -153,6 +154,8 @@ function randomSite(s: State, t: Tile): Find | undefined {
   const d = distance(t);
   if (d <= 15 || !free(s, t)) return;
   if (richChestSite(t) && !isGemSite(t)) return "chest-rich";
+  // A chest can sit over an unrevealed rift. Wreckage and ruins cannot.
+  if (riftPlot(t)) return;
   if (t.terrain === "water") {
     const wrecks = wreckDistance(s, t);
     if (wrecks <= 1 && die(s, t, 50, 1, 100) <= 95) return "wreck-ship";

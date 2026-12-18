@@ -93,6 +93,7 @@ import {
   towerDiscovery,
   regionAt,
   fertile,
+  soilAt,
   lostSite,
   towerRadius,
   type RuinSight,
@@ -251,6 +252,15 @@ function protectBuilding(img: Phaser.GameObjects.Image, art: LabelObstacle[]) {
       bottom: dy + b.bottom * img.scaleY,
     });
 }
+
+const soilArt = Object.entries(import.meta.glob<string>([
+  "./soil-art/*.png", "./rift-art/R01-small-*.png", "./rift-art/R02-large-*.png",
+], {
+  query: "?inline",
+  import: "default",
+  eager: true,
+})).map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1, -4), url] as const);
+
 export class ValleyScene extends Phaser.Scene {
   private world?: Phaser.GameObjects.Container;
   private ruins = new Map<Tile, RuinSight>();
@@ -365,6 +375,7 @@ export class ValleyScene extends Phaser.Scene {
       center: Pick<Tile, "x" | "y">;
       zoom?: number;
       fitWidth?: number;
+      keepVisible?: boolean;
     },
     private readonly compareTowns = false,
   ) {
@@ -374,6 +385,7 @@ export class ValleyScene extends Phaser.Scene {
 
   preload() {
     preloadPaving(this);
+    for (const [key, url] of soilArt) this.load.image(key, url);
     this.load.image("bridge-m04", bridgeMap);
     this.load.image("wood-store-c01", woodStoreMap);
     this.load.image("crane-amber", craneAmber);
@@ -471,6 +483,22 @@ export class ValleyScene extends Phaser.Scene {
     }
     makeCraftTextures(this, register);
     makeBiomeTextures(this);
+    for (const [key] of soilArt)
+      this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    // Keep the artist's 100×58 cutout on the matching meadow, before
+    // borders and selection. The inspector uses the very same texture.
+    for (const [soil, sheet] of [["smallRift", "R01-small"], ["largeRift", "R02-large"]]) {
+      for (let i = 0; i < 3; i++) {
+        const key = "land-" + soil + "-" + i;
+        if (this.textures.exists(key)) continue;
+        const ground = this.textures.get("land-meadow" + i).getSourceImage();
+        const overlay = this.textures.get(sheet + "-" + i).getSourceImage();
+        staticTexture(this.textures, key, 100, 58, (c) => {
+          c.drawImage(ground as CanvasImageSource, 0, 0);
+          c.drawImage(overlay as CanvasImageSource, 0, 0);
+        }).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+    }
     this.world = this.add.container();
     this.cameras.main.setBackgroundColor("#e8eddf");
     this.normalZoom = this.startingZoom();
@@ -819,6 +847,28 @@ export class ValleyScene extends Phaser.Scene {
         ((p.y - camera.worldView.y) * camera.zoom * rect.height) /
           camera.height,
     };
+  }
+  // Keep the selected diamond just above the bottom card. A card on a
+  // wide screen leaves the rest of the map available on both sides.
+  public keepPlotVisible(panel: DOMRectReadOnly) {
+    if (!this.selected || this.overview || !panel.width ||
+        (this.initialView && !this.initialView.keepVisible)) return;
+    const cam = this.cameras.main;
+    const frame = this.game.canvas.getBoundingClientRect();
+    if (!frame.width || !frame.height) return;
+    const sx = cam.zoom * frame.width / cam.width;
+    const sy = cam.zoom * frame.height / cam.height;
+    const { x, y } = this.tileAnchor(this.selected);
+    if (x < frame.left || y < frame.top || x > frame.right || y > frame.bottom) return;
+    const radius = isTownCentre(townCentre(this.state(), this.selected)) ? 2 : 1;
+    const bottom = y + H * sy * radius + 8;
+    if (x + W * sx * radius <= panel.left || bottom <= panel.top ||
+        x - W * sx * radius >= panel.right || y - H * sy * radius >= panel.bottom) return;
+    const shift = Math.min(bottom - panel.top, y - frame.top - 8);
+    if (shift <= 0) return;
+    cam.scrollY += shift / sy;
+    cam.preRender();
+    this.requestFrame?.();
   }
   public focusOn(t: Tile) {
     this.stopHold();
@@ -1427,7 +1477,7 @@ export class ValleyScene extends Phaser.Scene {
       let texture =
         t.terrain !== "grass"
           ? t.terrain
-          : Math.abs(t.x * 3 + t.y) % 4 === 0
+          : !soilAt(t) && Math.abs(t.x * 3 + t.y) % 4 === 0
             ? "meadow"
             : "";
       if (t.building) texture = t.building === "road" ? "" : t.building;

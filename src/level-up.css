@@ -1,7 +1,7 @@
 /* The banner and the single acknowledgement button stay in view, even
    when the new buildings and studies need more than one screen. */
 #app #modal:has(.level-up) {
-  width: min(530px, calc(100vw - 30px));
+  width: min(530px, calc(var(--safe-width) - 30px));
   max-width: none;
   max-height: none;
   padding: 0;
@@ -19,7 +19,7 @@
   --item-size: 42px;
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 50px);
+  max-height: calc(var(--safe-height) - 50px);
   color: var(--ink);
   font: 500 14px/1.28 var(--body);
   font-variant-numeric: tabular-nums;
@@ -389,7 +389,7 @@
 @media (max-width: 370px), (max-height: 680px) {
   #app #modal .level-up {
     --town-size: 87px;
-    max-height: calc(100dvh - 32px);
+    max-height: calc(var(--safe-height) - 32px);
     .level-scroll {
       padding-inline: 11px;
     }

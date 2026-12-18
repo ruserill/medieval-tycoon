@@ -1,8 +1,7 @@
-import type { settleOffline } from "./save";
+import { returnChange, type Receipt } from "./return-report";
 import { UNLOCK, type Resource } from "./game";
 import { number, resourceImage, resourceNames } from "./goods-ui";
 
-export type Receipt = ReturnType<typeof settleOffline>["receipt"];
 export const RETURN_NOTICE_SECONDS = 60;
 
 // Use the actual time away for the first column and the payable part
@@ -15,29 +14,29 @@ function duration(seconds: number) {
 }
 
 function change(receipt: Receipt, resource: Resource | "stone") {
-  const a = resource === "stone" ? receipt.stone?.before : receipt.before[resource];
-  const b = resource === "stone" ? receipt.stone?.after : receipt.after[resource];
-  if (a === undefined || b === undefined) return "";
-  if (
-    a === b &&
-    resource !== "gold" &&
-    !(resource === "food" && receipt.harvests)
-  )
+  const { before, after, gain } = returnChange(receipt, resource);
+  if (!gain && resource !== "gold" && !(resource === "food" && receipt.harvests))
     return "";
-  // As in the resource bar, first take the spendable part of each
-  // balance. Rounding the change alone can disagree by one whole item.
-  const units = Math.abs(Math.floor(b) - Math.floor(a));
-  const delta = units || a === b ? number(units) : "&lt;1";
-  const sign = b > a ? "+" : "";
+  // For a single interval the spendable balances are the same as in the HUD.
+  const single = before !== undefined && after !== undefined;
+  const units = single
+    ? Math.abs(Math.floor(after) - Math.floor(before))
+    : Math.floor(Math.abs(gain));
+  const delta = units || !gain ? number(units) : "&lt;1";
+  const detail = single
+    ? `<small>${number(before)} <span aria-hidden="true">→</span> ${number(after)}</small>`
+    : resource === "gold" && "periods" in receipt
+      ? `<small>Перерывов в игре · ${number(receipt.periods)}</small>`
+      : "";
   return `<li data-gain="${resource}">
     ${resourceImage(resource)}
-    <div>${resource === "stone" ? "Камень" : resourceNames[resource]}<small>${number(a)} <span aria-hidden="true">→</span> ${number(b)}</small></div>
-    <strong class="${b < a ? "loss" : "gain"}">${sign}${b < a ? "0" : delta}</strong>
+    <div>${resource === "stone" ? "Камень" : resourceNames[resource]}${detail}</div>
+    <strong class="${gain < 0 ? "loss" : "gain"}">${gain > 0 ? "+" : ""}${gain < 0 ? "0" : delta}</strong>
   </li>`;
 }
 
 export function homecoming(receipt: Receipt, bonus = false) {
-  const { level, rate, decay, away, seconds, before, after } = receipt;
+  const { level, rate, decay, away, seconds } = receipt;
   const food = level >= UNLOCK.farm;
   return `<section class="homecoming">
     <div class="return-picture"><h2 id="return-title">С возвращением!</h2></div>
@@ -53,7 +52,7 @@ export function homecoming(receipt: Receipt, bonus = false) {
         ${level >= UNLOCK.lumber ? change(receipt, "wood") : ""}
         ${change(receipt, "stone")}
       </ul>
-      ${food && receipt.harvests ? `<p>Сборов урожая · ${receipt.harvests}. ${after.food < before.food ? `Порча (${decay === 1 ? "1" : "4,5–5,5"}% запаса еды) превысила урожай.` : "Каждый сбор даёт полный урожай."}</p>` : ""}
+      ${food && receipt.harvests ? `<p>Сборов урожая · ${receipt.harvests}. ${returnChange(receipt, "food").gain < 0 ? `Порча (${decay === 1 ? "1" : "4,5–5,5"}% запаса еды) превысила урожай.` : "Каждый сбор даёт полный урожай."}</p>` : ""}
       <div class="return-buttons">
         ${bonus ? '<button data-watch="16" type="button" class="secondary"><i class="play-mark" aria-hidden="true"></i>+50% к награде</button>' : ""}
         <button id="return-ok" type="button" class="primary">Продолжить</button>

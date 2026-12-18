@@ -21,6 +21,7 @@ import {
   improvementIds,
   researchLock,
   residents,
+  studyVisible,
   tapGold,
   townGold,
   towerRadius,
@@ -43,7 +44,7 @@ function studies(s: State) {
     const row = IMPROVEMENTS[id];
     if (
       row.level !== s.level ||
-      id === "dailySkips" || id === "riftFill" ||
+      !studyVisible(s, id) ||
       s.improvements[id] >= row.max
     )
       continue;
@@ -62,7 +63,7 @@ function studies(s: State) {
     entries.push({
       study: "gemStrength",
       name: "Самоцветная кирка",
-      detail: `+${GEM_STRENGTH_STEP} к силе клика. Доступна в казне.`,
+      detail: `+${GEM_STRENGTH_STEP} к силе клика за ранг. Откройте «Улучшения».`,
     });
   return entries;
 }
@@ -167,7 +168,7 @@ export function levelUpPanel(s: State, townArt: string) {
     additions.push({
       key: "gems",
       name: "Подарок дня",
-      detail: "Забирайте ежедневный подарок в казне.",
+      detail: "Забирайте подарок в магазине на вкладке «Гемы».",
     });
   for (const [rank, forest] of Object.entries(FORESTS)) {
     if (rank === "1" || forest.unlock !== level) continue;

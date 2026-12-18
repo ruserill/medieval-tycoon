@@ -46,6 +46,10 @@ export const detailedRate = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 4,
 }).format;
 export const number = (n: number) => wholeRate.format(Math.floor(n));
+export function minutesSeconds(ms: number) {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
 // Tiny changes (e.g. a house lowering income) must not read as zero.
 export const rateNumber = (n: number) =>
   n && Math.abs(n) < 0.5 ? (n < 0 ? "−<1" : "<1") : wholeRate.format(n);
@@ -66,13 +70,17 @@ export function resourceHeading(symbol: string, label: string, value: string) {
     <div><div class="eyebrow">${label}</div><h2 class="resource-total ${size}">${value}</h2></div>
   </header>`;
 }
-export function abbreviated(n: number) {
+export function abbreviated(n: number, compact = false) {
   const suffixes = ["", "к", "М", "млрд", "трлн", "квдр"];
   if (n < 10000) return number(n);
   let scale = Math.min(suffixes.length - 1, Math.floor(Math.log10(n) / 3));
   // Keep the smaller unit for amounts such as 1 500к. Never round a
   // spendable balance up to the price of an unaffordable purchase.
   const unit = 1000 ** scale;
+  // The HUD has room for seven glyphs per balance. Use «1,2трлн»
+  // instead of «1 234млрд». Truncate here too, never round up.
+  if (compact && scale >= 4 && n >= unit && n < 10 * unit)
+    return String(Math.floor(n / (unit / 10)) / 10).replace(".", ",") + suffixes[scale];
   if (n < 10 * unit && n % unit) scale--;
   return number(n / 1000 ** scale) + suffixes[scale];
 }
@@ -134,7 +142,7 @@ export function paymentAttrs(
     : "disabled";
   return `${attrs} data-shortfall='${JSON.stringify(price)}'`;
 }
-export function amount(cost: Price, state?: State) {
+export function amount(cost: Price, state?: State, exact = false) {
   const gems = cost.gems
     ? `<span class="cost gem-price ${state && state.gems.balance < cost.gems ? "short" : ""}" aria-label="Гемы ${number(cost.gems)}" title="Гемы">${resourceImage("gems")}${number(cost.gems)}</span>`
     : "";
@@ -144,7 +152,7 @@ export function amount(cost: Price, state?: State) {
       .map((r) => {
         const n = cost[r]!;
         const label = names[r] + " " + number(n);
-        return `<span class="cost ${state && onHand(state, r) < n ? "short" : ""}" aria-label="${label}" title="${label}">${resourceImage(r)}${n < 1e6 ? number(n) : abbreviated(n)}</span>`;
+        return `<span class="cost ${state && onHand(state, r) < n ? "short" : ""}" aria-label="${label}" title="${label}">${resourceImage(r)}${exact || n < 1e6 ? number(n) : abbreviated(n)}</span>`;
       })
       .join("")
   );

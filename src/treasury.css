@@ -24,12 +24,9 @@ dialog:has(.treasury) {
   font: inherit;
   color: #7a428d;
 }
-.gem-tabs,
-.gem-ranks {
+.gem-tabs {
   display: flex;
   gap: 4px;
-}
-.gem-tabs {
   background: #e8ebdd;
   border-radius: 11px;
   padding: 4px;
@@ -56,72 +53,20 @@ dialog:has(.treasury) {
 .gem-tabs button:hover:not([aria-pressed="true"]) {
   background: #f9f8ef;
 }
-.gem-power {
-  border-radius: 12px;
-  background: linear-gradient(115deg, #ece1f4, #f6eff5);
-  color: #583765;
-  padding: 14px;
-  border: 1px solid #e3cce4;
-}
-.gem-power > :first-child,
 .gem-row {
+  padding: 13px 0;
+  border-bottom: 1px solid #dedfcc;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-.gem-power > :first-child > img {
-  width: 40px;
-  height: 40px;
-}
-.gem-power > :first-child > div {
-  flex: 1;
-}
-.gem-power p,
 .treasury-note,
 .treasury .treasury-note {
   font-size: 12px;
   margin: 7px 0 0;
   line-height: 1.4;
   color: #695a72;
-}
-.gem-power > div:first-child p {
-  margin-top: 3px;
-}
-.gem-power small {
-  display: block;
-  font-size: 9px;
-  letter-spacing: 1.5px;
-  margin-bottom: 3px;
-}
-.gem-ranks {
-  margin: 12px 0 0;
-}
-.gem-ranks span {
-  display: grid;
-  place-items: center;
-  padding: 2px 0;
-  flex: 1;
-  border-radius: 5px;
-  background: #e1cfe5;
-  color: #69437d;
-  font-size: 11px;
-  font-weight: 600;
-}
-.gem-ranks .next {
-  color: white;
-  background: #824a94;
-}
-.gem-ranks .owned {
-  background: #dec5e7;
-}
-.gem-ranks svg {
-  width: 14px;
-  height: 14px;
-}
-.gem-row {
-  padding: 13px 0;
-  border-bottom: 1px solid #dedfcc;
 }
 .gem-row strong {
   display: flex;
@@ -135,8 +80,7 @@ dialog:has(.treasury) {
   font-size: 12px;
   color: #61745b;
 }
-.gem-row > svg,
-.gem-power > div:first-child > svg {
+.gem-row > svg {
   color: #42884d;
   margin-right: 8px;
 }
@@ -283,18 +227,10 @@ dialog:has(.treasury) {
   .gem-tabs {
     margin: 12px 0 8px;
   }
-  .gem-power {
-    padding: 10px;
-  }
-  .gem-power > :first-child > img {
-    width: 32px;
-    height: 32px;
-  }
   .gem-row {
     padding: 10px 0;
     gap: 6px;
   }
-  .gem-power p,
   .gem-row small {
     font-size: 11px;
   }
@@ -312,14 +248,8 @@ dialog:has(.treasury) {
     padding: 4px;
     font-size: 14px;
   }
-  .gem-ranks {
-    margin-top: 7px;
-  }
 }
 @media (max-width: 360px) {
-  .gem-power > :first-child > img {
-    display: none;
-  }
   dialog:has(.treasury) {
     padding: 14px 12px;
   }

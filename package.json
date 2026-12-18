@@ -19,7 +19,9 @@
     "profile:mobile": "node scripts/profile-mobile.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "test": "vitest run tests",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:layout": "playwright test --grep @layout --reporter=dot",
+    "test:qa": "playwright test --grep \"@qa|@layout\" --reporter=dot"
   },
   "dependencies": {
     "fflate": "0.8.2",

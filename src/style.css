@@ -56,7 +56,15 @@ a {
   flex-shrink: 0;
 }
 #app {
+  /* The canvas and HUD share the same usable rectangle. The bottom
+     navigation already includes the gesture inset in its own padding. */
+  --safe-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  --safe-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
   height: 100dvh;
+  /* The header and reward dialogs respond to the same usable game area,
+     including a rotation while a native dialog is open. */
+  container: valley / size;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1026,7 +1034,7 @@ a {
   text-align: center;
 }
 #toast:not(.visible),
-#app:has(#toast.visible) .map-instructions {
+#app:has(#toast.visible, #resources-toggle[aria-expanded="true"]) .map-instructions {
   visibility: hidden;
 }
 #toast.visible {
@@ -1034,8 +1042,10 @@ a {
   transform: translate(-50%, 0);
 }
 dialog {
-  width: min(490px, calc(100vw - 32px));
-  max-height: 85dvh;
+  /* Native modal dialogs live in the top layer outside the HUD padding. */
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  width: min(490px, calc(var(--safe-width) - 32px));
+  max-height: min(85dvh, var(--safe-height) - 20px);
   border: 1px solid #d8ddc8;
   background: #fcfaf0;
   border-radius: 17px;
@@ -2412,21 +2422,6 @@ dialog:has(.clear-buttons) p {
   .neighbours {
     --side: 14px;
   }
-  .inspector:has(.production-panel):not(.collapsed) .inspector-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    padding: 7px 12px;
-    column-gap: 5px;
-  }
-  .inspector:has(.production-panel) #tile-title {
-    grid-column: 1/-1;
-  }
-  .inspector:has(.production-panel) #tile-action {
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-  }
   .inspector:has(.production-panel) .action-hint {
     display: none;
   }
@@ -2543,7 +2538,7 @@ dialog:has(.clear-buttons) p {
   }
   dialog:has(.granary) {
     padding: 22px;
-    max-height: 92dvh;
+    max-height: min(92dvh, var(--safe-height) - 16px);
   }
   .granary .resource-heading img {
     width: 48px;
@@ -2689,7 +2684,7 @@ dialog:has(.clear-buttons) p {
 @media (max-width: 470px), (max-height: 700px) {
   dialog:has(#land-total) {
     padding: 18px;
-    max-height: 92dvh;
+    max-height: min(92dvh, var(--safe-height) - 16px);
   }
   dialog:has(#land-total) .resource-heading .resource-symbol {
     width: 48px;
@@ -2708,7 +2703,7 @@ dialog:has(.clear-buttons) p {
   }
   dialog:has(.clear-buttons) {
     padding: 18px;
-    max-height: 92dvh;
+    max-height: min(92dvh, var(--safe-height) - 16px);
   }
   dialog:has(.clear-buttons) .eyebrow {
     letter-spacing: 1px;

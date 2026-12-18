@@ -1,41 +1,45 @@
-/* Map actions stay available while the selected plot changes. */
-#app .map-tools {
+/* Keep demolition separate from the close target. Their centres align
+   with the same control inset (3px frame, 5px inner gap) at any width. */
+#app .plot-dock #clear-tool {
   position: absolute;
-  z-index: 2;
-  left: 12px;
-  top: 62px;
-  display: grid;
-  gap: 5px;
-  grid-template-columns: 58px;
-  pointer-events: none;
-}
-#app .map-tools .tool {
+  bottom: calc(100% + 10px);
+  right: 0;
   pointer-events: auto;
   display: flex;
-  padding: 3px 1px 5px;
-  min-height: 54px;
-  border-radius: 6px;
-  flex-direction: column;
-  justify-content: center;
+  padding: 2px 0 4px;
+  min-height: 44px;
+  width: calc(var(--control) + 16px);
+  gap: 1px;
   align-items: center;
-  gap: 2px;
-  width: 100%;
-  min-width: 0;
+  justify-content: center;
+  flex-direction: column;
+  border-radius: 6px;
+  & .tool-pic { width: 24px; height: 24px; }
+  & strong { font: 700 11px/1.1 var(--body); }
 }
-#app .map-tools .tool strong {
-  text-align: center;
-  font: 700 11px/1.1 var(--body);
-  white-space: nowrap;
+#app .plot-dock:has(.inspector[hidden]) #clear-tool { bottom: 0; }
+#app #modal .map-shortcuts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: none;
+  gap: 5px;
+  margin-bottom: 12px;
+  & .tool {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 66px;
+    padding: 4px 1px 5px;
+    gap: 2px;
+  }
+  & .tool-pic { width: 26px; height: 26px; }
+  & strong, & b { font: 700 13px/1.1 var(--body); }
+  & small { font: 600 10px/1.1 var(--body); }
 }
-#app .map-tools .tool small,
-#app .overview .map-tools {
-  display: none;
-}
-#app .map-tools .tool .tool-pic {
-  width: 29px;
-  height: 29px;
-}
-#app .map-tools .tool[data-tool="clear"].active {
+#app #clear-tool.active {
   border-color: #441f1a;
   background: linear-gradient(
     #ef7441 0 10%,
@@ -109,22 +113,9 @@
   }
 }
 @media (min-width: 761px) and (min-height: 531px) {
-  /* Leave room for the tool row when the chronicle needs to scroll.
-     Each visible button owns one track, including optional finds. */
   #app .game-layout:not(.overview) .journal:not([hidden]) {
-    max-height: calc(100% - var(--gap) - 82px);
-  }
-  #app .journal:not([hidden]) ~ .world .map-tools {
-    top: auto;
-    bottom: 10px;
     left: var(--gap);
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: 55px;
-  }
-  /* The five tools beside an open chronicle occupy up to 295 px. */
-  #app .journal:not([hidden]) ~ .world .map-instructions {
-    max-width: calc(100% - 2 * (305px + var(--gap)));
+    max-height: calc(100% - var(--plot-height, 0px) - 36px);
   }
 }
 @media (max-width: 760px), (max-height: 530px) {
@@ -150,37 +141,20 @@
   #app .bottom-bar .tool small {
     display: none;
   }
-  #app .map-tools {
-    left: 7px;
-    top: 52px;
-    grid-template-columns: 48px;
-    gap: 4px;
-  }
-  #app .map-tools .tool {
-    min-height: 46px;
-    padding: 2px 0 4px;
-  }
-  #app .map-tools .tool .tool-pic {
-    width: 24px;
-    height: 24px;
-  }
-  #app .map-tools .tool strong {
-    font-size: 10px;
-  }
-  #app .map-tools .tool:disabled .tool-pic:after {
-    width: 11px;
-    height: 11px;
-  }
 }
 @media (max-width: 760px) and (min-height: 531px) {
   #app .game-layout .journal:not([hidden]) {
-    left: 62px;
-    max-width: calc(100% - 72px);
+    left: 9px;
+    max-width: calc(100% - 18px);
+  }
+  #app .game-layout:not(.overview, .demo) .journal:not([hidden]):has(#quest-toggle) {
+    max-height: min(265px, calc(100% - var(--plot-height, 0px) - 72px));
+    overflow: auto;
   }
   #app .game-layout.routing:not(.overview) #route-guide {
-    left: 61px;
+    left: 9px;
     transform: none;
-    max-width: calc(100% - 69px);
+    max-width: calc(100% - 18px);
   }
 }
 @media (max-width: 535px) {
@@ -211,19 +185,6 @@
     gap: 5px;
     padding: 3px 1px 4px;
   }
-  #app .map-tools {
-    top: auto;
-    bottom: 6px;
-    grid-template-columns: repeat(4, 42px);
-  }
-  #app .map-tools .tool {
-    min-height: 38px;
-    height: 38px;
-    padding: 2px;
-  }
-  #app .map-tools .tool strong {
-    display: none;
-  }
   #app .bottom-bar .tool .tool-pic {
     width: 23px;
     height: 23px;
@@ -232,9 +193,29 @@
     font-size: 11px;
   }
 }
-@media (max-height: 530px) and (max-width: 535px) {
+@media (max-height: 530px) and (max-width: 454px) {
   #app .bottom-bar .tool {
     min-height: 47px;
     gap: 2px;
   }
+}
+@media (min-width: 455px) and (max-height: 440px) {
+  #app .topbar {
+    --bar-height: 39px;
+    --control: 30px;
+    --currency-icon: 21px;
+    --units: 14px;
+    padding-block: 2px 7px;
+  }
+  #app .topbar .brand .crest { width: 29px; height: 29px; }
+  #app .topbar .income-meter { height: 4px; }
+  #app .bottom-bar { padding: 4px 6px max(5px, env(safe-area-inset-bottom)); }
+  #app .bottom-bar .tool {
+    flex-direction: row;
+    min-height: 32px;
+    gap: 5px;
+    padding: 2px 1px 4px;
+  }
+  #app .bottom-bar .tool .tool-pic { width: 21px; height: 21px; }
+  #app .tool#settings img { transform: none; }
 }

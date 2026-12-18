@@ -75,7 +75,7 @@ function checkout(q: Quote, s: State) {
     <div class="pack-contents">${contents(q, true)}</div>
     ${q.doubled ? `<p>В сумму входит бонус +${number(item.gems)} гемов.</p>` : ""}
     ${q.gold ? `<p>Золото за ${number(item.multiple)} циклов по базовому доходу.</p>` : ""}
-    ${q.charges ? `<p>Включите супернажатия в казне. Множитель силы ×${chargePower(s)}.</p>` : ""}
+    ${q.charges ? `<p>Включите супернажатия ×${chargePower(s)} в верхней панели рядом с золотом.</p>` : ""}
     <p class="test-price">Цена в игре <b>${euros(q.cents)}</b>${q.expires ? " · " + timer(q.expires) : ""}</p>
     ${simulated}
     <div class="checkout-actions"><button type="button" id="cancel-pack" class="secondary">Отмена</button>
@@ -97,7 +97,7 @@ function thanks(award: Award) {
       <div class="award-purse">${resourceImage(symbol)}<strong ${q.gems ? 'id="gem-balance"' : ""} data-to="${total}" data-from="${total - incoming}">${rateNumber(total)}</strong></div>
     </div>
     <div class="pack-contents" role="status">${contents(q, true)}</div>
-    <p>Начислено в казну. Деньги не списаны.</p>
+    <p>Награда получена. Деньги не списаны.</p>
     <button class="primary" type="button" id="award-continue">В магазин</button>
     <button class="secondary" type="button" id="award-done">К игре</button>
   </section>`;

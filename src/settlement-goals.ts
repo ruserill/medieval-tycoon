@@ -2,12 +2,18 @@ import type { economy } from "./economy.ts";
 import { area, isTownCentre, type Tile, type State } from "./world.ts";
 import { CHAPTER_RADIUS, isNaturePlot, nearbyTask } from "./town-scope.ts";
 import { unlockAt } from "./levels.ts";
+import { improvementIds, type Improvement } from "./balance.ts";
 import type { Goal } from "./game.ts";
 
+// Older maps have no rifts. Daily skips are an external entitlement.
+export function studyVisible(s: State, id: Improvement) {
+  return id !== "dailySkips" && (id !== "riftFill" || (s.geography ?? 1) >= 4);
+}
+
 export function studyRanks(s: State) {
-  // Hidden studies retained from an older playtest never qualify as paid ranks.
-  const { dailySkips, riftFill, ...visible } = s.improvements;
-  return Object.values(visible).reduce((a, b) => a + b, s.gems.rank);
+  return improvementIds.reduce(
+    (sum, id) => sum + (studyVisible(s, id) ? s.improvements[id] : 0), s.gems.rank,
+  );
 }
 
 // Ordinary world, CHAPTER_2_REQUIREMENTS.md. Local checks and parity

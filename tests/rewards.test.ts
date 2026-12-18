@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoTowns, demoFor } from "../src/demo";
+import { demoTowns, demoFor, demoGrowth } from "../src/demo";
 import {
   newGame,
   advance,
@@ -15,13 +15,16 @@ import {
   returnBonus,
   rewardQuote,
   finishReward,
+  buyIncome,
+  incomeOffer,
   buySkips,
   declineMerchant,
   refreshMerchant,
   sideCooldown,
   goldForAd,
 } from "../src/rewards";
-import { newBook, boostedIncome } from "../src/reward-data";
+import { newBook, boostedIncome, readBook } from "../src/reward-data";
+import { incomeBoostView } from "../src/resource-header";
 import { DAY_MS, startGemDay } from "../src/gems";
 import { newJournal } from "../src/find-data";
 import { pendingChests } from "../src/finds";
@@ -184,7 +187,7 @@ describe("добровольные просмотры", () => {
     expect(reveal(s, getTile(s, 0, -10)!)).toBeNull();
     expect(r.clicks).toBe(98);
   });
-  it("считает ровно пять минут, включая неполный первый цикл, и не утраивает офлайн", () => {
+  it("включает неполный первый цикл в 34 начисления и не утраивает офлайн", () => {
     const now = 1000,
       s = newGame(now, 7);
     s.level = 4;
@@ -192,11 +195,11 @@ describe("добровольные просмотры", () => {
     const base = stats(s).income.gold;
     expect(finishReward(s, rewardQuote(s, 15, now), now)).toBeTruthy();
     expect(boostedIncome(s, base)).toBe(base * 3);
-    expect(rewardQuote(s, 15, now + 1199999).error).toBeTruthy();
-    expect(rewardQuote(s, 15, now + 1200000).error).toBeFalsy();
     const copy = parseSave(serialize(s))!;
     expect(advance(s, 354).gold).toBe((34 * 3 + 6) * base);
     expect(s.rewards?.incomeMs).toBe(0);
+    expect(rewardQuote(s, 15, now + 1199999).error).toBeTruthy();
+    expect(rewardQuote(s, 15, now + 1200000).error).toBeFalsy();
     const split = advance(copy, 60).gold + advance(copy, 294).gold;
     expect(split).toBe((34 * 3 + 6) * base);
     const saved = newGame(now, 7);
@@ -204,6 +207,27 @@ describe("добровольные просмотры", () => {
     newBook(saved).incomeMs = 300000;
     expect(advance(saved, 360, true).gold).toBe(base * 4);
     expect(saved.rewards?.incomeMs).toBe(0);
+  });
+  it("показывает действующий ×3 до конца четвёртого просмотра и сохраняет перерыв через полночь", () => {
+    const now = Date.UTC(2026, 11, 12, 23, 53);
+    const s = newGame(now, 7);
+    s.level = 3;
+    expect(incomeBoostView(s, now, now)).toBeUndefined();
+    s.level = 4;
+    expect(incomeBoostView(s, now - DAY_MS, now)?.phase).toBe("blocked");
+    const book = newBook(s);
+    book.counters[15] = 3;
+    expect(incomeBoostView(s, now, now)?.note).toBe("34 начисления · 1/4");
+    expect(finishReward(s, rewardQuote(s, 15, now), now)).toBeDefined();
+    const view = (elapsed: number) => incomeBoostView(s, now + elapsed, now);
+    expect(view(305999)?.note).toBe("Действует · 0:01");
+    expect(view(306000)).toMatchObject({ phase: "paid", factor: 5 });
+    expect(startGemDay(s, now + 420000)).toBe(true);
+    expect(view(420000)?.note).toBe("Перерыв · 13:00");
+    expect(view(1199999)?.note).toBe("Перерыв · 0:01");
+    expect(view(1200000)?.note).toBe("34 начисления · 4/4");
+    expect(book.incomeMs).toBe(306000);
+    expect(book.serial).toBe(1);
   });
   it("считает один бонус за конкретное возвращение, только по положительным изменениям", () => {
     const { s, now } = realm();
@@ -221,5 +245,141 @@ describe("добровольные просмотры", () => {
     );
     expect(s.resources.food).toBe(food);
     expect(rewardQuote(s, 16, now, { receipt: report }).error).toBeTruthy();
+  });
+});
+
+describe("платное продолжение дохода", () => {
+  const now = Date.UTC(2026, 11, 12, 12);
+  function afterViews(balance = 3000) {
+    const s = newGame(now, 7);
+    s.level = 4;
+    s.gems.balance = balance;
+    s.gems.skips = 1;
+    const r = newBook(s);
+    r.counters[15] = 4;
+    r.nextIncome = now + 894000;
+    return s;
+  }
+  function quote(s: ReturnType<typeof newGame>, at = now) {
+    const offer = incomeOffer(s, at);
+    if (offer?.phase !== "paid") throw new Error("Нет предложения ×5");
+    return offer;
+  }
+
+  it.each([0, 1, 2999, 6000, 8999])("учитывает остаток цикла %i мс до последнего из 34 и 40 начислений", (offset) => {
+    for (const [factor, count] of [[3, 34], [5, 40]] as const) {
+      const s = afterViews();
+      s.tickMs = offset;
+      if (factor === 3) {
+        s.rewards!.counters[15] = 3;
+        s.rewards!.nextIncome = 0;
+        expect(finishReward(s, rewardQuote(s, 15, now), now)).toBeDefined();
+      } else {
+        expect(buyIncome(s, quote(s), now)).toBe(true);
+      }
+      const ms = count * 9000 - offset;
+      const base = stats(s).income.gold;
+      expect(s.rewards!.incomeMs).toBe(ms);
+      const copy = parseSave(serialize(s))!;
+      expect(advance(s, (ms - 1) / 1000).gold).toBe((count - 1) * base * factor);
+      expect(s.rewards!.incomeMs).toBe(1);
+      expect(advance(s, 0.001).gold).toBe(base * factor);
+      expect(incomeOffer(s, now + ms)?.phase).toBe("paid");
+      expect(advance(s, 9).gold).toBe(base);
+      expect(advance(copy, ms / 1000 + 9).gold).toBe(base * (count * factor + 1));
+    }
+  });
+
+  it("делит десять запусков на четыре просмотра и шесть покупок без паузы между покупками", () => {
+    const s = afterViews(3500);
+    for (let i = 0; i < 6; i++) {
+      const at = now + i * 360000;
+      const offer = quote(s, at);
+      expect(offer.left).toBe(6 - i);
+      expect(finishReward(s, rewardQuote(s, 15, at), at, true)).toBeUndefined();
+      expect(buyIncome(s, offer, at)).toBe(true);
+      expect(buyIncome(s, offer, at)).toBe(false);
+      expect(s.gems.balance).toBe(3500 - (i + 1) * 500);
+      expect(s.gems.skips).toBe(1);
+      expect(incomeOffer(s, at)).toMatchObject({ phase: "active", factor: 5 });
+      advance(s, 360);
+      expect(buyIncome(s, offer, at + 360000)).toBe(false);
+    }
+    const copy = parseSave(serialize(s))!;
+    expect(copy.gems.balance).toBe(500);
+    expect(copy.rewards!.paidIncome).toBe(6);
+    expect(incomeOffer(copy, now + 2160000)?.phase).toBe("spent");
+    expect(startGemDay(copy, now + DAY_MS)).toBe(true);
+    expect(copy.rewards!.paidIncome).toBe(0);
+    expect(incomeOffer(copy, now + DAY_MS)).toMatchObject({ phase: "ready", left: 4 });
+  });
+
+  it("проверяет стоимость, день и исчерпание просмотров в момент списания", () => {
+    const s = afterViews(500);
+    const offer = quote(s);
+    s.gems.balance = 499;
+    expect(buyIncome(s, offer, now)).toBe(false);
+    expect(s.gems.balance).toBe(499);
+    s.gems.balance = 500;
+    s.rewards!.counters[15] = 3;
+    expect(buyIncome(s, offer, now)).toBe(false);
+    s.rewards!.counters[15] = 4;
+    expect(buyIncome(s, offer, now + DAY_MS)).toBe(false);
+    expect(s.gems.balance).toBe(500);
+    expect(s.rewards!.paidIncome).toBe(0);
+    expect(s.rewards!.incomeMs).toBe(0);
+  });
+
+  it("сохраняет активный ×5 через полночь, сбрасывая дневной лимит", () => {
+    const s = afterViews(500);
+    const late = now + DAY_MS / 2 - 9000;
+    expect(buyIncome(s, quote(s, late), late)).toBe(true);
+    advance(s, 9);
+    startGemDay(s, late + 9000);
+    const back = parseSave(serialize(s))!;
+    expect(back.gems.balance).toBe(0);
+    expect(back.rewards).toMatchObject({ paidIncome: 0, incomeMs: 351000, incomeMultiplier: 5 });
+    expect(incomeOffer(back, late + 9000)).toMatchObject({ phase: "active", factor: 5 });
+    const base = stats(back).income.gold;
+    expect(settleOffline(back, 90).offline.gold).toBe(base);
+    expect(back.rewards!.incomeMs).toBe(261000);
+    expect(advance(back, 261).gold).toBe(base * 29 * 5);
+    expect(advance(back, 9).gold).toBe(base);
+  });
+
+  it("усиливает выработку, сохраняя вместимость и стоимость ручного сбора", () => {
+    const s = demoGrowth(15);
+    const at = s.gems.day * DAY_MS + 1000;
+    s.gems.balance = 500;
+    newBook(s).counters[15] = 4;
+    s.resources.food = s.resources.wood = s.materials.stone = 0;
+    const info = stats(s);
+    const manor = getTile(s, 0, 0)!;
+    const tap = settlementTapGold(s, manor);
+    expect(buyIncome(s, quote(s, at), at)).toBe(true);
+    expect(settlementTapGold(s, manor)).toBe(tap);
+    for (const rate of [info.income.wood, info.income.food, info.materialIncome.stone])
+      expect(rate).toBeGreaterThan(0);
+    const gain = advance(s, 9);
+    expect(gain.gold).toBe(5 * info.income.gold);
+    expect(gain.wood).toBe(5 * info.income.wood);
+    expect(gain.food).toBe(5 * info.income.food);
+    expect(s.materials.stone).toBe(5 * info.materialIncome.stone);
+    s.materials.stone = 1999;
+    advance(s, 9);
+    expect(s.materials.stone).toBe(2000);
+  });
+
+  it("читает прежний ×3 и отклоняет повреждённые лимиты, таймеры и множители", () => {
+    const r = newBook(newGame(now, 7));
+    r.incomeMs = 297000;
+    const old = { ...r, paidIncome: undefined, incomeMultiplier: undefined };
+    expect(readBook(old)).toEqual(r);
+    expect(readBook({ ...old, incomeMultiplier: 4 })).toBeNull();
+    expect(readBook({ ...old, incomeMs: 306001 })).toBeNull();
+    expect(readBook({ ...old, paidIncome: 1 })).toBeNull();
+    const paid = afterViews().rewards!;
+    expect(readBook({ ...paid, paidIncome: 7 })).toBeNull();
+    expect(readBook({ ...paid, incomeMultiplier: 5, incomeMs: 360001 })).toBeNull();
   });
 });

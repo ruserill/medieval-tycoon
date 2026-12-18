@@ -89,7 +89,8 @@ test("Cyrillic, Latin, numbers and the map use the bundled face", async ({
   for (const selector of [
     "#type-sample",
     "#gold",
-    "#gold-rate",
+    "#gold-gain",
+    "#gold-rate small",
     "#tile-title",
     ".bottom-bar .tool strong",
   ]) {
@@ -116,6 +117,7 @@ test("Cyrillic, Latin, numbers and the map use the bundled face", async ({
   for (const face of canvasFonts) expect(face).toContain("Handjet");
   for (const id of [
     "gold-card",
+    "gold-income",
     "gems-card",
     "help",
     "stats",
@@ -123,8 +125,10 @@ test("Cyrillic, Latin, numbers and the map use the bundled face", async ({
     "shop",
     "improve",
   ]) {
+    if (id === "help") await page.locator("#settings").click();
     await page.locator("#" + id).click();
     await expect(page.locator("#modal")).toBeVisible();
+    if (id === "help") await expect(page.locator("dialog .help-title h2")).toHaveText("Как играть");
     await checkType(page);
     await page.locator("#modal-close").click();
   }
@@ -154,7 +158,7 @@ test("albums and public tasks load Handjet even on a narrow phone", async ({
 
 for (const level of [1, 3]) {
   test(
-    "all map tools stay separate while the town journal is open at level " +
+    "demolition stays accessible while the town journal is open at level " +
       level,
     async ({ page }) => {
       const s = newGame(Date.now(), 7);
@@ -187,7 +191,7 @@ for (const level of [1, 3]) {
         await page.setViewportSize({ width, height });
         const errors = await page.evaluate(() => {
           const buttons = [
-            ...document.querySelectorAll<HTMLElement>(".map-tools button"),
+            ...document.querySelectorAll<HTMLElement>("#clear-tool"),
           ].filter((t) => t.offsetWidth);
           const obstacles = [
             ...document.querySelectorAll<HTMLElement>(
@@ -221,7 +225,7 @@ for (const level of [1, 3]) {
           }
           return { count: buttons.length, issues };
         });
-        expect(errors.count).toBeGreaterThanOrEqual(4);
+        expect(errors.count).toBe(1);
         expect(errors.issues, width + "×" + height).toEqual([]);
       }
     },

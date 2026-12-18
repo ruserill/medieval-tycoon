@@ -1,3 +1,11 @@
+// Buildings 53 and 54. Keep the council's description and the actual bill in sync.
+export const RIFT_FILL_COST = {
+  smallRift: { gold: 200000, clay: 25, wood: 0, food: 0 },
+  largeRift: { gold: 1200000, clay: 150, wood: 0, food: 0 },
+} as const;
+const fillPrice = ({ gold, clay }: { gold: number; clay: number }) =>
+  `${gold.toLocaleString("ru-RU", { notation: "compact" })} золота и ${clay} глины`;
+
 // Verified ordinary research menu, chapter_2_upgrade_ranks.csv (42454ae).
 // Gold and gem columns refer to the same rank. No random sale prices.
 export const CHAPTER_STUDIES = {
@@ -87,7 +95,7 @@ export const CHAPTER_STUDIES = {
   },
   riftFill: {
     ref: 34, name: "Засыпка разломов",
-    detail: "Разрешает засыпать малые и большие разломы за золото и глину",
+    detail: `Малый разлом · ${fillPrice(RIFT_FILL_COST.smallRift)}. Большой · ${fillPrice(RIFT_FILL_COST.largeRift)}`,
     level: 18, max: 1, requiredRanks: 25, prerequisite: null,
     goldFrom: 38, gold: [55000000], gems: [1200],
   },

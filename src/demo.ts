@@ -11,6 +11,8 @@ import {
   upgradeCost,
   type ForestLevel,
   distance,
+  addChunk,
+  chunkId,
   extendWorld,
   getTile,
   classicValley as newGame,
@@ -309,6 +311,29 @@ function artValley(level: number) {
 }
 
 export function demoFor(name: string | null, atLevel = 0) {
+  if (name === "rifts") {
+    // Both plots occur naturally in this valley. Only reveal the surrounding
+    // ground and supply an isolated budget for the two fills.
+    const state = campaign(Date.now(), 36);
+    state.level = 18;
+    Object.assign(state.improvements, { strength: 10, purse: 8, ledger: 6, scouts: 1, riftFill: 1 });
+    const sites = [
+      { title: "Малый", icon: "compass", x: -62, y: 30 },
+      { title: "Большой", icon: "flag", x: -63, y: 31 },
+    ];
+    const center = { x: -62.5, y: 30.5 };
+    addChunk(state, chunkId(sites[0].x, sites[0].y));
+    for (const t of state.tiles)
+      if (Math.abs(t.x - center.x) + Math.abs(t.y - center.y) <= 8) t.revealed = true;
+    countLand(state);
+    state.resources.gold = 1500000;
+    state.clay = 175;
+    return {
+      name, state, sites, title: "Разломы",
+      intro: "Засыпка уже изучена. Глины хватит на оба разлома.",
+      view: { selected: sites[0], center, zoom: 1.25, keepVisible: true },
+    };
+  }
   if (name === "promotion") {
     const level =
       Number.isInteger(atLevel) && atLevel >= 2
@@ -514,7 +539,7 @@ export function demoFor(name: string | null, atLevel = 0) {
       name,
       title: "Королевская лавка",
       intro:
-        "Пробная казна. В этой долине можно проверить покупки и супернажатия. При перезагрузке всё вернётся в исходное состояние.",
+        "В этой долине можно проверить покупки и супернажатия. При перезагрузке всё вернётся в исходное состояние.",
       sites: routes,
       state,
       view: { selected: routes[0], center: routes[0], zoom: 1.04 },
@@ -529,9 +554,9 @@ export function demoFor(name: string | null, atLevel = 0) {
     state.settlementTaps = ACTIVE_TAPS - 1;
     return {
       name,
-      title: "Казна королевства",
+      title: "Магазин гемов",
       intro:
-        "В этой пробной долине у вас 1 000 гемов. Улучшите силу и загляните на рынок. Для второй награды нажмите пробел один раз, когда закроете казну.",
+        "В этой пробной долине у вас 1 000 гемов. Загляните на рынок. Для второй награды закройте магазин и один раз нажмите пробел.",
       sites: routes,
       state,
       view: { selected: routes[0], center: routes[0], zoom: 1.2 },

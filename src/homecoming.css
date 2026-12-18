@@ -1,8 +1,8 @@
 #app #modal:has(.homecoming) {
-  width: min(412px, calc(100vw - 28px));
+  width: min(412px, calc(var(--safe-width) - 28px));
   max-width: none;
   padding: 5px;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(var(--safe-height) - 32px);
   overscroll-behavior: contain;
 }
 #app #modal:has(.homecoming)::backdrop {
@@ -153,7 +153,7 @@
 }
 @media (max-height: 550px) and (min-width: 550px) {
   #app #modal:has(.homecoming) {
-    width: min(660px, calc(100vw - 32px));
+    width: min(660px, calc(var(--safe-width) - 32px));
   }
   #app #modal .homecoming {
     display: grid;

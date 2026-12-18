@@ -5,6 +5,7 @@ import { type Ctx, type Point, ellipse, terrainVariant } from "./drawing";
 import { pixelBrush } from "./iso-town";
 import { nearest, pixelKit } from "./pixel-sprites";
 import { diamond, die } from "./pixel-terrain";
+import { soilAt } from "./soil";
 
 // Body, lit rim, shaded rim, flecks of reflected light, dark flecks.
 const waters = {
@@ -15,6 +16,8 @@ const waters = {
   marsh: ["#469c88", "#70bea0", "#277865", "#6ec69b", "#318571"],
 } as const;
 const lands = {
+  // Keep the original underlays for legacy sites. Their random draws also
+  // seed the other biomes that follow them in makeBiomeTextures.
   sand: ["#efbd61", "#ffe892", "#cf8f43", "#ffdb80", "#df9e4c"],
   coast: ["#e8c77d", "#ffeea4", "#bc8d53", "#ffdf94", "#d4a466"],
   island: ["#a6d649", "#e1ec68", "#7cac42", "#cfed68", "#7db33b"],
@@ -813,8 +816,19 @@ export function makeBiomeTextures(scene: Phaser.Scene) {
   }
 }
 
+// P04 and B03 each have three coordinate-stable variants. Dry ground has
+// a fourth, level bed under roads. Preserve old sites on legacy marshes.
+export function soilTexture(t: Tile) {
+  if (!t.revealed) return;
+  const soil = soilAt(t);
+  if (!soil || (t.building && (t.biome !== "sand" || t.building !== "road"))) return;
+  return "land-" + soil + "-" + (t.building === "road" ? "road" : terrainVariant(t));
+}
+
 export function biomeTexture(t: Tile) {
   if (!t.revealed || !t.biome) return;
+  const ground = soilTexture(t);
+  if (ground) return ground;
   const water = t.terrain === "water";
   const name =
     (t.biome === "island" && water) || (t.biome === "sea" && !water)

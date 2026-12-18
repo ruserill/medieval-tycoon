@@ -1,3 +1,4 @@
+import { useMapShortcut } from "./map-shortcuts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { demoGrowth, demoValley } from "../src/demo";
@@ -163,7 +164,19 @@ test("reload during the report and closing an unfinished view keep the base stoc
   await expect(reopened.locator("#modal")).toBeHidden();
 });
 
-test("another absence while the first report is open pays once and keeps its bonus separate", async ({
+async function dismissReturn(page: Page, selector: string) {
+  await page.locator(selector).tap();
+  // The dialog's asynchronous close event used to open the next report.
+  await page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  ));
+  await expect(page.locator("#modal")).toBeHidden();
+  await page.reload();
+  await expect(page.locator("#save-status")).toContainText("Прогресс сохранён");
+  await expect(page.locator("#modal")).toBeHidden();
+}
+
+test("another absence updates the open report but only the long absence earns a bonus", { tag: "@qa" }, async ({
   page,
   context,
 }) => {
@@ -175,28 +188,78 @@ test("another absence while the first report is open pays once and keeps its bon
   await background(page, false);
   await background(page, false);
   expect((await saved(page)).resources.gold).toBe(9000 + 5200 + 130);
+  await expect(page.locator(".homecoming dd")).toHaveText([
+    "1 ч 1 мин", "1 ч 1 мин", "10%",
+  ]);
+  await expect(page.locator('[data-gain="gold"] strong')).toHaveText("+5 330");
   // Both tabs hold the same timestamp. Only the original confirms a bonus.
   const other = await context.newPage();
   await other.goto("/");
   await expect(other.locator("#save-status")).toContainText("Прогресс сохранён");
   await expect(other.locator("#modal")).toBeHidden();
   await page.locator('[data-watch="16"]').tap();
+  await expect(page.locator(".watch-dialog .offer-loot")).toContainText("+2 600");
   await page.locator('[data-finish="skip"]').tap();
   await background(other, true);
   expect((await saved(other)).gems.skips).toBe(0);
-  await page.locator("[data-finish-ok]").tap();
-  await expect(page.locator(".homecoming dd")).toHaveText([
-    "1 мин",
-    "1 мин",
-    "10%",
-  ]);
-  await expect(page.locator('[data-watch="16"]')).toHaveCount(0);
-  await page.reload();
-  await expect(page.locator("#save-status")).toContainText("Прогресс сохранён");
-  await expect(page.locator("#modal")).toBeHidden();
+  await dismissReturn(page, "[data-finish-ok]");
   expect(await saved(page)).toMatchObject({
     resources: { gold: 9000 + 5200 + 130 + 2600 },
     gems: { skips: 0 },
+    rewards: { serial: 1 },
+  });
+});
+
+for (const behindSettings of [true, false]) {
+  const where = behindSettings ? "behind settings" : "with the report open";
+  test(`short absences ${where} show one report excluding online income`, { tag: behindSettings ? ["@qa"] : [] }, async ({ page }) => {
+    const s = newGame(now, 17);
+    await open(page, s);
+    if (behindSettings) await page.locator("#settings").tap();
+    await background(page, true);
+    await page.clock.setFixedTime(now + 60_000);
+    await background(page, false);
+    const first = advance(s, 60, true).gold;
+    await expect(page.locator(behindSettings ? "#animations" : "#return-ok")).toBeVisible();
+    // The middle 90 seconds run at the online rate and do not belong on the receipt.
+    await page.clock.setFixedTime(now + 150_000);
+    await background(page, true);
+    advance(s, 90);
+    expect((await saved(page)).resources).toEqual(s.resources);
+    await page.clock.setFixedTime(now + 240_000);
+    await background(page, false);
+    const second = advance(s, 90, true).gold;
+    expect((await saved(page)).resources).toEqual(s.resources);
+    if (behindSettings) {
+      await expect(page.locator("#animations")).toBeVisible();
+      await page.locator("#modal-close").tap();
+    }
+    await expect(page.locator(".homecoming dd")).toHaveText(["2 мин", "2 мин", "10%"]);
+    await expect(page.locator('[data-gain="gold"] strong')).toHaveText("+" + (first + second));
+    await expect(page.locator('[data-watch="16"]')).toHaveCount(0);
+    await dismissReturn(page, behindSettings ? "#modal-close" : "#return-ok");
+    expect((await saved(page)).resources).toEqual(s.resources);
+  });
+}
+
+test("an eligible absence during the bonus preview updates the offer before a single confirmation", async ({ page }) => {
+  const s = newGame(now, 17);
+  s.gems.skips = 2;
+  await open(page, s, 3600);
+  await page.locator('[data-watch="16"]').tap();
+  const amount = page.locator(".watch-dialog .offer-loot");
+  await expect(amount).toContainText("+2 600");
+  await background(page, true);
+  await page.clock.setFixedTime(now + 3600_000);
+  await background(page, false);
+  await expect(amount).toContainText("+5 200");
+  expect((await saved(page)).gems.skips).toBe(2);
+  await page.locator('[data-finish="skip"]').tap();
+  await expect(page.locator('.watch-dialog[role="status"]')).toContainText("+5 200");
+  await dismissReturn(page, "[data-finish-ok]");
+  expect(await saved(page)).toMatchObject({
+    resources: { gold: 9000 + 5200 + 5200 + 5200 },
+    gems: { skips: 1 },
     rewards: { serial: 1 },
   });
 });
@@ -387,10 +450,11 @@ test("a plot offers both unlocked woods, paid once, and one two-second harvest r
   await page.locator("#shop").tap();
   await expect(page.locator(".shop-dialog")).toBeVisible();
   await page.locator("#modal-close").tap();
-  await page.locator("#quick-strength").tap();
+  await page.locator("#resources-toggle").tap();
+  await page.locator("#strength-card").tap();
   await expect(page.locator("#modal")).toContainText("Сила клика");
   await page.locator("#modal-close").tap();
-  await page.locator("[data-tool=forest]").tap();
+  await useMapShortcut(page, "forest", "tap");
   await expect(page.locator(".planting-card")).toHaveCount(2);
   await page.locator("#modal-close").tap();
   await choose(page, -1, 2);
@@ -426,8 +490,8 @@ test("a wood store shows its price, survives a cut road and fits the narrow insp
   s.resources = { gold: 50000, wood: 2000, food: 500 };
   await open(page, s);
   await choose(page, 1, 2);
-  await page.locator("#site-menu").tap();
-  const offer = page.locator("#modal [data-plan=woodStore]");
+  await expect(page.locator("#modal")).toBeHidden();
+  const offer = page.locator("#plot-card [data-plan=woodStore]");
   await expect(offer).toContainText(/14\s000/);
   await expect(offer).toContainText("400");
   await offer.tap();
@@ -516,7 +580,112 @@ test("the mine upgrade is explicit and the entire kingdom changes flag colour", 
   expect((await saved(page)).gems.balance).toBe(0);
 });
 
-test("zoom controls and road guidance have separate space and consistent icon centres", async ({
+test.describe("plot cards", { tag: "@layout" }, () => {
+  const sizes = [
+    [320, 568], [390, 844], [500, 292], [568, 320],
+    [770, 313], [844, 390], [1440, 900],
+  ];
+
+  async function checkCard(page: Page, targets: string[], viewports = sizes) {
+    for (const [width, height] of viewports) {
+      await page.setViewportSize({ width, height });
+      await page.keyboard.press("-");
+      const failures = await page.evaluate((targets) => {
+        const el = (q: string) => document.querySelector<HTMLElement>(q)!;
+        const box = (q: string) => el(q).getBoundingClientRect();
+        const card = box("#plot-card"), clear = box("#clear-tool"), close = box("#deselect");
+        const errors: string[] = [];
+        if (card.height > innerHeight * 0.38 + 0.5) errors.push("height");
+        if (Math.abs(clear.x + clear.width / 2 - close.x - close.width / 2) > 1 ||
+            card.top - clear.bottom < 10) errors.push("clear placement");
+        const controls = [".map-controls", "#clear-tool", "#deselect", "#collapse-inspector", "#tile-expand", ...targets];
+        for (const [i, q] of controls.entries()) {
+          const r = box(q);
+          if (!r.width || !el(q).contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+            errors.push("covered " + q);
+          if (el(q).closest("#plot-card") && (r.left < card.left || r.right > card.right || r.top < card.top || r.bottom > card.bottom ||
+              el(q).scrollWidth > el(q).clientWidth + 1)) errors.push("clipped " + q);
+          for (const other of controls.slice(0, i)) {
+            const b = box(other);
+            if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top)
+              errors.push(q + " overlaps " + other);
+          }
+        }
+        const comparison = document.querySelector(".mine-promotion small");
+        if (comparison) {
+          const range = document.createRange();
+          range.selectNodeContents(comparison);
+          if (range.getClientRects().length !== 1 || range.getBoundingClientRect().right > box(".site-price").left)
+            errors.push("mine comparison");
+        }
+        if (document.querySelector(".meadow-plans")) {
+          const body = el(".inspector-body");
+          const scrollable = [...el("#plot-card").querySelectorAll("*")].filter(
+            node => /auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight,
+          );
+          if (scrollable.length !== 1 || scrollable[0] !== body) errors.push("scroll containers");
+          const header = box(".tile-heading");
+          body.scrollTop = body.scrollHeight;
+          const last = el(".site-option:last-child"), end = last.getBoundingClientRect();
+          const visible = body.getBoundingClientRect();
+          if (end.top < visible.top - 1 || end.bottom > visible.bottom + 1 ||
+              !last.contains(document.elementFromPoint(end.x + end.width / 2, end.y + end.height / 2)))
+            errors.push("last plan");
+          const after = box(".tile-heading");
+          if (after.top !== header.top || after.left !== header.left) errors.push("moving header");
+          body.scrollTop = 0;
+        }
+        return errors;
+      }, targets);
+      expect(failures, `${width}×${height}`).toEqual([]);
+    }
+  }
+
+  test("one meadow list keeps its header and shares quick build with the menu", async ({ page }) => {
+    await open(page, demoGrowth(15));
+    await choose(page, 1, 1);
+    await expect(page.locator(".map-tools, #site-menu")).toHaveCount(0);
+    await expect(page.locator(".bottom-bar button:visible strong")).toHaveText([
+      "Статистика", "Улучшения", "Магазин", "Меню",
+    ]);
+    await expect(page.locator("#modal")).toBeHidden();
+    await expect(page.locator("#plot-card .meadow-plans .site-options")).toHaveCount(1);
+    await checkCard(page, ["#plot-quick", ".site-option:first-child"]);
+    await page.setViewportSize({ width: 500, height: 292 });
+    await page.locator("#plot-card [data-plan]").last().tap({ trial: true });
+    await page.locator("#plot-quick").check();
+    await page.locator("#settings").tap();
+    await expect(page.locator(".map-shortcuts [data-tool] strong")).toHaveText(["Земли", "Дорога", "Лес"]);
+    await expect(page.locator("#quick")).toBeChecked();
+    await page.locator("#quick").uncheck();
+    await page.locator("#modal-close").tap();
+    await expect(page.locator("#plot-quick")).not.toBeChecked();
+  });
+
+  test("the mine shows current income, one-line comparison and full price", async ({ page }) => {
+    await open(page, demoGrowth(15));
+    await choose(page, 2, -2);
+    await expect(page.locator(".mine-yield b")).toHaveText("+100 золота");
+    await expect(page.locator(".mine-promotion small")).toContainText("100 → 250");
+    await expect(page.locator(".mine-promotion .site-price")).toHaveText("50");
+    await checkCard(page,
+      [".mine-yield > div", ".mine-promotion small", ".site-price"],
+      [[455, 292], [496, 292], ...sizes],
+    );
+  });
+
+  test("paving, removal and route selection stay clear of map controls", async ({ page }) => {
+    await open(page, demoGrowth(15));
+    await choose(page, 2, -1);
+    await checkCard(page, ["#pave-route", "#do-action"]);
+    await choose(page, 1, 1);
+    await useMapShortcut(page, "road", "tap");
+    await expect(page.locator("#do-action[data-action=route]")).toBeVisible();
+    await checkCard(page, [".road-rate", "#do-action"]);
+  });
+});
+
+test("zoom controls and road guidance have separate space and consistent icon centres", { tag: "@layout" }, async ({
   page,
 }) => {
   const s = demoGrowth(9);
@@ -525,9 +694,12 @@ test("zoom controls and road guidance have separate space and consistent icon ce
   await open(page, s);
   const controls = page.locator(".map-controls");
   await expect(controls).toBeHidden();
-  await page.locator("[data-tool=road]").tap();
+  await useMapShortcut(page, "road", "tap");
   await page.clock.pauseAt(now + 1);
-  for (const size of [portrait, { width: 320, height: 568 }, landscape]) {
+  for (const size of [
+    portrait, { width: 320, height: 568 }, { width: 500, height: 292 },
+    landscape, { width: 1440, height: 900 },
+  ]) {
     await page.setViewportSize(size);
     await page.clock.fastForward(300);
     await page.keyboard.press("-");
@@ -542,7 +714,7 @@ test("zoom controls and road guidance have separate space and consistent icon ce
         "#route-guide",
         "#overview",
         "#charge-action",
-        ".map-tools",
+        "#clear-tool",
       ]) {
         const r = rect(q);
         if (

@@ -1,32 +1,36 @@
-/* The plot stays selected while the player scrolls the unlocked plans. */
-#app .site-list {
+/* Allow every plan on this plot to share the inspector's scroll region. */
+#app #plot-card .site-list {
   min-width: 0;
 }
-#app .site-list #site-menu {
+#app #plot-card .site-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 228px), 1fr));
+  padding: 1px 1px 3px;
+  margin: 0;
+  gap: 6px;
+}
+#app .site-caption {
   display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   align-items: center;
   justify-content: space-between;
-  background: none;
-  border: none;
-  padding: 0 2px;
-  min-height: 30px;
-  width: 100%;
-  color: #874d23;
-  font: 700 13px/1.1 var(--body);
+  padding: 0 2px 3px;
+  color: #783e19;
+  font: 650 13px/1.15 var(--body);
 }
-#app .site-list #site-menu:is(:focus-visible, :hover) {
-  color: #355a27;
+#app .site-caption label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  cursor: pointer;
+  color: #3a5524;
 }
-#app .site-list #site-menu svg {
+#app #plot-quick {
   width: 16px;
   height: 16px;
-}
-#app .meadow-plans .site-options {
-  padding: 1px 5px 4px 1px;
   margin: 0;
-  scrollbar-color: #a2602e #eac994;
-  scrollbar-width: thin;
-  overscroll-behavior: contain;
+  accent-color: #316328;
 }
 #app .inspector .site-list .site-option {
   gap: 2px 6px;
@@ -108,48 +112,8 @@
 #app .site-option:has(.plan-line) .site-price {
   align-self: center;
 }
-#app
-  .inspector:has(.meadow-plans):not(.collapsed)
-  :is(.tile-art, .eyebrow, .inspector-foot) {
-  display: none;
-}
-#app .inspector:has(.meadow-plans) .inspector-body {
-  padding: 10px 12px;
-}
-#app .inspector:has(.meadow-plans) #tile-description {
-  font-size: 13px;
-  margin-bottom: 5px;
-}
-@media (min-width: 761px) and (min-height: 531px) {
-  #app .meadow-plans .site-options {
-    overflow-y: auto;
-    max-height: clamp(125px, calc(100dvh - 400px), 556px);
-  }
-  #app .inspector:has(.meadow-plans) #tile-title {
-    margin: 3px 0 5px;
-    font-size: 21px;
-  }
-}
 @media (max-width: 760px), (max-height: 530px) {
-  #app
-    .game-layout
-    .inspector:has(.meadow-plans):not(.collapsed)
-    .inspector-body {
-    padding: 5px 9px 7px;
-  }
-  #app .inspector:has(.meadow-plans) .tile-heading {
-    margin-bottom: 0;
-  }
-  #app .site-list #site-menu {
-    font-size: 11px;
-    min-height: 24px;
-  }
-  #app .meadow-plans .site-options {
-    overflow-y: auto;
-    max-height: clamp(94px, 18dvh, 166px);
-    gap: 5px;
-    margin: 0;
-  }
+  #app .site-caption { font-size: 12px; }
   #app .inspector .site-list .site-option {
     min-height: 44px;
     grid-template-columns: 34px minmax(0, 1fr) auto;
@@ -163,30 +127,5 @@
   }
   #app .site-list .site-option small {
     font-size: 10px;
-  }
-  #app .inspector:has(.meadow-plans) #tile-description {
-    font-size: 11px;
-  }
-  #app .inspector:has(.meadow-plans) #tile-action:not(:empty) {
-    margin-top: 5px;
-  }
-  #app .inspector:has(.meadow-plans) #tile-action:empty {
-    display: none;
-  }
-  #app .inspector:has(.meadow-plans):not(.collapsed) #tile-title {
-    margin: 0;
-  }
-}
-@media (max-height: 530px) {
-  #app .meadow-plans .site-options {
-    max-height: clamp(62px, calc(100dvh - 200px), 210px);
-  }
-  #app .inspector:has(.meadow-plans) #tile-action:not(:empty) {
-    margin-top: 2px;
-  }
-  #app
-    .inspector:has(.meadow-plans):has(#tile-action:not(:empty))
-    .site-options {
-    max-height: clamp(55px, calc(100dvh - 242px), 150px);
   }
 }

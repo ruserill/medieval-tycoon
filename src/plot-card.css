@@ -1,0 +1,481 @@
+/* One edge for the inspector at every aspect ratio. The header stays put,
+   the content below it is the only scroll container, even in detail mode. */
+#app .plot-dock {
+  --control: 30px;
+  --card-width: 520px;
+  position: absolute;
+  inset: auto 0 9px;
+  width: min(var(--card-width), 100% - 18px);
+  margin: 0 auto;
+  z-index: 3;
+  pointer-events: none;
+  &:has(.site-options > :nth-child(2)) { --card-width: 788px; }
+  @media (max-width: 760px), (max-height: 530px) {
+    --control: 27px;
+    bottom: 7px;
+  }
+  @media (max-height: 530px) {
+    --card-width: 710px;
+  }
+  &:has(.inspector.collapsed) { --card-width: 354px; }
+  &:has(.inspector[hidden]) { --card-width: 100%; }
+}
+#app .game-layout.overview .plot-dock { display: none; }
+#app .game-layout:not(.overview) #plot-card:not([hidden]) {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  pointer-events: auto;
+  height: auto;
+  min-height: 0;
+  max-height: min(38dvh, 336px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  & .tile-art, & #plot-meta {
+    display: none;
+  }
+  & .tile-heading, & .plot-title {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 1px 7px;
+  }
+  & .plot-title { flex-wrap: wrap; }
+  & .tile-heading {
+    flex: none;
+    min-height: calc(var(--control) + 8px);
+    margin: 0;
+    padding: 4px calc(3 * var(--control) + 18px) 4px 11px;
+    text-align: left;
+  }
+  & #tile-title {
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    font: 720 18px/1.34 var(--body);
+    letter-spacing: 0;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  & #compact-coordinates {
+    display: inline;
+    margin: 0;
+    white-space: nowrap;
+    color: #854616;
+    font: 650 12px/1.1 var(--body);
+  }
+  & :is(#tile-expand, #collapse-inspector, #deselect) {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 3px;
+    right: 5px;
+    width: var(--control);
+    height: var(--control);
+    min-width: 0;
+    min-height: 0;
+    z-index: 4;
+    margin: 0;
+    padding: 0;
+    & .icon { width: 18px; height: 18px; }
+  }
+  & #tile-expand {
+    right: calc(13px + 2 * var(--control));
+    border: 1px solid #925321;
+    border-radius: 5px;
+    color: #793b19;
+    background: #ffe4a9;
+  }
+  & #tile-expand[aria-expanded=true] {
+    background: #844316;
+    color: #fff3cc;
+  }
+  &:not(.collapsed) #tile-expand[aria-expanded=true] {
+    & ~ .tile-heading .tile-art {
+      display: block;
+      height: clamp(29px, 5dvh, 46px);
+      aspect-ratio: 1;
+      flex: none;
+      margin: 0;
+      & #tile-image {
+        position: static;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        transform: none;
+        filter: none;
+        margin: 0;
+      }
+    }
+    & ~ .inspector-body #plot-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 8px;
+      color: #854616;
+      font: 600 12px/1.35 var(--body);
+      margin: 0 0 4px;
+      & #tile-tag {
+        position: static;
+        color: #245739;
+        font: inherit;
+        letter-spacing: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+      }
+    }
+  }
+  & #collapse-inspector { right: calc(9px + var(--control)); }
+  & .inspector-body {
+    flex: 0 1 auto;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 1px 11px 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #9e602b #f7daa7;
+    scroll-padding-block: 4px;
+  }
+  & .inspector-body > :empty { display: none; }
+  & .inspector-body > * { min-width: 0; }
+  & #tile-expand[aria-expanded=false] ~ .inspector-body #tile-description {
+    display: none;
+  }
+  & #tile-expand[aria-expanded=true] ~ .inspector-body #tile-description:not(:empty) {
+    display: block;
+    font: 580 14px/1.22 var(--body);
+    margin: 4px 0 6px;
+  }
+  /* Count the permanent navigation towards the target when possible.
+     On short phones still leave enough room for at least two choices. */
+  &:has(.meadow-plans) {
+    max-height: min(38dvh, clamp(196px, 38dvh - var(--nav-height, 68px) - 10px, 336px));
+  }
+  &.collapsed {
+    & .tile-heading { padding-right: calc(2 * var(--control) + 16px); }
+    & :is(#tile-expand, .inspector-body) { display: none; }
+  }
+  @media (max-width: 760px), (max-height: 530px) {
+    & #tile-title { font-size: 16px; }
+    & .inspector-body { padding: 1px 8px 8px; }
+    & .tile-heading { padding-left: 8px; }
+  }
+  @media (max-height: 530px) {
+    & .inspector-body { padding: 0 7px 6px; }
+  }
+  /* The action already quotes the total. Show unit cost in the detailed
+     breakdown and before the player starts tracing a road. */
+  & #tile-expand[aria-expanded=false] ~ .inspector-body .road-rate.has-total {
+    display: none;
+  }
+  @media (min-width: 455px) and (max-height: 530px) {
+    &:not(.collapsed):has(#tile-expand[aria-expanded=false]):has([data-action="route"]):not(:has(.action-hint, .road-rate + .build-cost, #tap-hint:not([hidden]))) {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      align-items: center;
+      padding: 2px calc(3 * var(--control) + 18px) 2px 0;
+      & .tile-heading { padding-right: 4px; }
+      & :is(#tile-expand, #collapse-inspector, #deselect) { top: calc(50% - var(--control) / 2); }
+      & .inspector-body {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 0 3px;
+      }
+      & #tile-detail:has(.road-rate.has-total) { display: none; }
+      & #tile-detail, & #tile-action, & .road-rate {
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      & #tile-detail { flex: none; }
+      & .road-rate { flex-direction: column; gap: 1px; }
+      & .road-rate > span { font-size: 10px; }
+      & .road-rate > div { gap: 4px; }
+      & #tile-action { flex: 1; }
+      & #do-action {
+        justify-content: center;
+        gap: 3px 6px;
+        min-height: 33px;
+        margin: 0;
+        padding: 3px 4px 5px;
+        font-size: 13px;
+        line-height: 1.12;
+        flex-wrap: wrap;
+      }
+    }
+  }
+}
+#app .game-layout:not(.overview):has(#plot-card:not([hidden])) .map-instructions {
+  display: none;
+}
+@media (min-width: 761px) and (min-height: 531px) {
+  #app .game-layout:not(.overview):has(#plot-card:not([hidden])):is(.clearing, :has(#show-village-area, #show-village-task)) .map-instructions {
+    display: block;
+    bottom: calc(var(--plot-height, 0px) + 18px);
+    max-width: 382px;
+  }
+}
+#app .game-layout:not(.overview) .world .world-caption {
+  right: var(--gap, 9px);
+}
+@media (min-width: 455px) and (max-height: 380px) {
+  #app .game-layout:not(.overview):has(#plot-card:not([hidden])) .world-caption {
+    right: max(64px, 50% - 290px);
+  }
+}
+/* With no list under a forest's yield, both primary facts fit on one row. */
+#app #plot-card #tile-expand[aria-expanded=false] ~ .inspector-body:has(.forest-income):not(:has(.site-options)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 5px;
+  align-items: center;
+  & #tile-detail, & #tap-hint { grid-column: 1 / -1; order: 1; }
+  & #tile-yield, & #tile-action { min-width: 0; margin: 0; }
+  & #tile-yield .forest-income { width: auto; }
+  & #do-action { padding: 4px 5px 6px; min-height: 39px; gap: 5px; }
+}
+
+/* In landscape the primary action can sit beside its cost and reward. */
+@media (min-width: 455px) and (max-height: 530px) {
+  #app #plot-card #tile-expand[aria-expanded=false] ~ .inspector-body {
+    &:has(#town-limit) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(210px, 1.6fr);
+      align-items: center;
+      & #tile-detail {
+        grid-column: 3;
+        grid-row: 1;
+        & #specialty, & #village-upgrade { margin-block: 0; }
+        & #specialty + #village-upgrade { margin-top: 3px; }
+        & #village-upgrade .village-price { gap: 2px 4px; }
+      }
+      & #tile-detail:has(.manor-benefit), & .town-base {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 2px 6px;
+      }
+    }
+    &:has(.harbor-yield, .salvage-summary):has(#tile-action:not(:empty)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+      gap: 2px 8px;
+      align-items: center;
+      & #tile-yield, & #tile-action { min-width: 0; margin: 0; }
+      & #tile-detail, & #tap-hint { grid-column: 1 / -1; order: 1; }
+    }
+  }
+}
+@media (max-height: 530px) {
+  #app .game-layout:not(.overview, .demo) .journal:not([hidden]):has(#quest-toggle) {
+    inset: 5px auto auto 9px;
+    max-width: calc(100% - 78px);
+    max-height: calc(100% - var(--plot-height, 0px) - 19px);
+    overflow: auto;
+  }
+}
+
+/* Wide cards use the room beside the production summary for actions. */
+@media (min-width: 455px) {
+  #app #plot-card #tile-expand[aria-expanded=false] ~ .inspector-body {
+    &:has(.production-panel):has(#workshop) {
+      display: grid;
+      grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr);
+      gap: 5px;
+      align-items: center;
+      & #tile-detail { display: contents; }
+      & .production-panel {
+        grid-column: 1;
+        margin: 0;
+        border: 0;
+        padding: 0;
+        gap: 6px;
+        & > div:last-child { gap: 2px; }
+      }
+      & #workshop, & #tile-action .demolish {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 3px 6px;
+        margin: 0;
+        padding: 4px;
+        width: 100%;
+        min-width: 0;
+        min-height: 42px;
+        height: auto;
+        font-size: 13px;
+      }
+      & #workshop img { width: 17px; height: 17px; }
+      & #tile-action { align-self: center; margin: 0; }
+      & #tile-action .demolish .icon { display: none; }
+      & #tap-hint { grid-column: 1 / -1; }
+    }
+    &:has(.quarry-yield):has(.stock-link):has(.demolish) {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: 5px;
+      & .quarry-yield, & #tile-action, & .stock-link, & .demolish { margin: 0; }
+      & .quarry-yield { padding: 3px 5px; }
+      & .stock-link, & .demolish { padding: 4px; font-size: 13px; min-height: 42px; }
+      & .demolish .icon { display: none; }
+    }
+  }
+}
+@media (min-width: 455px) and (max-height: 440px) {
+  #app #plot-card #tile-expand[aria-expanded=false] ~ .inspector-body {
+    &:has(.production-panel) .production-panel small.bonus { display: none; }
+    &:has(.house-yield):has(.demolish) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+      align-items: center;
+      gap: 6px;
+      & #tile-detail, & #tile-yield, & .forest-yield, & #tile-action { margin: 0; }
+    }
+    &:has(#pave-route) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+      align-items: center;
+      & #tile-action, & #pave-route { margin: 0; }
+    }
+  }
+}
+
+/* Shallow landscape screens share the lower strip with navigation. */
+@media (min-width: 455px) and (max-height: 440px) {
+  #app .game-layout:not(.overview) #plot-card:not([hidden], .collapsed):has(#tile-expand[aria-expanded=false]) {
+    &:has(.meadow-plans, .mine-promotion, .production-panel ~ #workshop, #pave-route):not(:has(.road-missing, #tap-hint:not([hidden]))) {
+      --heading-width: clamp(162px, 33vw, 194px);
+      display: grid;
+      grid-template-columns: var(--heading-width) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      padding-right: calc(3 * var(--control) + 18px);
+      max-height: clamp(60px, 38dvh - var(--nav-height, 44px) - 7px, 96px);
+      align-items: center;
+      & .tile-heading { grid-column: 1; grid-row: 1; padding: 3px 5px 3px 7px; }
+      & .plot-title { column-gap: 5px; }
+      & #tile-title { font-size: 14px; line-height: 1.32; }
+      & #compact-coordinates { font-size: 11px; }
+      & :is(#tile-expand, #collapse-inspector, #deselect) { top: calc(50% - var(--control) / 2); }
+      & .inspector-body { grid-row: 1; grid-column: 2; align-self: stretch; padding: 2px 1px 4px; }
+      & #tile-detail, & #tile-action, & #tile-yield { margin-block: 0; }
+      /* The checkbox stays beside the title as the plans scroll. */
+      &:has(.meadow-plans) {
+        & .tile-heading { padding-bottom: 25px; }
+        & .site-caption {
+          position: absolute;
+          left: 7px;
+          bottom: 1px;
+          width: calc(var(--heading-width) - 14px);
+          padding: 0;
+          font-size: 11px;
+          flex-wrap: nowrap;
+        }
+        & .site-caption label { font-size: 11px; gap: 3px; white-space: nowrap; }
+        & .site-caption strong { white-space: nowrap; }
+        & .site-caption strong > span { display: none; }
+        & .site-caption strong::before { content: "Всего "; }
+        & .inspector-body { scroll-snap-type: y proximity; scroll-padding-block: 2px 4px; }
+        & .site-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 209px), 1fr)); gap: 7px; }
+        & .site-option { scroll-snap-align: start; min-height: 43px; }
+      }
+      /* Put current output under the title. Give the upgrade its own column. */
+      &:has(.mine-promotion, #workshop, #pave-route) {
+        grid-template-rows: auto auto;
+        max-height: 38dvh;
+        padding-block: 4px 6px;
+        min-height: 60px;
+        & .tile-heading { min-height: 0; align-self: end; padding: 0 4px 2px 8px; }
+        & .inspector-body { display: contents; }
+        & #tile-yield, & .production-panel { grid-area: 2 / 1; align-self: start; padding: 0 4px 0 8px; }
+      }
+      &:has(#pave-route) {
+        grid-template-columns: max(174px, var(--heading-width)) minmax(0, 1.2fr) minmax(0, 1fr);
+        column-gap: 5px;
+        & #tile-detail { display: contents; }
+        & #pave-route + .site-note {
+          display: block;
+          grid-area: 2 / 1;
+          align-self: start;
+          padding-left: 8px;
+          margin: 0;
+          color: #35582c;
+          font: 650 12px/1.3 var(--body);
+        }
+        & #pave-route, & #tile-action { grid-row: 1 / 3; }
+        & #pave-route, & #tile-action .demolish {
+          justify-content: center;
+          min-height: 42px;
+          margin: 0;
+          padding: 2px 3px 4px;
+          font-size: clamp(11px, 2.2vw, 13px);
+          line-height: 1.1;
+          gap: 1px 5px;
+        }
+        & #pave-route > span { gap: 3px; }
+        & #pave-route .cost { font-size: inherit; gap: 2px; }
+        & #pave-route img { width: 14px; height: 14px; }
+        & .demolish .icon { display: none; }
+      }
+      &:has(.production-panel):has(#workshop) {
+        grid-template-columns: max(180px, var(--heading-width)) repeat(2, minmax(0, 1fr));
+        column-gap: 5px;
+        & .production-panel { display: block; font-size: 12px; }
+        & .production-panel > div:last-child > :not(strong), & .neighbours { display: none; }
+        & .production-panel strong { font-size: 12px; line-height: 1.35; }
+        & #workshop, & #tile-action { grid-row: 1 / 3; }
+        & #workshop, & #tile-action .demolish { font-size: clamp(11px, 2.2vw, 13px); min-height: 42px; padding: 2px 3px; gap: 1px 4px; }
+      }
+      &:has(.mine-promotion) {
+        & .mine-yield {
+          padding: 0;
+          background: none;
+          border: 0;
+          box-shadow: none;
+          & small { display: none; }
+          & > div { font-size: 12px; gap: 4px; white-space: nowrap; }
+        }
+        & #tile-detail { grid-area: 1 / 2 / 3; min-width: 0; }
+        & .mine-promotion { margin: 0; padding: 0; }
+        & .site-option {
+          grid-template-columns: 28px minmax(0, 1fr) max-content;
+          column-gap: 3px;
+          min-height: 44px;
+          padding: 2px 4px;
+        }
+        & .site-option small { white-space: nowrap; }
+        & .site-option .site-art { display: flex; align-items: center; justify-content: center; width: 28px; }
+        @media (max-width: 495px) {
+          --heading-width: 154px;
+          & .plot-title { column-gap: 3px; }
+          & .site-option { grid-template-columns: minmax(0, 1fr) max-content; }
+          & .site-option .site-art { display: none; }
+          & .site-option strong { grid-column: 1 / -1; }
+        }
+      }
+    }
+    &:has(#town-limit) {
+      & .tile-heading { min-height: 32px; padding-block: 3px; }
+      & .inspector-body { padding-block: 2px 5px; align-items: start; }
+      & #tile-detail { align-self: center; }
+      & #village-task .skip-task { display: none; }
+      &:has(#specialty) {
+        & .tile-heading { width: 37%; padding-right: 1px; }
+        & #tile-detail #specialty {
+          position: absolute; left: 37%; right: 100px; top: 3px; width: auto;
+          min-height: 26px; height: 26px; margin: 0; gap: 3px;
+          display: flex; align-items: center; justify-content: center; padding: 1px 3px 3px; color: #693617; font-size: 11px;
+          & .icon { display: none; }
+        }
+        & #tile-detail:has(#village-upgrade) { display: block; }
+      }
+    }
+  }
+}

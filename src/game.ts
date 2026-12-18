@@ -1,8 +1,9 @@
 import { CHAPTER_STUDIES, type ChapterStudy } from "./chapter-studies.ts";
-import { groundPlan, plantingCost, reclaim, soilAt, swampPlot } from "./soil.ts";
+import { groundPlan, plantingCost, riftPlot, soilAt, soilLock, swampPlot } from "./soil.ts";
 export * from "./soil.ts";
 import { roundedAmount } from "./promotional-rounding.ts";
-import { chapterGoal, studyRanks } from "./settlement-goals.ts";
+import { chapterGoal, studyRanks, studyVisible } from "./settlement-goals.ts";
+export { studyRanks, studyVisible };
 import { heatError } from "./climate.ts";
 export * from "./climate.ts";
 import { grove, heart, heartSize, isNaturePlot } from "./town-scope.ts";
@@ -138,7 +139,7 @@ import {
   spoilUnits,
   trimProtection,
 } from "./food-cycles.ts";
-import { merchantPower } from "./reward-data.ts";
+import { incomeMultiplier, merchantPower } from "./reward-data.ts";
 import { onDiscovery, surveyFinds } from "./finds.ts";
 export * from "./balance.ts";
 
@@ -182,7 +183,7 @@ export const absence = (s: State, seconds: number) =>
 // storage limits and disconnected villages when presenting a quote.
 export const PAYMENT_ERROR = {
   build: "Не хватает ресурсов для строительства.",
-  decoration: "Не хватает гемов. Загляните в казну.",
+  decoration: "Не хватает гемов. Загляните в магазин.",
   restoration: "Не хватает ресурсов для восстановления.",
   reveal: "Не хватает золота. Нажмите на поместье, чтобы пополнить казну.",
   village: "Накопите ресурсы для улучшения.",
@@ -396,6 +397,7 @@ export const BUILDINGS: Record<
 };
 export function roadSiteError(t: Tile): string | null {
   if (t.find) return findBlock(t.find);
+  if (riftPlot(t)) return "Сначала засыпьте разлом.";
   if (swampPlot(t)) return "Сначала осушите болото.";
   if (t.building === "lilies" || t.building === "charcoalYard")
     return "Освободите клетку через её карточку.";
@@ -450,9 +452,20 @@ export function pave(s: State, t: Tile) {
   return null;
 }
 
+// Only commit a transformation after the complete quote has been paid.
+function reclaim(t: Tile, all = false) {
+  const soil = soilAt(t);
+  if (!soil) return;
+  if (!all && soil === "sand") t.soil = "desert";
+  else {
+    t.soil = riftPlot(t) ? "filledRift" : "cleared";
+    t.biome = "meadow";
+  }
+}
+
 export function reclaimGround(s: State, t: Tile) {
   const job = groundPlan(s, t);
-  if (!job || getTile(s, t.x, t.y) !== t) return "Выберите свободную клетку песка, пустыни или болота.";
+  if (!job || getTile(s, t.x, t.y) !== t) return "Выберите свободный участок с песком, пустыней, болотом или разломом.";
   if (job.lock) return job.lock;
   if (!canAfford(s, job.cost)) return PAYMENT_ERROR.build;
   pay(s, job.cost);
@@ -467,10 +480,13 @@ export const canReplaceWithRoad = (t: Tile) =>
 export function sitePlans(s: State, t: Tile): Buildable[] {
   if (!t.revealed || t.partOf !== undefined || getTile(s, t.x, t.y) !== t)
     return [];
+  // Only the forest tool may combine filling a rift and planting.
+  if (riftPlot(t)) return [];
   if (t.building) return canPromoteMine(s, t) ? ["royalMine"] : [];
   if (t.find === "rubble" && s.improvements.gardening) return ["forest"];
   if (t.find && t.find !== "abandoned") return [];
   let options: Buildable[] = [];
+  const soil = soilAt(t);
   if (isOpenWater(t) && portBank(s, t)) options = ["shipyard"];
   else if (t.terrain === "water" && !isOpenWater(t)) options = ["lilies"];
   else if (isMountain(t)) options = ["quarry", "quarryCrane"];
@@ -480,9 +496,9 @@ export function sitePlans(s: State, t: Tile): Buildable[] {
       : isRoyalMinePlot(s, t)
         ? ["mine", "royalMine"]
         : ["mine"];
-  else if (soilAt(t)) {
-    if (!swampPlot(t)) options.push("road");
-    if (s.improvements.gardening && (!swampPlot(t) || s.improvements.earthworks))
+  else if (soil) {
+    if (!roadSiteError(t)) options.push("road");
+    if (s.improvements.gardening && !soilLock(s, soil))
       options.push("forest");
   } else if (t.terrain === "hill") {
     options = ["tower", "quarry", "quarryCrane"];
@@ -528,11 +544,16 @@ export function buildError(
   if (!t.revealed || getTile(s, t.x, t.y) !== t)
     return "Сначала исследуйте землю.";
   const garden = b === "forest" && s.improvements.gardening > 0;
-  if (t.find && !(t.find === "abandoned" && isGoldMine(b)) && !(garden && t.find === "rubble"))
+  if (t.find && !(t.find === "abandoned" && isGoldMine(b)) && !(garden && t.find === "rubble" && !riftPlot(t)))
     return findBlock(t.find);
-  if (soilAt(t) && b !== "road") {
+  const soil = soilAt(t);
+  if (soil && b !== "road") {
+    if (riftPlot(t) && !garden) return "Сначала засыпьте разлом.";
     if (!garden) return swampPlot(t) ? "Сначала осушите болото." : "Сначала оросите землю до луга.";
-    if (swampPlot(t) && !s.improvements.earthworks) return "Нужно исследование «Землекопы».";
+    const lock = soilLock(s, soil);
+    if (lock) return lock;
+    if (riftPlot(t) && !s.fillRiftsOnPlanting)
+      return "Сначала засыпьте разлом или включите засыпку при посадке леса в настройках.";
   }
   if (b === "road") {
     const error = roadSiteError(t);
@@ -911,6 +932,7 @@ export function advance(s: State, seconds: number, offline = false): Resources {
   const elapsed = s.tickMs + Math.round((idle?.seconds ?? seconds) * 1000);
   if (!Number.isSafeInteger(elapsed)) return gained;
   const ticks = idle?.cycles ?? Math.floor(elapsed / period);
+  const factor = incomeMultiplier(s);
   const boosted = idle
     ? 0
     : Math.min(
@@ -959,25 +981,26 @@ export function advance(s: State, seconds: number, offline = false): Resources {
   } else {
     // A catch-up pays the same rates as the HUD. Only spoilage needs
     // individual rolls and the stock at the start of each harvest.
+    const paidTicks = ticks + (factor - 1) * boosted;
     s.resources.gold = Math.min(
       capacity(s, "gold"),
-      roundStock(before.gold + income.gold * (ticks + 2 * boosted)),
+      roundStock(before.gold + income.gold * paidTicks),
     );
     s.resources.wood = Math.min(
       woodLimit,
-      roundStock(before.wood + income.wood * (ticks + 2 * boosted)),
+      roundStock(before.wood + income.wood * paidTicks),
     );
     for (const m of MATERIALS) {
       if (!materialIncome[m]) continue;
       s.materials[m] = Math.min(
         m === "stone" ? stoneLimit : Number.MAX_SAFE_INTEGER,
-        roundStock(s.materials[m] + materialIncome[m] * (ticks + 2 * boosted)),
+        roundStock(s.materials[m] + materialIncome[m] * paidTicks),
       );
     }
     for (let i = 0; i < ticks; i++) {
       if (!income.food && !spoilUnits(s.resources.food, 55, false, s.premiumFood))
         break;
-      const loss = harvest(s, income.food * (i < boosted ? 3 : 1), false);
+      const loss = harvest(s, income.food * (i < boosted ? factor : 1), false);
       if (s.improvements.spoilGold && loss)
         collectGold(s, Math.round(Math.min(Math.ceil(loss / 5), info.baseIncome.gold * 0.15)));
     }
@@ -1048,7 +1071,8 @@ export function landStrength(
 
 function terrainWork(t: Tile) {
   if (t.biome) {
-    if (t.soil === "rockSwamp") return landWork(distance(t), "rockSwamp", Math.max(Math.abs(t.x), Math.abs(t.y)));
+    if (t.soil === "rockSwamp" || t.soil === "smallRift" || t.soil === "largeRift")
+      return landWork(distance(t), t.soil, Math.max(Math.abs(t.x), Math.abs(t.y)));
     const type =
       t.building === "village"
         ? "settlement"
@@ -1384,7 +1408,7 @@ export function researchLock(s: State, id: Improvement) {
   const data = improvementOffer(s, id);
   if (s.improvements[id] >= data.max) return "Изучено";
   if (s.level < data.level) return `С уровня ${data.level}`;
-  if (id === "dailySkips" || id === "riftFill") return "Нет в продаже";
+  if (!studyVisible(s, id)) return "Нет в продаже";
   const study = chapterStudy(id);
   if (study?.prerequisite) {
     const need = IMPROVEMENTS[study.prerequisite];

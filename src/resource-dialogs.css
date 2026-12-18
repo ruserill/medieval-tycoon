@@ -1,9 +1,9 @@
 /* Each book starts with a view over the same valley as the return window. */
 #app #modal:has(.resource-dialog) {
-  width: min(458px, calc(100vw - 24px));
+  width: min(458px, calc(var(--safe-width) - 24px));
   max-width: none;
   padding: 5px;
-  max-height: calc(100dvh - 26px);
+  max-height: calc(var(--safe-height) - 26px);
   overscroll-behavior: contain;
   scroll-padding-top: clamp(70px, 20vw, 90px);
   scrollbar-width: thin;
@@ -387,7 +387,7 @@
   max-width: 13ch;
 }
 #app #modal:has(.stock-list .stock-row + .stock-row) {
-  width: min(670px, calc(100vw - 24px));
+  width: min(670px, calc(var(--safe-width) - 24px));
 }
 @media (max-width: 365px) {
   #app #modal .resource-dialog {
@@ -426,8 +426,8 @@
 }
 @media (max-height: 480px) and (min-width: 620px) {
   #app #modal:has(.resource-dialog) {
-    width: min(745px, calc(100vw - 28px));
-    max-height: calc(100dvh - 18px);
+    width: min(745px, calc(var(--safe-width) - 28px));
+    max-height: calc(var(--safe-height) - 18px);
     scroll-padding-top: 55px;
   }
   #app #modal .resource-dialog {

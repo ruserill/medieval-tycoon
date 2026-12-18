@@ -13,11 +13,16 @@ import { testSpend } from "./store-catalog.ts";
 import { sample } from "./frontier.ts";
 import { chestSites, placeChests } from "./finds.ts";
 import { grantLoot, type Loot } from "./find-data.ts";
-import type { settleOffline } from "./save.ts";
+import { intervalBonus, returnKeys, sumReturns, type Receipt, type ReturnInterval } from "./return-report.ts";
 import {
   AD_SLOTS,
   DECLINE_LIMIT,
+  INCOME_DAILY_LIMIT,
+  INCOME_GEMS,
   INCOME_PAUSE,
+  INCOME_TICKS,
+  incomeDuration,
+  type IncomeMultiplier,
   MERCHANT_BOOSTS,
   SIDE_LIMIT,
   SKIP_PACKS,
@@ -26,10 +31,10 @@ import {
   isLimited,
   isMerchant,
   newBook,
+  rewardBlock,
 } from "./reward-data.ts";
 
-type Return = ReturnType<typeof settleOffline>["receipt"];
-type Target = { tile?: Tile; receipt?: Return };
+type Target = { tile?: Tile; receipt?: Receipt };
 type Bonus = Partial<Resources & { stone: number }>;
 export type RewardQuote = Target & {
   id: RewardId;
@@ -46,24 +51,26 @@ export type Granted = Pick<
   RewardQuote,
   "id" | "title" | "loot" | "bonus" | "detail"
 > & { sites?: Tile[] };
-const completed = new WeakSet<Return>();
+const closedReturns = new WeakSet<Receipt>();
 const signed = new WeakMap<RewardQuote, State>();
 
-export function returnBonus(s: State, receipt: Return) {
-  // The current chapter has zero minutes at the full offline rate.
-  if (receipt.away < 20 * 60 || completed.has(receipt)) return;
+export function mergeReturns(first: Receipt, next: ReturnInterval) {
+  // An outstanding ad quote for either original must no longer be redeemable.
+  closedReturns.add(first);
+  closedReturns.add(next);
+  return sumReturns(first, next);
+}
+
+export function returnBonus(s: State, receipt: Receipt) {
+  if (closedReturns.has(receipt)) return;
   const bonus: Bonus = {};
-  for (const key of ["gold", "food", "wood", "stone"] as const) {
+  for (const key of returnKeys) {
     // The receipt has already been capped. The ad awards half of that
     // real gain even if the stores have since filled or lost a road.
-    const earned = key === "stone"
-      ? receipt.stone ? receipt.stone.after - receipt.stone.before : 0
-      : receipt.after[key] - receipt.before[key];
+    const earned = intervalBonus(receipt, key);
     if (earned <= 0) continue;
     const room = Number.MAX_SAFE_INTEGER - (key === "stone" ? s.materials.stone : s.resources[key]);
-    const n = roundStock(
-      Math.min(room, Math.round(1.5 * roundStock(earned)) - roundStock(earned)),
-    );
+    const n = roundStock(Math.min(room, earned));
     if (n > 0) bonus[key] = n;
   }
   return Object.keys(bonus).length ? bonus : undefined;
@@ -144,6 +151,57 @@ export function buySkips(s: State, index: number) {
   return true;
 }
 
+// Both entry points show the same offer. A gem purchase can never be
+// completed through the ad/skip path, even if a dialog outlives a UTC day.
+export function incomeOffer(s: State, now: number, lastTick = now) {
+  const slot = AD_SLOTS[15];
+  if (s.level < slot.level || s.powerTrial) return;
+  const r = s.rewards;
+  const remaining = (r?.incomeMs ?? 0) - Math.max(0, now - lastTick);
+  if (r && remaining > 0)
+    return { phase: "active", factor: r.incomeMultiplier, until: now + remaining } as const;
+  if (s.gems.day !== gemDay(now))
+    return { phase: "blocked", error: "Проверьте время", until: 0 } as const;
+  const views = r?.counters[15] ?? 0;
+  if (r && views === slot.limit) {
+    const left = INCOME_DAILY_LIMIT - views - r.paidIncome;
+    if (left > 0)
+      return { phase: "paid", left, day: s.gems.day, serial: r.serial } as const;
+    return { phase: "spent" } as const;
+  }
+  const block = rewardBlock(s, 15, now);
+  if (block) return { phase: "blocked", ...block } as const;
+  return { phase: "ready", left: slot.limit - views } as const;
+}
+
+function startIncome(s: State, factor: IncomeMultiplier, now: number) {
+  const book = newBook(s);
+  book.incomeMultiplier = factor;
+  // The next payment can be less than nine seconds away. End exactly on
+  // payment 34 or 40 without resetting progress towards the first one.
+  book.incomeMs = incomeDuration(factor) - s.tickMs;
+  // Only free offers check this timestamp. Paid offers chain immediately.
+  book.nextIncome = now + INCOME_PAUSE + (factor === 5 ? incomeDuration(5) : 0);
+}
+
+export type IncomePurchase = Extract<ReturnType<typeof incomeOffer>, { phase: "paid" }>;
+export function buyIncome(s: State, quote: IncomePurchase, now: number) {
+  if (!Number.isSafeInteger(now)) return false;
+  startGemDay(s, now);
+  const current = incomeOffer(s, now);
+  const book = s.rewards;
+  if (
+    !book || current?.phase !== "paid" || current.day !== quote.day ||
+    current.serial !== quote.serial || current.left !== quote.left ||
+    !Number.isSafeInteger(book.serial + 1) || s.gems.balance < INCOME_GEMS
+  ) return false;
+  s.gems.balance -= INCOME_GEMS;
+  book.serial++;
+  book.paidIncome++;
+  startIncome(s, 5, now);
+  return true;
+}
+
 const merchantNames: Record<MerchantId, string> = {
   1: "Сила нажатия ×3",
   2: "Сила нажатия ×5",
@@ -183,15 +241,7 @@ export function rewardQuote(
     detail: "",
     ...target,
   };
-  if (isLimited(id)) {
-    const slot = AD_SLOTS[id];
-    if (s.level < slot.level) q.error = "С уровня " + slot.level;
-    else if ((r?.counters[id] ?? 0) >= slot.limit) q.error = "На сегодня всё";
-    else if (id === 15 && r && r.nextIncome > now) {
-      q.until = r.nextIncome;
-      q.error = "Перерыв";
-    }
-  }
+  if (isLimited(id)) Object.assign(q, rewardBlock(s, id, now));
   if (isMerchant(id)) {
     if (
       info.villages < 2 ||
@@ -221,12 +271,18 @@ export function rewardQuote(
   // The gold component of the safe is unspecified. Reuse the base gold
   // quote. The special coffer is independent of surveyed treasure.
   if (id === 14) q.loot = { gems: 5, gold: goldForAd(income) };
-  if (id === 15)
+  if (id === 15) {
+    if (r?.incomeMs) {
+      q.error = "Действует ×" + r.incomeMultiplier;
+      q.until = now + r.incomeMs;
+    }
     q.detail =
-      "Золото, древесина, камень и урожай ×3 на 5 минут игры. Таймер идёт и в офлайне.";
+      `Следующие ${INCOME_TICKS[3]} начисления дадут втрое больше золота, еды, древесины и камня. Это около 5 минут. Вне игры идёт только отсчёт времени.`;
+  }
   if (id === 16) {
-    q.detail =
-      "+50% к заработанным за время отсутствия запасам. Потери еды не увеличатся.";
+    q.detail = target.receipt && "periods" in target.receipt
+      ? "+50% к доходу за каждый перерыв от 20 минут. Короткие перерывы и потери еды в расчёт не входят."
+      : "+50% к заработанным за время отсутствия запасам. Потери еды не увеличатся.";
     q.bonus = target.receipt && returnBonus(s, target.receipt);
     if (!q.bonus) q.error = "Бонус недоступен";
   }
@@ -300,12 +356,9 @@ export function finishReward(
     if (sites) placeChests(s, sites);
   }
   if (isLimited(id)) book.counters[id]++;
-  if (id === 15) {
-    book.nextIncome = now + INCOME_PAUSE;
-    book.incomeMs = 300000;
-  }
+  if (id === 15) startIncome(s, 3, now);
   if (id === 16 && q.receipt && fresh.bonus) {
-    completed.add(q.receipt);
+    closedReturns.add(q.receipt);
     for (const k of ["gold", "food", "wood"] as const)
       if (fresh.bonus[k]) s.resources[k] = roundStock(s.resources[k] + fresh.bonus[k]);
     if (fresh.bonus.stone) s.materials.stone += fresh.bonus.stone;

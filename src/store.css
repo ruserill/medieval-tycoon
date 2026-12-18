@@ -1,13 +1,13 @@
 /* Gold-edged velvet takes the colour of the gem purse in the HUD. */
 #app #modal:has(.treasury) {
-  width: min(492px, calc(100vw - 20px));
+  width: min(492px, calc(var(--safe-width) - 20px));
   padding: 21px 23px 20px;
-  max-height: calc(100dvh - 26px);
+  max-height: calc(var(--safe-height) - 26px);
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 #app #modal:has(.storefront) {
-  width: min(528px, calc(100vw - 20px));
+  width: min(528px, calc(var(--safe-width) - 20px));
 }
 #app #modal .treasury .resource-heading {
   margin: 0 34px 0 0;
@@ -28,7 +28,7 @@
   margin: 13px 0 10px;
   gap: 2px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 3px;
   border: 1px solid #99582f;
 }
@@ -431,37 +431,6 @@
 #app #modal .charge-panel p {
   margin: 2px 0;
   font-size: 13px;
-}
-#app #charge-action {
-  pointer-events: auto;
-  flex: none;
-  min-width: 84px;
-  width: max-content;
-  max-width: 145px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-  color: var(--cream);
-  background: var(--walnut);
-  border: 2px solid #3e1a19;
-  box-shadow: var(--plaque-shadow);
-  border-radius: 6px;
-  padding: 4px 7px;
-  font: 700 12px/1 var(--body);
-  height: 36px;
-  overflow-wrap: anywhere;
-}
-#app #charge-action[hidden] {
-  display: none;
-}
-#app #charge-action img {
-  width: 24px;
-  height: 24px;
-}
-#app #charge-action[aria-pressed="true"] {
-  background: var(--forest);
-  box-shadow: var(--leaf-edge);
 }
 @media (max-width: 500px), (max-height: 680px) {
   #app #modal:has(.treasury) {

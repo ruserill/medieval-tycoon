@@ -1,8 +1,6 @@
 import {
-  GEM_STRENGTH_PRICES,
   stats,
   capacity,
-  strength,
   chargePower,
   TICK_SECONDS,
   type State,
@@ -42,7 +40,7 @@ import {
   resourceNames,
 } from "./ui.ts";
 
-export type TreasuryView = "treasury" | "market" | ShopView;
+export type TreasuryView = "market" | ShopView;
 const names = {
   ...resourceNames,
   stone: "Камень",
@@ -76,32 +74,22 @@ function orderButton(o: Offer) {
   return `<button class="gem-order" data-order="${o.id}" ${paymentAttrs(o.error, { gems: o.price })} aria-label="${captions[o.id]} за ${number(o.price)} гемов">${receipt(o.price, o.cost)}</button>`;
 }
 
-function tokenGoods(s: State, now: number) {
-  const ranks = GEM_STRENGTH_PRICES.length;
+function dailyRewards(s: State) {
   const w = s.gems;
-  const power = offerFor(s, "strength", now);
-  const full = w.rank === ranks;
   const daily = rewardReady(s, "daily");
   const active = rewardReady(s, "active");
   const progress = (name: string, n: number, target: number, label: string) =>
     `<div class="gem-progress"><span>${name}</span><b>${label}</b>
       <progress aria-label="${name}" value="${n}" max="${target}"></progress></div>`;
   const min = (ticks: number) => Math.floor((ticks * TICK_SECONDS) / 60);
-  return `${chargePanel(s)}<section class="gem-power">
-    <div>${resourceImage("strength")}<div><small>РАНГ ${w.rank} / ${ranks}</small>
-      <strong>${captions.strength}</strong>
-      <p>Сила клика <b>${strength(s)}${full ? "" : " → " + (strength(s) + power.quantity)}</b></p></div>
-      ${full ? icon("check") : orderButton(power)}</div>
-    <div class="gem-ranks" aria-label="Цены пяти рангов в гемах">${GEM_STRENGTH_PRICES.map((price, i) => `<span class="${i < w.rank ? "owned" : i === w.rank ? "next" : ""}">${i < w.rank ? icon("check") : price}</span>`).join("")}</div>
-    <p>${full ? "Все ранги изучены." : s.level < 4 ? "Можно улучшить с 4-го уровня поместья." : `+${power.quantity} к силе навсегда. ${power.error ? "Не хватает гемов — " + (power.price - w.balance) + "." : "Цена разведки не меняется."}`}</p>
-  </section>
-  <div class="gem-row"><div><strong>Подарок дня</strong><small>${s.level < GEM_LEVEL ? "Откроется с уровня " + GEM_LEVEL : w.dailyTaken ? "Сегодня уже в казне" : "Можно забрать"}</small></div>
+  return `<section class="shop-rewards" aria-label="Ежедневные награды">
+  <div class="gem-row"><div><strong>Подарок дня</strong><small>${s.level < GEM_LEVEL ? "Откроется с уровня " + GEM_LEVEL : w.dailyTaken ? "Сегодня получено" : "Можно забрать"}</small></div>
     <button class="gem-order reward" data-reward="daily" ${daily ? "" : "disabled"} aria-label="Подарок дня">${receipt(dailyGems(s), "gems", "+")}</button></div>
-  <div class="gem-row"><div><strong>Дела королевства</strong><small>${w.activeTaken ? "Сегодня уже в казне" : active ? "+" + rateNumber(activeGold(s)) + " золота за 40 циклов" : "За оба условия ещё и золото за 40 циклов"}</small></div>
+  <div class="gem-row"><div><strong>Дела королевства</strong><small>${w.activeTaken ? "Сегодня получено" : active ? "+" + rateNumber(activeGold(s)) + " золота за 40 циклов" : "За оба условия ещё и золото за 40 циклов"}</small></div>
     <button class="gem-order reward" data-reward="active" ${active ? "" : "disabled"} aria-label="Награда за активность">${receipt(ACTIVE_GEMS, "gems", "+")}</button></div>
   <div class="gem-tasks">${progress("Время в игре", Math.min(w.ticks, ACTIVE_TICKS), ACTIVE_TICKS, `${min(Math.min(w.ticks, ACTIVE_TICKS))}/${min(ACTIVE_TICKS)} мин`)}
     ${progress("Очки за клики с золотом", Math.min(w.taps, ACTIVE_TAPS), ACTIVE_TAPS, `${Math.min(w.taps, ACTIVE_TAPS)}/${ACTIVE_TAPS}`)}</div>
-  <p class="treasury-note">Новый день начинается в 00:00 UTC. Учитываются только клики, принёсшие золото, и время в игре.</p>`;
+  <p class="treasury-note">Награды обновляются в 00:00 UTC. Учитываются нажатия, принёсшие золото.</p></section>`;
 }
 
 function chargePanel(s: State) {
@@ -166,8 +154,8 @@ function confirm(s: State, offer: Offer) {
   return `<div class="gem-confirm">
     <h3>${captions[offer.id]}</h3>
     <div class="gem-receipt">${receipt(offer.price, offer.cost)}${icon("arrow")}${receipt(offer.quantity, offer.gain, "+")}</div>
-    <p>${offer.id === "strength" ? "Новая сила клика — " + (strength(s) + offer.quantity) + ". Улучшение останется до конца игры." : offer.gain === "charges" ? "Чтобы тратить заряды, включите супернажатия в казне." : offer.gain === "stone" ? "Весь камень поступит в хранилище, даже если свободных мест меньше. Добыча возобновится, когда появится место." : "Ресурсы поступят в хранилище сразу после обмена."}</p>
-    <p>В казне после обмена <strong>${receipt(balance, "gems")}</strong></p>
+    <p>${offer.gain === "charges" ? "Включите супернажатия кнопкой ×5 или ×10 рядом с золотом." : offer.gain === "stone" ? "Весь камень поступит в хранилище, даже если свободных мест меньше. Добыча возобновится, когда появится место." : "Ресурсы поступят в хранилище сразу после обмена."}</p>
+    <p>После обмена останется <strong>${receipt(balance, "gems")}</strong></p>
     <div class="clear-buttons"><button class="secondary" id="cancel-order">Отмена</button>
     <button class="primary" id="confirm-order">Подтвердить</button></div></div>`;
 }
@@ -184,21 +172,21 @@ export function treasuryPanel(
   if (store && shop.award)
     return `<section class="treasury shop-dialog">${storefront(s, view, shop, now)}</section>`;
   const tabs = [
-    ["treasury", "Казна"],
     ["shop", "Гемы"],
     ["bundles", "Наборы"],
     ["market", "Рынок"],
   ];
   return `<section class="treasury${store ? " shop-dialog" : ""}">
-    <div class="resource-heading">${resourceImage("gems")}<div><div class="eyebrow">КОРОЛЕВСКАЯ КАЗНА</div><h2>Гемы <span id="gem-balance">${number(s.gems.balance)}</span></h2></div></div>
+    <div class="resource-heading">${resourceImage("gems")}<div><div class="eyebrow">МАГАЗИН</div><h2>Гемы <span id="gem-balance">${number(s.gems.balance)}</span></h2></div></div>
     ${
-      pending
+      pending && pending.id !== "strength"
         ? confirm(s, pending)
         : `
       ${shop.pending ? "" : `<div class="gem-tabs">${tabs.map(([id, label]) => `<button data-treasury="${id}" aria-pressed="${view === id}">${label}</button>`).join("")}</div>`}
-      ${!shop.pending && (view==="treasury" || view==="market") ? findsLink(true):""}
+      ${!shop.pending && (view === "shop" || view === "market") ? findsLink(true) : ""}
       ${message ? `<div role="status" id="gem-result">${message}</div>` : ""}
-      ${store ? storefront(s, view, shop, now) : view === "market" ? market(s, now) : tokenGoods(s, now)}`
+      ${view === "shop" && !shop.pending ? dailyRewards(s) : ""}
+      ${store ? storefront(s, view, shop, now) : market(s, now)}`
     }
   </section>`;
 }

@@ -6,6 +6,10 @@ import { SAVE_KEY, serialize } from "../src/save";
 import { PACK_IDS } from "../src/store-catalog";
 
 const now = Date.UTC(2026, 11, 3, 12);
+async function waitForMap(page: Page) {
+  await expect(page.locator("#game canvas")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("#tile-image")).toHaveAttribute("src", /^data:image/, { timeout: 15000 });
+}
 async function valley(page: Page, level = 10, at = now) {
   await page.clock.setFixedTime(at);
   const s = level === 1 ? newGame(at, 1) : demoGrowth(level);
@@ -22,7 +26,7 @@ async function valley(page: Page, level = 10, at = now) {
     [SAVE_KEY, serialize(s)],
   );
   await page.goto("/");
-  await expect(page.locator("#tile-image")).toHaveAttribute("src", /^data:/);
+  await waitForMap(page);
   return s;
 }
 const getSave = (p: Page) =>
@@ -55,7 +59,7 @@ test("trial store cancels without spending, credits before the thank-you animati
       requests.push(r.url());
   });
   await page.locator("#gems-card").tap();
-  await page.locator("[data-treasury=shop]").tap();
+  await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("[data-pack]")).toHaveCount(4);
   for (const id of ["handful", "pouch", "chest", "vault"])
     await expect(
@@ -80,6 +84,7 @@ test("trial store cancels without spending, credits before the thank-you animati
   await expect(page.locator("#award-done")).toBeVisible();
   expect((await getSave(page)).gems.balance).toBe(5410);
   await page.reload();
+  await waitForMap(page);
   await expect(page.locator("#gems")).toHaveText(/5\s*410/);
   await page.locator("#gems-card").tap();
   await page.locator("[data-treasury=bundles]").tap();
@@ -116,7 +121,7 @@ test("a market exchange gives usable super taps and one press spends one charge"
 }) => {
   await valley(page);
   await page.locator("#gems-card").tap();
-  await page.locator("[data-treasury=shop]").tap();
+  await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
   await page.locator("[data-pack=handful]").tap();
   await page.locator("#confirm-pack").tap();
   await page.locator("#award-done").tap();
@@ -130,6 +135,8 @@ test("a market exchange gives usable super taps and one press spends one charge"
   const spent = await getSave(page);
   expect(spent.gems.balance).toBe(1360);
   expect(spent.gems.charges).toBe(80);
+  await expect(page.locator("[data-treasury=market]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-switch-charges]")).toHaveAttribute("aria-pressed", "false");
   await page.locator("#modal-close").tap();
   await expect(page.locator("#charge-action")).toHaveAttribute(
     "aria-pressed",
@@ -152,6 +159,7 @@ test("shop demo is isolated and every illustration serves a distinct square asse
   await valley(page, 1);
   const prior = await getSave(page);
   await page.goto("/?demo=shop&group=us&tab=bundles&day=3");
+  await waitForMap(page);
   await expect(page.locator("[data-pack=starter5]")).toBeVisible();
   await expect(page.locator("[data-pack=starter1]")).toHaveCount(0);
   await page.locator("[data-pack=starter5]").tap();
@@ -202,6 +210,7 @@ test("on a phone only a selected castle shows its quest, land is last in resourc
   await tap(0, 0);
   await expect(page.locator("#town-limit b")).toHaveText("44 / 46");
   await page.reload();
+  await waitForMap(page);
   await expect(journal).toBeHidden();
   await expect(page.locator("#town-limit b")).toHaveText("44 / 46");
   await expect(page.locator(".town-record b")).toHaveText(["2", "2"]);
@@ -218,6 +227,7 @@ test("disabled animations persist, taps and passive refills still work, includin
   await page.locator("#power-saver").check();
   await page.locator("#modal-close").tap();
   await page.reload();
+  await waitForMap(page);
   await page.locator("#settings").tap();
   await expect(page.locator("#animations")).not.toBeChecked();
   await expect(page.locator("#power-saver")).toBeChecked();
@@ -335,7 +345,7 @@ test("an exhausted castle freezes task progress and recovers 30% on the next tic
   const total = state.resources.gold + 46 * 50;
   expect((await getSave(page)).resources.gold).toBe(total);
   await page.reload();
-  await expect(page.locator("#tile-image")).toHaveAttribute("src", /^data:/);
+  await waitForMap(page);
   await (
     await canvasCenter(page)
   )(0, 0);

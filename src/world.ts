@@ -11,6 +11,7 @@ import {
   retiredGoldVein,
 } from "./realms.ts";
 import { nearRange } from "./biome-zones.ts";
+import { riftPlot } from "./soil.ts";
 import type { Improvement } from "./balance.ts";
 import type { RewardBook } from "./reward-data.ts";
 import type { Find, Journal } from "./find-data.ts";
@@ -115,7 +116,7 @@ export interface Tile {
   y: number;
   terrain: Terrain;
   biome?: Biome;
-  soil?: "rockSwamp" | "desert" | "cleared";
+  soil?: "rockSwamp" | "desert" | "cleared" | "smallRift" | "largeRift" | "filledRift";
   gemDay?: number;
   revealed: boolean;
   building?: Building;
@@ -160,6 +161,8 @@ export interface State extends Chart {
   version: 2;
   worldSeed?: number;
   geography?: Geography;
+  // Only sites already occupied or paid for when a geography 4 map gained rifts.
+  preRiftLand?: number[];
   classicCharts?: number[];
   resources: Resources;
   materials: Stock;
@@ -177,6 +180,7 @@ export interface State extends Chart {
   showLandTotal?: true;
   hideCompletedStudies?: true;
   hideLandPrices?: true;
+  fillRiftsOnPlanting?: true;
   powerTrial?: PowerTrial;
   chargeMode?: true;
   improvements: Record<Improvement, number>;
@@ -269,6 +273,7 @@ function nearWater(x: number, y: number) {
 export function fertile(s: State, t: Tile) {
   return (
     t.terrain === "grass" &&
+    !riftPlot(t) &&
     t.biome !== "sand" &&
     t.biome !== "marsh" &&
     directions.some(
@@ -287,7 +292,7 @@ export function isLandmark(t: Tile): t is Tile & { building: Landmark } {
 // Player-built plots on old maps stay untouched, even at landmark coordinates.
 function landmarkAt(t: Tile): Landmark | undefined {
   if (t.ruined && isLandmark(t)) return t.building;
-  if (t.revealed || t.terrain !== "grass" || t.building) return;
+  if (t.revealed || t.terrain !== "grass" || t.building || riftPlot(t)) return;
   const { x, y } = t;
   if (
     t.biome &&
@@ -317,7 +322,7 @@ export function dryMillSite(s: State, t: Pick<Tile, "x" | "y">) {
       const terrain =
         getTile(s, x, y)?.terrain ??
         (isModernChart(s, chunkId(x, y))
-          ? generateTile(s.worldSeed!, x, y, s.geography === 1 ? 1 : s.geography === 4 ? 4 : 2).terrain
+          ? generateTile(s.worldSeed!, x, y, s.geography === 1 ? 1 : (s.geography ?? 1) >= 4 ? 4 : 2).terrain
           : outerTerrain(x, y));
       if (terrain === "water") return false;
     }
@@ -596,6 +601,7 @@ export function applyTownLots(s: State, lots: unknown) {
 // The original map has one village on the one-cell ford at (7,8).
 // Extend the bank over untouched water here, leaving the other channel intact.
 function townLand(t: Tile) {
+  if (riftPlot(t)) return false;
   return (
     !isMountain(t) &&
     (t.terrain !== "water" ||
@@ -759,7 +765,7 @@ function installSettlements(s: State, id: number) {
   }
 }
 function freeCorner(s: State, t: Tile) {
-  if (s.geography === 4 && (t.biome === "sand" || (s.level < 35 && nearRange(t.x, t.y)))) return false;
+  if ((s.geography ?? 1) >= 4 && (riftPlot(t) || t.biome === "sand" || (s.level < 35 && nearRange(t.x, t.y)))) return false;
   return (
     !!t.biome &&
     !t.building &&
@@ -860,6 +866,7 @@ export function surveySettlements(s: State, opened: readonly Tile[]) {
                 !sites.includes(b) &&
                 !isGoldSite(b) &&
                 !isMountain(b) &&
+                !riftPlot(b) &&
                 !lostSite(s, b) &&
                 b.terrain !== "water" &&
                 (!b.building || carriesRoad(b))
