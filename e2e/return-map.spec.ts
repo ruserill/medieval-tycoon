@@ -42,7 +42,7 @@ async function choose(page: Page, x: number, y: number) {
 }
 
 test("a second offshore cell cannot spend gold, charges or old progress with Space", async ({ page }) => {
-  const s = newGame(now, 7);
+  const s = newGame(now, 0);
   s.level = 11;
   s.resources.gold = 254000;
   for (const y of [15, 16]) {

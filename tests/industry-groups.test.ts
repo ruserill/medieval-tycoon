@@ -8,6 +8,7 @@ import { demolitionPlan, demolish } from "../src/demolition.ts";
 import { endpointError, repairPlan, repairRoad } from "../src/roads.ts";
 import { parseSave, serialize } from "../src/save.ts";
 import { gemBuildingConfirmation, siteMenu, tilePanel } from "../src/ui.ts";
+import { previousValley } from "./previous-valley.ts";
 
 const at = (s: State, x: number, y: number) => getTile(s, x, y)!;
 const site = (s: State, t: Tile) => tilePanel(s, t, "inspect", stats(s));
@@ -115,8 +116,26 @@ describe("shared entrances", () => {
 });
 
 describe("crane on the generated map", () => {
-  it("boosts four faces, supplies the corners at base rate, and persists the whole group", () => {
-    const s = newGame(1000, 110);
+  it("keeps all four boosted faces on new maps, with room around the crane", () => {
+    const s = newGame(1000, 6);
+    s.resources = { gold: 700000, wood: 3000, food: 0 };
+    s.level = 13;
+    s.gems.balance = 25;
+    const center = open(s, at(s, -7, 12));
+    expect(build(s, center, "quarryCrane")).toBeNull();
+    for (const [x, y] of directions) {
+      const side = open(s, at(s, center.x + x, center.y + y));
+      expect(side.terrain).toBe("hill");
+      expect(build(s, side, "quarry")).toBeNull();
+      expect(hasCrane(s, side)).toBe(true);
+    }
+    const saved = parseSave(serialize(s))!;
+    expect(stats(saved).materialBase.stone).toBe(120);
+    expect(site(saved, at(saved, -7, 12)).yieldPanel).toContain("4 из 4");
+  });
+
+  it("retains eight old quarries, supplies corners at base rate and persists the whole group", () => {
+    const s = previousValley(1000, 110);
     s.resources = { gold: 700000, wood: 3000, food: 0 };
     s.level = 13;
     const center = open(s, at(s, -18, 10));

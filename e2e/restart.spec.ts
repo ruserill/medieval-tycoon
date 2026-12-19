@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { previousValley } from "../tests/previous-valley";
 import {
   getTile,
   isTownCentre,
@@ -26,8 +27,7 @@ const activeSlot = (page: Page) =>
 const stored = (page: Page, key: string) =>
   page.evaluate((k) => localStorage.getItem(k), key);
 const art = (page: Page) => page.locator("#tile-image");
-async function seed(page: Page) {
-  const s = newGame(now);
+async function seed(page: Page, s = newGame(now)) {
   s.level = 9;
   s.banner = "azure";
   s.improvements.strength = 5;
@@ -54,7 +54,8 @@ test("a fresh start removes the campaign and backup and cannot be undone by stal
 }) => {
   test.setTimeout(80000);
   await page.setViewportSize({ width: 320, height: 568 });
-  const snapshot = await seed(page);
+  const snapshot = await seed(page, previousValley(now, 6));
+  expect(parseSave(snapshot)?.geography).toBe(5);
   await expect(page.locator("#confirm-reset")).toBeInViewport({ ratio: 1 });
   expect(await stored(page, SAVE_KEY)).toBe(snapshot);
   expect(await stored(page, BACKUP_KEY)).toBe("old backup");
@@ -77,6 +78,7 @@ test("a fresh start removes the campaign and backup and cannot be undone by stal
   const key = await activeSlot(page);
   const loaded = parseSave((await stored(page, key))!)!;
   expect(loaded).toMatchObject({
+    geography: 6,
     level: 1,
     resources: TEST_BALANCE.start,
     settlementTaps: 0,
@@ -97,6 +99,7 @@ test("a fresh start removes the campaign and backup and cannot be undone by stal
   );
   await page.reload();
   await expect(art(page)).toHaveAttribute("data-art", "town-manor-1-amber");
+  expect(parseSave((await stored(page, key))!)?.geography).toBe(6);
   await expect(page.locator("#goal-progress")).toHaveAttribute(
     "aria-valuenow",
     "1",

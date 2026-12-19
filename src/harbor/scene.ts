@@ -14,7 +14,8 @@ import boatURL from "./atlas/L06-atlas.png?url";
 import fishURL from "./atlas/swim.png?url";
 
 const query = new URLSearchParams(location.search);
-const state = startingTerrain(Date.now(), 42);
+// The harbour animation study uses fixed docks on the version 5 shore.
+const state = startingTerrain(Date.now(), 42, 5);
 state.level = 11;
 state.animationsOff = true;
 for (const t of state.tiles) t.revealed = true;

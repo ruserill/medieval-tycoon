@@ -184,5 +184,5 @@ describe("chapels and windmills on the map", () => {
     }
     expect(found).toBeGreaterThan(15);
     expect(mills).toBeGreaterThan(0);
-  });
+  }, 15_000); // 24 complete coastlines, including save round trips.
 });

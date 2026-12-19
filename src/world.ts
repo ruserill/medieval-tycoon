@@ -4,7 +4,9 @@ import {
   CURRENT_GEOGRAPHY,
   acceptsTown,
   townRadius,
+  TOWN_SEARCH_RADIUS,
   fixedIn,
+  isFixedTown,
   generateTile,
   gemYield,
   initialSeed,
@@ -14,7 +16,7 @@ import { nearRange } from "./biome-zones.ts";
 import { riftPlot } from "./soil.ts";
 import type { Improvement } from "./balance.ts";
 import type { RewardBook } from "./reward-data.ts";
-import type { Chest, Find, Journal } from "./find-data.ts";
+import { isChest, type Chest, type Find, type Journal } from "./find-data.ts";
 import { startFinds } from "./finds.ts";
 import { newWallet, type Wallet } from "./gems.ts";
 import {
@@ -328,11 +330,7 @@ export function dryMillSite(s: State, t: Pick<Tile, "x" | "y">) {
       x <= Math.min(WORLD_RADIUS, t.x + r);
       x++
     ) {
-      const terrain =
-        getTile(s, x, y)?.terrain ??
-        (isModernChart(s, chunkId(x, y))
-          ? generateTile(s.worldSeed!, x, y, s.geography === 1 ? 1 : (s.geography ?? 1) >= 4 ? 4 : 2).terrain
-          : outerTerrain(x, y));
+      const terrain = (getTile(s, x, y) ?? naturalGround(s, x, y)).terrain;
       if (terrain === "water") return false;
     }
   return true;
@@ -773,12 +771,12 @@ function installSettlements(s: State, id: number) {
     c.building = "village";
   }
 }
-function freeCorner(s: State, t: Tile) {
+function freeCorner(s: State, t: Tile, centre = false) {
   if ((s.geography ?? 1) >= 4 && (riftPlot(t) || t.biome === "sand" || (s.level < 35 && nearRange(t.x, t.y)))) return false;
   return (
     !!t.biome &&
     !t.building &&
-    !t.find &&
+    (!t.find || (centre && isChest(t.find) && !t.coveredFind)) &&
     !t.revealed &&
     !t.work &&
     !t.fallow &&
@@ -795,7 +793,7 @@ function settleable(s: State, t: Tile) {
     t.terrain === "grass" &&
     t.biome !== "coast" &&
     t.biome !== "sand" &&
-    freeCorner(s, t)
+    freeCorner(s, t, (s.geography ?? 1) >= 6)
   );
 }
 
@@ -818,27 +816,78 @@ function besideGold(s: State, corner: Tile, dx: number, dy: number) {
   return false;
 }
 
+function nearbyTownCentres(s: State, origin: Tile, candidates: Set<Tile>) {
+  let span = 0;
+  for (const c of candidates)
+    span = Math.max(span, Math.abs(origin.x - c.x), Math.abs(origin.y - c.y));
+  return area(s, origin, TOWN_SEARCH_RADIUS + span).filter(isTownCentre);
+}
+
+// Fixed lots exist before the first survey. Check their sight locally using
+// the same rings and tower coverage as visibleRuins, without walking the
+// entire explored map. Any visible corner exposes the whole courtyard.
+function surveyedCentres(s: State, centres: Tile[]) {
+  const radius = ruinRadius(s),
+    reach = towerRadius(s);
+  let roads: Set<string> | undefined;
+  function inSight(cell: Tile) {
+    for (const n of area(s, cell, reach)) {
+      if (!n.revealed) continue;
+      if (Math.abs(cell.x - n.x) + Math.abs(cell.y - n.y) <= radius)
+        return true;
+      if (n.building !== "tower") continue;
+      if (s.improvements.scouts || isConnected(s, n, (roads ??= network(s))))
+        return true;
+    }
+    return false;
+  }
+  return centres.filter(
+    (t) =>
+      t.revealed ||
+      t.work ||
+      !t.biome ||
+      !isFixedTown(t) ||
+      townCells(s, t).some(inSight),
+  );
+}
+
 // Check each newly scouted neighbour once it reaches the frontier. This
 // makes its ruined silhouette, price and 2×2 outline stable before spending
 // on it. A failed roll is stable across saves and across other approaches.
 export function surveySettlements(s: State, opened: readonly Tile[]) {
   if (s.worldSeed === undefined) return;
+  const geography = s.geography ?? 1;
   const candidates = new Set<Tile>();
   for (const t of opened) {
     for (const [dx, dy] of directions) {
       const n = getTile(s, t.x + dx, t.y + dy);
-      if (n && settleable(s, n)) candidates.add(n);
+      if (!n || !settleable(s, n)) continue;
+      // Another approach must not reroll a previously visible meadow if
+      // the first town in scan order has changed since its original survey.
+      if (
+        geography >= 6 && directions.some(([i, j]) => {
+          const old = getTile(s, n.x + i, n.y + j);
+          return old?.revealed && !opened.includes(old);
+        })
+      )
+        continue;
+      candidates.add(n);
     }
   }
   if (!candidates.size) return;
-  const others = s.tiles.filter(isTownCentre);
+  // Loading a chart reserves its fixed courtyards, but their anchors only
+  // enter the roll once scouted. Random villages already passed a survey.
+  const centres = geography >= 6
+    ? nearbyTownCentres(s, opened[0], candidates)
+    : s.tiles.filter(isTownCentre);
+  const generated = geography >= 6 ? surveyedCentres(s, centres) : centres;
   for (const c of candidates) {
-    if (c.building || !acceptsTown(s.worldSeed, c, others)) continue;
+    if (c.building || !acceptsTown(s.worldSeed, c, generated, geography)) continue;
     // Keep the documented exclusion square around the anchor AND around
     // the actual centre of a 2×2 courtyard. A flipped wing can otherwise
     // bring two visible centres a full tile nearer than their anchors.
     const radius = townRadius(distance(c));
-    const nearby = others
+    const nearby = centres
       .filter(
         (other) =>
           Math.max(Math.abs(other.x - c.x), Math.abs(other.y - c.y)) <=
@@ -892,7 +941,8 @@ export function surveySettlements(s: State, opened: readonly Tile[]) {
     if (!best) continue;
     c.building = "village";
     occupy(c, best);
-    others.push(c);
+    centres.push(c);
+    if (generated !== centres) generated.push(c);
   }
 }
 
@@ -953,8 +1003,12 @@ export function extendWorld(s: State, restored: Iterable<Tile>) {
 }
 
 // Shared by the game and fixed illustrations that lay out their own objects.
-export function startingTerrain(now = Date.now(), seed = initialSeed()) {
-  const s = seedValley(now, seed);
+export function startingTerrain(
+  now = Date.now(),
+  seed = initialSeed(),
+  geography: Geography = CURRENT_GEOGRAPHY,
+) {
+  const s = seedValley(now, seed, geography);
   const c = getTile(s, 0, 0)!;
   occupy(c, wing(s, c, -1, -1));
   s.explored = 4;

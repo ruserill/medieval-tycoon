@@ -10,6 +10,19 @@ const axes = [
   [0, -1],
 ] as const;
 
+// Keep the four working faces separate from natural outcrops. Moving
+// hills into an already rocky neighbourhood made dense 3×3 patches.
+function clearRing(x: number, y: number, read: (x: number, y: number) => Tile) {
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      if (Math.abs(dx) + Math.abs(dy) <= 1) continue;
+      const { terrain } = read(x + dx, y + dy);
+      if (terrain === "hill" || terrain === "mountain") return false;
+    }
+  }
+  return true;
+}
+
 // Pick natural grass centres. Trade isolated hills for plains or woodland in
 // the same chart. No added rocks, cleared woods or edits to rivers/deposits.
 export function hillGroups(
@@ -17,8 +30,11 @@ export function hillGroups(
   id: number,
   read: (x: number, y: number) => Tile,
   protectedSite: (x: number, y: number) => boolean,
+  layout: "starter" | "legacy",
 ) {
   const changes = new Map<number, Ground>();
+  const starter = layout === "starter";
+  if (starter && id !== HOME_CHUNK) return changes;
   const { left, top, right, bottom, width } = CHUNKS[id];
   const height = bottom - top + 1;
   if (width < 10 || height < 10) return changes;
@@ -40,16 +56,19 @@ export function hillGroups(
     if (
       t.terrain === "hill" &&
       allowed(x, y) &&
-      axes.every(([dx, dy]) => read(x + dx, y + dy).terrain !== "hill")
+      axes.every(([dx, dy]) => {
+        const { terrain } = read(x + dx, y + dy);
+        return terrain !== "hill" && (!starter || terrain !== "mountain");
+      })
     )
       donors.push(t);
   }
   const centres: Tile[] = [];
   const close = (x: number, y: number, t: Tile, r: number) =>
     Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) <= r;
-  // At least one centre for the four side neighbours on the starter
-  // chart. A few smaller outcrops have two or three usable faces.
-  const count = Math.min(4, Math.floor(donors.length / 5));
+  // Only the home chart gets one planned crane site in new games.
+  // Older saves must still reproduce all their clusters, including corners.
+  const count = starter ? 1 : Math.min(4, Math.floor(donors.length / 5));
   for (let i = 0; i < 600 && centres.length < count; i++) {
     const x = left + 2 + (roll(i, 512) % (width - 4));
     const y = top + 2 + (roll(i, 513) % (height - 4));
@@ -63,9 +82,10 @@ export function hillGroups(
     if (!allowed(x, y) || centres.some((c) => close(x, y, c, 7))) continue;
     const centre = read(x, y);
     if (centre.biome !== "meadow" || changes.has(tileIndex(x, y))) continue;
+    if (starter && !clearRing(x, y, read)) continue;
     const arms = centres.length === 0 ? 4 : 2 + (roll(i, 515) % 2);
-    const turn = roll(i, 516) % 4;
-    const corners = 1 + (roll(i, 517) % Math.min(2, arms - 1));
+    const turn = starter ? 0 : roll(i, 516) % 4;
+    const corners = starter ? 0 : 1 + (roll(i, 517) % Math.min(2, arms - 1));
     const targets: Tile[] = [];
     let clear = true;
     for (let n = 0; n < arms; n++) {

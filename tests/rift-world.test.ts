@@ -31,7 +31,13 @@ describe("natural rifts", () => {
     for (const [x, y] of [[-80, 69], [-76, -6], [-76, -35], [-65, 19], [-36, -18],
                           [-76, 4], [-44, -48], [-32, -58], [-31, 22], [14, -54]]) {
       expect(riftRoll(0, x, y)).toBeDefined();
-      expect(generateTile(0, x, y)).toEqual(generateTile(0, x, y, 4));
+      expect(generateTile(0, x, y, 5)).toEqual(generateTile(0, x, y, 4));
+    }
+    // The new shoreline moves some protected sites and opens former water.
+    for (const [x, y] of [[-80, 69], [-76, -6], [-31, 22], [-44, -91], [-36, -18],
+                          [-76, 4], [-44, -48], [-32, -58], [85, -83], [14, -54]]) {
+      expect(riftRoll(0, x, y)).toBeDefined();
+      expect(riftPlot(generateTile(0, x, y))).toBe(false);
     }
   });
 

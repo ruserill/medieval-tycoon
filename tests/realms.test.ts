@@ -5,6 +5,7 @@ import {
   CHUNKS,
   chunkId,
   classicValley,
+  directions,
   distance,
   exploration,
   getTile,
@@ -15,6 +16,7 @@ import {
   plotWork,
   reveal,
   seedValley,
+  tileIndex,
   townCells,
   townLots,
   visibleRuins,
@@ -36,9 +38,16 @@ import {
 } from "../src/realms";
 import { parseSave, restore, serialize } from "../src/save";
 import { planRoad } from "../src/roads";
+import { previousValley } from "./previous-valley";
 
 const tile = (s: State, x: number, y: number) => getTile(s, x, y)!;
 const p = (x: number, y: number) => ({ x, y });
+function explorePath(s: State, path: readonly (readonly [number, number])[]) {
+  for (const [x, y] of path) {
+    const t = tile(s, x, y);
+    while (!t.revealed) expect(reveal(s, t)).toBeNull();
+  }
+}
 describe("campaign geography", () => {
   it("every reach has side neighbours across chart boundaries, with no 2×2 river blocks", () => {
     const s = newGame(0, 7);
@@ -92,13 +101,16 @@ describe("campaign geography", () => {
         }
       }
     }
-    expect(generateTile(38181, 0, 16).biome).toBe("river");
-    expect(generateTile(38181, 0, 17).biome).toBe("sea");
-    expect(generateTile(7, 0, 16).biome).toBe("sea");
+    expect(generateTile(38181, 0, 16, 5).biome).toBe("river");
+    expect(generateTile(38181, 0, 17, 5).biome).toBe("sea");
+    expect(generateTile(7, 0, 16, 5).biome).toBe("sea");
+    expect(generateTile(38181, 0, 16).biome).toBe("sea");
+    expect(generateTile(7, 0, 16).biome).toBe("river");
+    expect(generateTile(7, 0, 17).biome).toBe("sea");
   });
 
   it("preserves remaining work and finds on old mouths without accepting arbitrary biome changes", () => {
-    const s = newGame(0, 7);
+    const s = previousValley(0, 7);
     tile(s, 0, 15).revealed = true;
     s.explored++;
     const paid = tile(s, 0, 16);
@@ -226,7 +238,7 @@ describe("campaign geography", () => {
     const origin = [p(0, 0)];
     expect(townChance(p(4, 4), origin)).toBe(0);
     expect(townChance(p(5, 2), origin)).toBe(0.25);
-    expect(townChance(p(8, 0), origin)).toBe(0.25);
+    expect(townChance(p(8, 0), origin)).toBe(0);
     expect(townChance(p(9, 0), origin)).toBe(0);
     expect(townChance(p(25, 0), origin)).toBe(0);
     expect(townChance(p(26, 0), origin)).toBe(1);
@@ -241,6 +253,170 @@ describe("campaign geography", () => {
     ).filter(Boolean).length;
     expect(count).toBeGreaterThan(900);
     expect(count).toBeLessThan(1100);
+  });
+
+  it("allows exactly the documented starter sites before terrain and courtyard checks", () => {
+    const capital = p(0, 0),
+      east = p(5, -2),
+      south = p(0, 4);
+    const initial = [p(-4, -2), p(-4, 2), p(-2, -4), p(4, 2)];
+    for (const towns of [
+      [capital],
+      [capital, south],
+      [capital, east],
+      [east, south, capital],
+    ]) {
+      const eligible = towns.includes(east) ? initial : [...initial, p(2, -4)];
+      for (let x = -6; x <= 6; x++)
+        for (let y = -6; y <= 6; y++) {
+          if (Math.abs(x) + Math.abs(y) > 6) continue;
+          const chance = eligible.some((t) => t.x === x && t.y === y)
+            ? 0.25
+            : 0;
+          expect(townChance(p(x, y), towns), `(${x},${y})`).toBe(chance);
+        }
+    }
+    // (4,-2) is predetermined grass in the reference. In this valley it
+    // already lies in the physical margin of the eastern 2×2 courtyard.
+    expect(townChance(p(4, -2), [capital])).toBe(0);
+    // The southern village's Manhattan guard applies even before sighting.
+    expect(townChance(p(2, 7), [capital])).toBe(0);
+    expect(townChance(p(2, 8), [capital])).toBe(0.25);
+  });
+
+  it("uses x then y for the first outer town but lets every hard exclusion win", () => {
+    const site = p(8, 0),
+      capital = p(0, 0);
+    expect(townChance(site, [capital, p(-1, 2)])).toBe(0.25);
+    expect(townChance(site, [p(-1, 2), p(-1, 1), capital])).toBe(0);
+    expect(townChance(site, [capital, p(-1, 1), p(-1, -2)])).toBe(0.25);
+    expect(townChance(site, [p(-1, 2), p(4, 4)])).toBe(0);
+    expect(townChance(p(9, 0), [p(0, -2), capital])).toBe(0);
+    expect(townChance(p(19, -1), [p(1, 0)])).toBe(1);
+    expect(townChance(p(20, -1), [p(2, 0)])).toBe(0);
+    expect(townChance(p(198, 1), [p(178, -2), p(180, 0)])).toBe(0);
+    expect(townChance(p(199, 1), [p(179, -2), p(181, 0)])).toBe(0.25);
+  });
+
+  it("can unblock a capital line when an earlier town enters the outer square", () => {
+    const capital = p(0, 0);
+    expect(townChance(p(0, -5), [capital, p(-4, -2)])).toBe(0.25);
+    expect(townChance(p(0, -5), [capital, p(-4, 2)])).toBe(0.25);
+    expect(townChance(p(-4, 0), [capital, p(-2, -4)])).toBe(0.25);
+    expect(townChance(p(-4, -1), [capital, p(-2, -4)])).toBe(0);
+    expect(townChance(p(-4, -1), [capital, p(-8, -3)])).toBe(0.25);
+  });
+
+  it("cannot exhaust the initial 400 towns in the first 41 restorations", () => {
+    const s = newGame(0, 7);
+    // Even counting every reserved village and every neighbour as a new
+    // town overestimates the number of generated centres in this window.
+    const upperBound =
+      1 + FIXED_TOWNS.length + (s.explored + 41) * directions.length;
+    expect(upperBound).toBeLessThan(400);
+  });
+
+  it("counts a reserved village once a corner is scouted, even before restoration", () => {
+    const west = [
+      [-2, -1],
+      [-3, -1],
+      [-4, -1],
+      [-5, -1],
+      [-6, -1],
+      [-6, -2],
+    ] as const;
+    for (const view of ["fog", "edge", "restored", "map", "tower", "offline"]) {
+      const s = newGame(0, 6);
+      s.resources.gold = 1e7;
+      if (view === "tower" || view === "offline") {
+        explorePath(s, [
+          [1, -1],
+          [2, -1],
+        ]);
+        tile(s, 2, -1).building = "tower";
+        if (view === "tower") s.improvements.scouts = 1;
+      } else if (view !== "fog") {
+        explorePath(s, [
+          [1, -1],
+          [2, -1],
+          [3, -1],
+        ]);
+        if (view === "map") s.improvements.cartography = 1;
+        else explorePath(s, [[4, -1]]);
+        if (view === "restored") explorePath(s, [[5, -1]]);
+      }
+      const east = tile(s, 5, -2);
+      const seen = east.revealed || visibleRuins(s).has(east);
+      expect(seen, view).toBe(view !== "fog" && view !== "offline");
+      explorePath(s, west);
+      expect(isTownCentre(tile(s, -7, -2)), view).toBe(!seen);
+    }
+  });
+
+  it("counts earlier random villages and never rerolls the same frontier from a second side", () => {
+    const west = [
+      [-2, 0],
+      [-3, 0],
+      [-3, 1],
+      [-3, 2],
+    ] as const;
+    const north = [
+      [0, -2],
+      [0, -3],
+      [0, -4],
+    ] as const;
+    const a = newGame(0, 142);
+    explorePath(a, west);
+    expect(tile(a, -4, 2)).toMatchObject({
+      building: "village",
+      revealed: false,
+    });
+    const copy = parseSave(serialize(a))!;
+    explorePath(copy, north);
+    // (-4,2) precedes (0,0) in the outer square of (0,-5).
+    expect(isTownCentre(tile(copy, 0, -5))).toBe(true);
+    const b = newGame(0, 142);
+    explorePath(b, north);
+    expect(visibleRuins(b).has(tile(b, 0, -5))).toBe(true);
+    expect(tile(b, 0, -5).building).toBeUndefined();
+    explorePath(b, west);
+    const loaded = parseSave(serialize(b))!;
+    explorePath(loaded, [
+      [1, -4],
+      [1, -5],
+    ]);
+    expect(isTownCentre(tile(loaded, -4, 2))).toBe(true);
+    expect(tile(loaded, 0, -5).building).toBeUndefined();
+  });
+
+  it("continues the saved settlement rules when the next survey first exposes a village", () => {
+    // On the published v5 map the first westward frontier at (-4,0)
+    // produces a 2×2 village. On v6 the capital blocks this line.
+    const old = previousValley(100, 2);
+    explorePath(old, [[-2, 0]]);
+    const saved = serialize(old);
+    const fresh = newGame(100, 2);
+    explorePath(fresh, [[-2, 0], [-3, 0]]);
+    expect(tile(fresh, -4, 0).building).toBeUndefined();
+    const resumed = parseSave(saved)!;
+    explorePath(resumed, [[-3, 0]]);
+    const again = parseSave(serialize(resumed))!;
+    expect(again.geography).toBe(5);
+    const centre = tile(again, -4, 0);
+    expect(centre.building).toBe("village");
+    expect(townCells(again, centre).map(({ x, y }) => [x, y])).toEqual([
+      [-4, 0], [-5, -1], [-5, 0], [-4, -1],
+    ]);
+  });
+
+  it("keeps a legacy courtyard on a now forbidden line of the capital", () => {
+    const s = newGame(0, 1);
+    expect(applyTownLots(s, [[tileIndex(-4, 0), -1, 1]])).toBe(true);
+    const saved = serialize(s),
+      copy = parseSave(saved)!;
+    expect(serialize(copy)).toBe(saved);
+    expect(townCells(copy, tile(copy, -4, 0))).toHaveLength(4);
+    expect(townChance(p(-4, 0), [p(0, 0)])).toBe(0);
   });
 
   it("keeps the first 2×2 village at one price when clicked through different cells", () => {

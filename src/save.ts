@@ -574,7 +574,8 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       // Mouths stay water. Keep discoveries, crossings and exactly the
       // remaining paid survey work, even though open sea normally costs more.
       if (
-        geography >= 2 && t.biome === "river" && original.biome === "sea" &&
+        geography >= 2 && geography < 6 &&
+        t.biome === "river" && original.biome === "sea" &&
         t.terrain === "water" && formerChannel(s.worldSeed!, t)
       ) {
         const previous = plotWork(t);

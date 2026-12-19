@@ -10,8 +10,10 @@ import {
   seedValley,
   type Tile,
 } from "../src/world.ts";
-import { generateTile } from "../src/realms.ts";
+import { CURRENT_GEOGRAPHY, generateTile } from "../src/realms.ts";
 import { parseSave, serialize } from "../src/save.ts";
+import { hillGroups } from "../src/hill-groups.ts";
+import { HOME_CHUNK, tileIndex } from "../src/regions.ts";
 import { landmarkRoll } from "../src/frontier.ts";
 
 const axes = [
@@ -26,13 +28,10 @@ function count(map: Map<string, number>, t: Tile) {
 }
 
 describe("sites for four neighbouring stone quarries", () => {
-  it("keeps a free centre and all four road approaches across different campaigns", () => {
+  const seeds = [...Array.from({ length: 128 }, (_, i) => i), 0xffffffff, 0x80000000];
+  it.each([0, 26, 52, 78, 104])("keeps a free centre and all four road approaches in batch %i", (start) => {
     const missing: number[] = [];
-    for (const seed of [
-      ...Array.from({ length: 128 }, (_, i) => i),
-      0xffffffff,
-      0x80000000,
-    ]) {
+    for (const seed of seeds.slice(start, start + 26)) {
       const s = newGame(0, seed);
       const full = s.tiles.some((t) => {
         if (
@@ -60,6 +59,30 @@ describe("sites for four neighbouring stone quarries", () => {
     }
     expect(missing).toEqual([]);
   }, 15000);
+  it("only relocates four sides in the home chart and leaves distant hills alone", () => {
+    const read = (x: number, y: number): Tile => {
+      const hill = x % 6 === 0 && y % 6 === 0;
+      return { x, y, terrain: hill ? "hill" : "grass", biome: hill ? "downs" : "meadow", revealed: false };
+    };
+    const plan = (id: number) => hillGroups(6, id, read, () => false, "starter");
+    const changes = plan(HOME_CHUNK);
+    const added = [...changes.values()].filter((t) => t.terrain === "hill").length;
+    expect(added).toBeGreaterThan(0);
+    expect(added).toBeLessThanOrEqual(4);
+    expect(changes.size).toBe(added * 2);
+    const rock = (x: number, y: number) =>
+      (changes.get(tileIndex(x, y)) ?? read(x, y)).terrain === "hill";
+    const centres: number[][] = [];
+    for (let x = -23; x < 23; x++) for (let y = -23; y < 23; y++) {
+      if (!axes.every(([dx, dy]) => rock(x + dx, y + dy))) continue;
+      centres.push([x, y]);
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++)
+        expect(rock(x + i, y + j)).toBe(Math.abs(i) + Math.abs(j) === 1);
+    }
+    expect(centres).toHaveLength(1);
+    expect(plan(chunkId(-44, 60)).size).toBe(0);
+  });
+
   it("trades ordinary hills inside each chart, protecting ore, mountains, waterways, landmarks and the first 15 rings", () => {
     for (const seed of [0, 2, 7, 128, 0xffffffff]) {
       const next = seedValley(0, seed, 3);
@@ -106,7 +129,7 @@ describe("sites for four neighbouring stone quarries", () => {
     }
   });
   it("keeps sparse version 2 saves exact and round trips the new placements", () => {
-    for (const version of [2, 3, 4, 5] as const) {
+    for (const version of [2, 3, 4, 5, 6] as const) {
       const s = seedValley(0, 35, version);
       expect(applyTownLots(s, townLots(newGame(0, 35)))).toBe(true);
       s.explored = 4;
@@ -118,7 +141,7 @@ describe("sites for four neighbouring stone quarries", () => {
         s.tiles.map((t) => t.terrain),
       );
       expect(
-        parseSave(JSON.stringify({ ...JSON.parse(saved), geography: 6 })),
+        parseSave(JSON.stringify({ ...JSON.parse(saved), geography: CURRENT_GEOGRAPHY + 1 })),
       ).toBeNull();
     }
   });

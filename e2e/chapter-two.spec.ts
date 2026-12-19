@@ -85,7 +85,7 @@ test("a tall forest card and the stone road guide keep demolition accessible", a
 });
 
 test("the shipyard price and road requirement fit together on a short screen", async ({ page }) => {
-  const s = newGame(now, 0);
+  const s = newGame(now, 7);
   s.level = 16;
   s.resources.gold = 100000;
   s.resources.wood = 2000;
@@ -309,7 +309,7 @@ test("second chapter studies fit at 320px and store the shared gold rank, with r
 // 73 plots before each action, including on the previous map version.
 function riftChart() {
   const s = newGame(now, 0);
-  expect(s.geography).toBe(5);
+  expect(s.geography).toBe(6);
   s.level = 18;
   s.gems.balance = 1200;
   s.resources.gold = 1_400_000;

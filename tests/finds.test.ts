@@ -47,6 +47,7 @@ import {
 import { newBook } from "../src/reward-data";
 import { richChestSite, townZone } from "../src/find-zones";
 import { chunkId, WORLD_RADIUS } from "../src/regions";
+import { previousValley } from "./previous-valley";
 
 function land(seed = 7) {
   const s = newGame(100, seed);
@@ -159,8 +160,8 @@ describe("ruins, wrecks and chests", () => {
     expect(getTile(restored, 5, 0)).toEqual({ x: 5, y: 0, terrain: "water", revealed: false });
   });
 
-  it("applies taxicab distance floors to every ruin, including town groups", () => {
-    const s = land(38181);
+  it.each([5, 6])("applies taxicab distance floors to every ruin, including town groups on v%i", (version) => {
+    const s = version === 5 ? previousValley(100, 38181) : land(38181);
     for (const c of CHUNKS.filter((c) => c.ring === 1)) addChunk(s, c.id);
     const fixed = s.tiles.filter((t) => t.find === "ruin-small");
     expect(fixed).toHaveLength(3);
@@ -187,11 +188,11 @@ describe("ruins, wrecks and chests", () => {
     const stump = getTile(s, -25, -24)!;
     expect(die(s, stump, 63, 1, 100)).toBeLessThanOrEqual(30);
     expect(stump.find).toBeUndefined();
-    expect(getTile(s, 18, -48)!.biome).toBe("sand");
+    expect(getTile(s, 18, -48)!.biome).toBe(version === 5 ? "sand" : "sea");
     expect(getTile(s, 18, -48)!.find).toBeUndefined();
     expect(getTile(s, 3, -46)!.find).toBe("ruin-medium");
     expect(getTile(s, -45, -21)!.find).toBe("ruin-large");
-    expect(getTile(s, 31, 47)!.find).toBe("ruin-large");
+    expect(getTile(s, 31, 47)!.find).toBe(version === 5 ? "ruin-large" : undefined);
     expect(distance(getTile(s, -18, 16)!)).toBe(34);
     expect(fixed.every((t) => t.find === "ruin-small")).toBe(true);
   });
@@ -242,7 +243,7 @@ describe("ruins, wrecks and chests", () => {
   });
 
   it("retains a coastal five-chest group through saves and awards each chest once", () => {
-    const s = land(12);
+    const s = previousValley(100, 12);
     s.resources.gold = 16000000;
     s.level = 14;
     s.improvements.strength = 4;
@@ -271,7 +272,7 @@ describe("ruins, wrecks and chests", () => {
   });
 
   it("preserves a previously marked near city on reload and on repeat visits", () => {
-    const s = land(38181);
+    const s = previousValley(100, 38181);
     const t = getTile(s, -18, 16)!;
     t.find = "ruin-large";
     const neighbour = getTile(s, -18, 15)!;

@@ -5,6 +5,7 @@ import { demoTowns } from "../src/demo";
 import { chestSites, placeChests, surveyFinds } from "../src/finds";
 import { parseSave, SAVE_KEY, serialize } from "../src/save";
 import { emptyBook } from "../src/reward-data";
+import { previousValley } from "../tests/previous-valley";
 
 const now = Date.parse("2026-12-17T12:00:00Z");
 const phone = { width: 390, height: 844 };
@@ -403,14 +404,14 @@ test("a sea barge shows all three rewards and its level 15 lock without granting
   s.animationsOff = true;
   s.level = 14;
   s.resources.gold = 1000000;
-  const boat = getTile(s, 8, 22)!;
+  const boat = getTile(s, 7, 17)!;
   expect(boat.biome).toBe("sea");
   boat.find = "wreck-boat";
   boat.revealed = true;
   s.explored++;
   await open(page, s);
   await useMapShortcut(page, "finds", "tap");
-  await page.locator('[data-locate="8,22"]').tap();
+  await page.locator('[data-locate="7,17"]').tap();
   const button = page.locator('[data-salvage="wreck-boat"]');
   const lock = page.locator("#tile-action .action-hint");
   const rewards = page.locator(".salvage-summary .find-loot > span");
@@ -428,7 +429,7 @@ test("a sea barge shows all three rewards and its level 15 lock without granting
   await page.locator("#game").focus();
   await page.keyboard.press("Space");
   const after = await read(page);
-  expect(getTile(after, 8, 22)!.find).toBe("wreck-boat");
+  expect(getTile(after, 7, 17)!.find).toBe("wreck-boat");
   expect(after.resources.gold).toBe(before.resources.gold);
   expect(after.materials.iron).toBe(0);
   expect(after.gems.charges).toBe(before.gems.charges);
@@ -505,7 +506,7 @@ test("the finds demo shows an intact mobile card, real costs, one-time loot, and
 test("the signed loot amount stays above the bottom card and lasts two seconds without motion", async ({
   page,
 }) => {
-  const s = newGame(now, 38181);
+  const s = previousValley(now, 38181);
   s.animationsOff = true;
   s.level = 11;
   s.resources.gold = 1000000;
@@ -720,7 +721,7 @@ test("the offshore raft still needs a port, and its partial work survives reload
 });
 
 test("a coastal chest pays only once, then reveals the next raft", async ({ page }) => {
-  const s = newGame(now, 12);
+  const s = previousValley(now, 12);
   s.level = 14;
   s.resources.gold = 16_000_000;
   addChunk(s, chunkId(-156, 49));

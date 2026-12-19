@@ -26,7 +26,7 @@ function find(s: State, soil: ReturnType<typeof soilAt>) {
   return open(s, s.tiles.find(t=>soilAt(t) === soil && !t.building && !t.find)!);
 }
 
-describe("valley terrain, geography 4", () => {
+describe("valley terrain from geography 4 onward", () => {
   it("keeps all three P04 variants stable across irrigation, paving and removal", () => {
     const seen = new Set<string>();
     for (let x = -6; x <= 6; x++) {
@@ -91,7 +91,10 @@ describe("valley terrain, geography 4", () => {
     expect(band(-35,29)).toBeUndefined();
     expect(band(50,-230)).toBe("dry");
     expect(band(224,193)).toBe("arid");
-    for(let i=0;i<32;i++) {
+  });
+
+  it.each([0, 8, 16, 24])("preserves the first swamp and dry plots on eight maps starting at %i", (start) => {
+    for(let i=start;i<start+8;i++) {
       const centre = generateTile(i,18,-24);
       expect(soilAt(centre)).toBe("swamp");
       for(const [x,y] of [[-8,13],[-7,14]]) {

@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   type State,
   type Tile,
+  build,
   canReveal,
   directions,
+  fleet,
   getTile,
+  isConnected,
   newGame,
   reveal,
   revealError,
@@ -50,7 +53,7 @@ describe("water before a port", () => {
   });
 
   it.each([
-    [1, 15, 1, 16, 1, 17, "sea"],
+    [1, 16, 1, 17, 1, 18, "sea"],
     [9, -10, 9, -9, 9, -8, "lake"],
   ] as const)("opens only one row from bank (%i, %i) on a generated map", (bx, by, x, y, dx, dy, biome) => {
     const s = newGame(100, 7);
@@ -80,7 +83,7 @@ describe("water before a port", () => {
   });
 
   it("allows an inland river to continue but stops when a channel becomes open sea", () => {
-    const s = newGame(100, 7);
+    const s = newGame(100, 6);
     const river = at(s, 0, 15);
     open(s, at(s, 0, 14));
     expect(river.biome).toBe("river");
@@ -93,7 +96,38 @@ describe("water before a port", () => {
     expect(canReveal(s, mouth)).toBe(false);
     open(s, at(s, -1, 17));
     expect(canReveal(s, at(s, 0, 17))).toBe(false);
-    open(s, at(s, -2, 16));
-    expect(canReveal(s, at(s, -1, 16))).toBe(true);
+    open(s, at(s, -3, 16));
+    expect(canReveal(s, at(s, -2, 16))).toBe(true);
   });
+});
+
+it("reaches both islands through the new harbour with ordinary level 15 shipyards", () => {
+  let s = newGame(100, 6);
+  s.level = 15;
+  s.resources.gold = 1_000_000;
+  s.resources.wood = 4500;
+  const survey = (x: number, y: number, site?: "road" | "shipyard") => {
+    const t = at(s, x, y);
+    while (!t.revealed) expect(reveal(s, t)).toBeNull();
+    if (site) expect(build(s, t, site)).toBeNull();
+  };
+  // Follow the bank around the vein, then cross the inlet in four steps.
+  for (let y = 0; y <= 8; y++) survey(-2, y, "road");
+  for (let y = 8; y <= 15; y++) survey(-3, y, "road");
+  survey(-2, 15, "road");
+  survey(-2, 16, "shipyard");
+  expect(fleet(s).radius).toBe(6);
+  for (let y = 17; y < 20; y++) survey(-2, y);
+  survey(-2, 20, "shipyard");
+  survey(-2, 21, "road");
+  s = parseSave(serialize(s))!;
+  // The seven steps east require the extra range from the first landing.
+  expect(fleet(s).radius).toBe(7);
+  for (let x = -1; x < 5; x++) survey(x, 20);
+  survey(5, 20, "shipyard");
+  survey(6, 20, "road");
+  const copy = parseSave(serialize(s))!;
+  expect(fleet(copy).radius).toBe(8);
+  expect(isConnected(copy, at(copy, -2, 21))).toBe(true);
+  expect(isConnected(copy, at(copy, 6, 20))).toBe(true);
 });
