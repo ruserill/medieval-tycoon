@@ -11,7 +11,7 @@ import {
 import { startGemDay, gemDay, GEM_STRENGTH_LEVEL } from "./gems.ts";
 import { testSpend } from "./store-catalog.ts";
 import { sample } from "./frontier.ts";
-import { chestSites, placeChests } from "./finds.ts";
+import { chestSites, placeMerchantChests } from "./finds.ts";
 import { grantLoot, type Loot } from "./find-data.ts";
 import { intervalBonus, returnKeys, sumReturns, type Receipt, type ReturnInterval } from "./return-report.ts";
 import {
@@ -353,7 +353,7 @@ export function finishReward(
     if (id === 6) book.goldGiven = true;
     if (id === 1 || id === 2 || id === 5)
       Object.assign(book, MERCHANT_BOOSTS[id]);
-    if (sites) placeChests(s, sites);
+    if (sites) placeMerchantChests(s, sites);
   }
   if (isLimited(id)) book.counters[id]++;
   if (id === 15) startIncome(s, 3, now);

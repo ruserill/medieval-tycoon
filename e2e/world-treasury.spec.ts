@@ -204,6 +204,82 @@ test.describe("phone controls", () => {
     hasTouch: true,
     isMobile: true,
   });
+  async function lockedShop(page: Page) {
+    await expect(page.locator("#gift-ready")).toBeHidden();
+    for (const id of ["#gems-card", "#shop"]) {
+      if (id === "#shop") await expect(page.locator("#toast.visible")).toHaveCount(0);
+      await page.locator(id).tap();
+      await expect(page.locator("#toast.visible")).toHaveText("Магазин откроется на 3-м уровне замка.");
+      await expect(page.locator("#modal")).toBeHidden();
+    }
+    await expect(page.locator("#gems")).toHaveText("10");
+  }
+  test("both shop buttons explain the unlock at castle level two", async ({ page }) => {
+    const s = newGame(now, 7);
+    s.level = 2;
+    s.gems.dailyTaken = false;
+    s.gems.taps = ACTIVE_TAPS;
+    s.gems.ticks = ACTIVE_TICKS;
+    await start(page, serialize(s));
+    const before = await read(page);
+    await lockedShop(page);
+    expect(await read(page)).toEqual(before);
+  });
+  test("level three opens the basic packs above the gifts and preserves the scroll position while claiming them", { tag: "@qa" }, async ({ page }) => {
+    const s = newGame(now, 7);
+    s.level = 3;
+    s.gems.dailyTaken = false;
+    s.gems.taps = ACTIVE_TAPS;
+    s.gems.ticks = ACTIVE_TICKS;
+    await start(page, serialize(s));
+    await page.locator("#shop").tap();
+    const modal = page.locator("#modal");
+    const shop = page.locator("[data-treasury=shop]");
+    await expect(shop).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-pack]")).toHaveCount(4);
+    await expect(page.locator("[data-pack=handful]")).toBeInViewport();
+    await page.locator("[data-treasury=bundles]").tap();
+    await expect(page.locator(".shop-empty")).toContainText("5-м уровне");
+    await page.locator("[data-treasury=market]").tap();
+    await expect(page.locator("[data-order]")).toHaveCount(0);
+    await expect(page.locator(".treasury-note")).toContainText("Супернажатия");
+    await shop.tap();
+    const link = page.locator(".shop-dialog [data-cabinet=rewards]");
+    await expect(link).toBeVisible();
+    const layout = await modal.evaluate(el => {
+      const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+      const packs = rect(".storefront"), gifts = rect(".shop-rewards"), bonus = rect("[data-cabinet=rewards]");
+      el.scrollTop = el.scrollHeight;
+      const close = rect("#modal-close"), head = rect(".resource-heading");
+      return packs.bottom + 8 <= gifts.top && gifts.bottom <= bonus.top &&
+        close.top >= head.top && close.bottom <= head.bottom &&
+        el.scrollTop > 0 && el.scrollWidth <= el.clientWidth + 1;
+    });
+    expect(layout).toBe(true);
+    for (const gift of ["daily", "active"]) {
+      const button = page.locator(`[data-reward=${gift}]`);
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await button.tap();
+      await expect(button).toBeDisabled();
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".shop-rewards #gem-result")).toBeInViewport({ ratio: 1 });
+    }
+    expect((await read(page)).gems).toMatchObject({ dailyTaken: true, activeTaken: true, balance: 30 });
+    await link.tap();
+    await expect(page.locator("nav [data-cabinet=rewards]")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#modal-close").tap();
+    await page.locator("#gems-card").tap();
+    await expect(shop).toHaveAttribute("aria-pressed", "true");
+    await page.locator("[data-pack=handful]").tap();
+    await expect(page.locator("#confirm-pack")).toBeVisible();
+    expect((await read(page)).gems.balance).toBe(30);
+    await page.locator("#confirm-pack").tap();
+    await expect(page.locator("#award-title")).toHaveText("Спасибо!");
+    expect((await read(page)).gems.balance).toBe(2030);
+    await page.locator("#award-continue").tap();
+    await expect(page.locator("[data-pack=handfulPlus]")).toBeVisible();
+    await expect(page.locator("[data-pack=first]")).toHaveCount(0);
+  });
   test("using the last super tap keeps zero visible and the next tap opens the market without a purchase", async ({ page }) => {
     const s = newGame(now, 7);
     s.level = 4;
@@ -238,11 +314,7 @@ test.describe("phone controls", () => {
     await page.locator("#charge-action").tap();
     await expect(page.locator("#toast")).toContainText("4-м уровне");
     await expect(page.locator("#modal")).toBeHidden();
-    await page.locator("#gems-card").tap();
-    await expect(page.locator("#gem-balance")).toHaveText("10");
-    await expect(page.locator("[data-reward=daily]")).toBeDisabled();
-    await expect(page.locator("#modal")).toContainText("Откроется с уровня 3");
-    await page.locator("#modal-close").tap();
+    await lockedShop(page);
     await page.locator("#resources-toggle").tap();
     await expect(page.locator("#resources-list #gems-card")).toHaveCount(0);
     await expect(page.locator("#gems")).toBeVisible();

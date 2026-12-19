@@ -1,6 +1,6 @@
 import { position, terrainVariant } from "./drawing.ts";
 import type { ForestLevel } from "./levels.ts";
-import { regionAt, type Tile } from "./world.ts";
+import type { Tile } from "./world.ts";
 
 export const FOREST_CAPTIONS: Record<ForestLevel, string> = {
   1: "1 дерево",
@@ -18,10 +18,14 @@ export function forestFrame(
   return kind + (level > 1 ? level : "") + (variant ? "-" + variant : "");
 }
 
-// Coordinates select the same stand of trees on the map and in every preview.
+// Unlock notices have no plot, so they show the first arrangement.
+export function forestPreview(level = 1, variant = 0) {
+  return forestFrame("pines", level, variant);
+}
+
+// Coordinates select the same stand of spruces on the map and in every preview.
 export function forestTexture(t: Tile, level = t.forestLevel ?? 1) {
-  const kind = regionAt(t) === "pines" ? "pines" : "forest";
-  return forestFrame(kind, level, terrainVariant(position(t)));
+  return forestPreview(level, terrainVariant(position(t)));
 }
 
 export const FOREST_GROUND = { forest: 102, pines: 98 };

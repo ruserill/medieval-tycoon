@@ -399,7 +399,7 @@ export function demoFor(name: string | null, atLevel = 0) {
   }
   if (name === "finds") {
     const state = demoTowns();
-    state.level = 11;
+    state.level = 15;
     state.resources.gold = 1250000;
     state.finds = newJournal();
     state.gems.balance = 200;
@@ -414,6 +414,10 @@ export function demoFor(name: string | null, atLevel = 0) {
     mark(2,5,"rubble");
     mark(-1,-2,"monument");
     mark(-3,3,"abandoned");
+    // The widened reach below the bridge is a lake on this demo map.
+    for (const t of state.tiles)
+      if (t.terrain === "water" && t.x >= 5 && t.x <= 6 && t.y >= 1 && t.y <= 4)
+        t.biome = "lake";
     mark(5,1,"wreck-boat");
     mark(6,3,"wreck-ship");
     mark(7,1,"wreck-cart");

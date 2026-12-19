@@ -61,14 +61,15 @@ export function endpointError(
   s: State,
   t: Tile,
   replace = false,
+  end = false,
 ): string | null {
   if (s.level < UNLOCK.road) return "Дороги открываются на втором уровне.";
   if (getTile(s, t.x, t.y) !== t || !t.revealed)
     return "Выберите открытую клетку.";
   if (t.building === "shipyard") return null;
   if (isOpenWater(t)) return "Мост можно построить только через реку.";
-  if (t.terrain === "water")
-    return "Для моста нужны две точки на суше по разным берегам.";
+  if (t.terrain === "water" && !end)
+    return "Начните дорогу на суше. На реке можно закончить путь мостом.";
   if (isPassage(t) && !replace) return null;
   const protectedSite = roadSiteError(t);
   if (protectedSite) return protectedSite;
@@ -77,8 +78,13 @@ export function endpointError(
   return null;
 }
 
-// Price all cells once, including a shared corner. A span must be straight,
-// with a bank at each end. No quoted cost can modify a tile.
+// Both banks must exist, but a road ending on the river does not buy or
+// clear the opposite bank. The last step fixes the direction after a turn.
+function oppositeBank(s: State, prev: Tile, water: Tile) {
+  return getTile(s, 2 * water.x - prev.x, 2 * water.y - prev.y);
+}
+
+// Price all cells once, including a shared corner. A span must be straight.
 // A legacy wide crossing can still carry traffic. New spans always
 // need land at both ends of a single water tile.
 function tooWide(prev: Tile | undefined, t: Tile) {
@@ -111,10 +117,9 @@ function pricePath(
   const fail = (error: string) => ({ ...plan, error });
   if (paved && s.level < PAVING.level)
     return fail("Мощение доступно с 12-го уровня.");
-  for (const endpoint of [path[0], path.at(-1)!]) {
-    const error = endpointError(s, endpoint, replace);
-    if (error) return fail(error);
-  }
+  const error = endpointError(s, path[0], replace) ??
+    endpointError(s, path.at(-1)!, replace, true);
+  if (error) return fail(error);
   for (const [i, t] of path.entries()) {
     if (!t.revealed)
       return fail("Впереди туман. Сначала исследуйте весь путь.");
@@ -134,6 +139,12 @@ function pricePath(
       return fail(
         "Мост можно построить только через одну клетку воды. Найдите узкое место между берегами.",
       );
+    if (!next && prev && t.terrain === "water" && !t.building) {
+      const bank = oppositeBank(s, prev, t);
+      if (!bank?.revealed) return fail("Сначала откройте противоположный берег.");
+      if (bank.terrain === "water")
+        return fail("Мост можно построить только через одну клетку воды.");
+    }
     if (prev && !routeLink(prev, t))
       return fail("Нельзя пересекать мост поперёк.");
     if (replace && isPassage(t) && path.length > 1)
@@ -182,7 +193,7 @@ function segments(
   paved = false,
 ) {
   // Validate caller-supplied references before looking up intermediate cells.
-  if (endpointError(s, from, replace) || endpointError(s, to, replace))
+  if (endpointError(s, from, replace) || endpointError(s, to, replace, true))
     return pricePath(s, [from, to], replace, undefined, paved);
   const path = [from];
   const fog = () => ({
@@ -234,9 +245,8 @@ export function planRoad(
   )[0];
 }
 
-// A river button quotes exactly the same road the player could draw from
-// bank to bank. An active straight road may also start further inland.
-export function bridgePlans(s: State, water: Tile, start?: Tile, paved = false) {
+// Without a road start, the river card offers complete bank-to-bank routes.
+export function bridgePlans(s: State, water: Tile, paved = false) {
   const options: RoadPlan[] = [];
   if (
     !water.revealed ||
@@ -254,15 +264,38 @@ export function bridgePlans(s: State, water: Tile, start?: Tile, paved = false) 
     const b = getTile(s, water.x + dx, water.y + dy);
     if (!a?.revealed || !b?.revealed || a.terrain === "water" || b.terrain === "water")
       continue;
-    if (start && (dx ? start.y !== water.y : start.x !== water.x)) continue;
-    const to = start && start[axis] > water[axis] ? a : b;
-    const plan = planRoad(s, start ?? a, to, { paved });
+    const plan = planRoad(s, a, b, { paved });
     // Keep an affordable and an unaffordable quote equally discoverable.
     // Blocked terrain and protected banks never offer a purchase.
     if (plan.price && !plan.earthworks.locked && plan.bridges >= 1 && plan.sites.includes(water))
       options.push(plan);
   }
   return options.sort((a, b) => a.price - b.price);
+}
+
+// Only the river's own quote belongs to its marker. A longer route can
+// include work on the other side and has its own separate price.
+export function bridgePreviews(choices: ReadonlyMap<Tile, RoadPlan>) {
+  const crossings = new Map<Tile, RoadPlan>();
+  for (const [t, plan] of choices)
+    if (t.terrain === "water" && !t.building) crossings.set(t, plan);
+  return crossings;
+}
+
+// The second leg of a bent road can have a different axis from the first.
+function spanAxis(path: Tile[], i: number): Axis {
+  return path[i - 1].x === path[i].x ? "y" : "x";
+}
+
+export function plannedSpans(plan: RoadPlan) {
+  const spans = new Map<Tile, Axis>();
+  if (!plan.error && plan.bridges) {
+    for (const [i, t] of plan.path.entries()) {
+      if (t.terrain === "water" && !t.building)
+        spans.set(t, spanAxis(plan.path, i));
+    }
+  }
+  return spans;
 }
 
 function commit(s: State, plan: RoadPlan, hire = false) {
@@ -283,7 +316,12 @@ function commit(s: State, plan: RoadPlan, hire = false) {
     delete t.ruined;
     if (t.terrain === "water") {
       t.building = "bridge";
-      t.bridgeAxis = plan.path[i - 1].x === t.x ? "y" : "x";
+      t.bridgeAxis = spanAxis(plan.path, i);
+      if (i === plan.path.length - 1) {
+        const prev = plan.path[i - 1];
+        if (!carriesRoad(oppositeBank(s, prev, t)!))
+          t.bridgeEnd = t[t.bridgeAxis] > prev[t.bridgeAxis] ? 1 : -1;
+      }
     } else t.building = "road";
   }
   return plan;
@@ -309,8 +347,8 @@ export function roadChoices(s: State, from: Tile, paved = false) {
       const to = getTile(s, from.x + i * dx, from.y + i * dy);
       if (!to?.revealed) break;
       if (to.bridgeAxis && to.bridgeAxis !== (dx ? "x" : "y")) break;
-      if (to.terrain === "water") continue;
-      if (endpointError(s, to)) break;
+      if (to.building === "bridge") continue;
+      if (endpointError(s, to, false, true)) break;
       const plan = planRoad(s, from, to, { paved });
       if (!plan.error) choices.set(to, plan);
     }

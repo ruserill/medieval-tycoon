@@ -65,6 +65,7 @@ export function unpackTerrain(
             "find",
             "building",
             "bridgeAxis",
+            "bridgeEnd",
             "paved",
             "fish",
             "boat",

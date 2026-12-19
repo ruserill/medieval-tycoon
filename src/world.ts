@@ -14,7 +14,7 @@ import { nearRange } from "./biome-zones.ts";
 import { riftPlot } from "./soil.ts";
 import type { Improvement } from "./balance.ts";
 import type { RewardBook } from "./reward-data.ts";
-import type { Find, Journal } from "./find-data.ts";
+import type { Chest, Find, Journal } from "./find-data.ts";
 import { startFinds } from "./finds.ts";
 import { newWallet, type Wallet } from "./gems.ts";
 import {
@@ -112,6 +112,12 @@ export interface Tile {
   fish?: Fish;
   boat?: true;
   find?: Find;
+  // A chest is collected on the last survey tap. The underlying site stays.
+  coveredFind?: Exclude<Find, Chest>;
+  // The cart left by a large ruined town counts as a caravan on salvage.
+  ruinCart?: true;
+  // Fog rolls apply the multiplier before terrain rounding.
+  fogChest?: true;
   x: number;
   y: number;
   terrain: Terrain;
@@ -121,6 +127,9 @@ export interface Tile {
   revealed: boolean;
   building?: Building;
   bridgeAxis?: "x" | "y";
+  // Direction along the bridge axis where the road was ended on the
+  // river itself. The far bank may be dry land without a street.
+  bridgeEnd?: -1 | 1;
   // A 2×2 settlement has one historic centre with the rank and progress.
   // Its three other cells store the tile index of that centre.
   partOf?: number;

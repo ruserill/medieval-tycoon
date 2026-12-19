@@ -58,7 +58,11 @@ export function previewFind(s: State, t: Tile, income: number, remaining: number
   let caption = "",
     loot: Loot = {};
   if (isChest(id)) {
-    caption = "Откроется после разведки. Объём работы утроен.";
+    caption = t.building === "village"
+      ? "Сундук откроется вместе с деревней. Все четыре клетки двора восстанавливаются за один раз."
+      : t.coveredFind
+        ? `Откроется после разведки. На клетке останется «${findName(t.coveredFind)}».`
+        : "Откроется после разведки. Объём работы утроен.";
     loot = receivableLoot(s, chestLoot(s, t, id, income), remaining);
   } else if (isSalvage(id)) {
     const roll = salvageRoll(s, t, id, income);
@@ -125,7 +129,7 @@ export function salvageCard(s: State, t: Tile, income: number) {
       : "После разбора останется луг";
   const cost = coins(price);
   const status = lock
-    ? error
+    ? `Нужен замок ур. ${level}`
     : missing
       ? `Не хватает ${number(missing)} золота`
       : "";
@@ -156,5 +160,8 @@ export function findGain(r: FindReceipt) {
   if (r.price === undefined && !isChest(r.id)) return "";
   const { gold = 0, ...goods } = r.loot;
   const delta = signed(gold - (r.price ?? 0));
+  if (r.villageGold !== undefined)
+    return `<div class="yard-rewards"><span>Сундук <strong>${delta}</strong></span>
+      <span>Деревня <strong>${signed(r.villageGold)}</strong></span></div>${lootItems(goods, true)}`;
   return `<strong aria-label="Золото ${delta}">${delta}</strong>${lootItems(goods, true)}`;
 }

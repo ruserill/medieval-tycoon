@@ -30,6 +30,7 @@ import {
 } from "./game";
 import { GEM_LEVEL, GEM_STRENGTH_LEVEL, GEM_STRENGTH_STEP } from "./gems";
 import { number } from "./goods-ui";
+import { forestPreview } from "./forest-textures";
 import { studyIcon, type StudyIcon } from "./study-icons";
 
 type Entry = { name: string; detail: string } & (
@@ -88,7 +89,9 @@ function buildings(s: State) {
     const b = BUILDINGS[id];
     entries.push({
       key: id === "road" ? "tools/road" : id,
-      texture: id === "road" ? undefined : id === "shipyard" ? "shipyard-" + s.banner : id,
+      texture: id === "road" ? undefined
+        : id === "shipyard" ? "shipyard-" + s.banner
+        : id === "forest" ? forestPreview() : id,
       name: id === "road" ? "Дороги и мосты" : b.name,
       detail: short[id] ?? b.description,
     });
@@ -167,14 +170,14 @@ export function levelUpPanel(s: State, townArt: string) {
   if (level === GEM_LEVEL && !s.powerTrial)
     additions.push({
       key: "gems",
-      name: "Подарок дня",
-      detail: "Забирайте подарок в магазине на вкладке «Гемы».",
+      name: "Магазин и подарок дня",
+      detail: "Забирайте подарок внизу вкладки «Гемы».",
     });
   for (const [rank, forest] of Object.entries(FORESTS)) {
     if (rank === "1" || forest.unlock !== level) continue;
     additions.push({
       key: "forest",
-      texture: `forest${rank}`,
+      texture: forestPreview(Number(rank)),
       name: forest.name,
       detail: `Улучшайте лес. Доход с клетки вырастет до ${forest.income} золота за ${TICK_SECONDS} сек.`,
     });

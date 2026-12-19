@@ -471,14 +471,19 @@ function edgeKey(face: Face, side: number, reeds: boolean, trim: boolean) {
   return `${face}-${side}${reeds ? "-reeds" : ""}${trim ? "-trim" : ""}`;
 }
 
-function visibleFace(t?: Tile, n?: Tile): Face | undefined {
-  if (!t?.revealed) return;
+function visibleFace(
+  t: Tile,
+  n: Tile | undefined,
+  ruins: ReadonlyMap<Tile, RuinSight>,
+): Face | undefined {
+  // A scouted plot already shows dry ground or a river bed. Only join
+  // it to restored terrain, never to another preview or a tile in fog.
+  if (!t.revealed && (!n?.revealed || !ruins.has(t))) return;
   const water = t.terrain === "water";
-  if (!n?.revealed) return water ? "falls" : "turf";
-  if (water === (n.terrain === "water")) return;
-  // The deck and approaches go on top of the bank. Only the width
-  // of the actual road is covered, never an entire side of the river.
-  return water ? "shore" : "bank";
+  // Only fog exposes the full height of a block. Equal visible surfaces
+  // meet on one plane even if one of them still has a price.
+  if (!n || (!n.revealed && !ruins.has(n))) return water ? "falls" : "turf";
+  if (water !== (n.terrain === "water")) return water ? "shore" : "bank";
 }
 
 export function drawTerrainDetails(
@@ -502,25 +507,30 @@ export function drawTerrainDetails(
       frameRate: 4,
       repeat: -1,
     });
-  for (const t of sorted) {
-    if (!t.revealed) continue;
-    const water = t.terrain === "water";
-    if (water && moving && !t.bridgeAxis) {
+  for (const tile of sorted) {
+    if (!tile.revealed) continue;
+    if (tile.terrain === "water" && moving && !tile.bridgeAxis) {
       const sparkle = scene.add
-        .sprite((t.x - t.y) * 48, (t.x + t.y) * 24, "ripple-0")
+        .sprite((tile.x - tile.y) * 48, (tile.x + tile.y) * 24, "ripple-0")
         .setOrigin(0.5, centre / height)
         .play({
           key: "stream",
-          startFrame: Math.abs(3 * t.x + 5 * t.y) % waveCount,
+          startFrame: Math.abs(3 * tile.x + 5 * tile.y) % waveCount,
         });
       reflections.add(sparkle);
     }
-    const left = getTile(s, t.x, t.y + 1);
-    const right = getTile(s, t.x + 1, t.y);
-    for (const side of [-1, 1]) {
-      const n = side === 1 ? right : left;
-      const face = visibleFace(t, n);
+    for (const [dx, dy] of directions) {
+      const neighbour = getTile(s, tile.x + dx, tile.y + dy);
+      // Anchor every face to the upper diamond. A restored upper tile
+      // draws its own edge. A scouted one may be a non-anchor quarter
+      // of a village, absent from the render list, so draw it from here.
+      const behind = dx + dy < 0;
+      const t = behind ? neighbour : tile;
+      if (!t || (behind && t.revealed)) continue;
+      const n = behind ? tile : neighbour;
+      const face = visibleFace(t, n, ruins);
       if (!face) continue;
+      const side = dx ? 1 : -1;
       // Continue a peninsula's vertical face down to the water plane.
       // Only ground in front of a bank can hide its bottom corner.
       const front = getTile(s, t.x + 1, t.y + 1);
@@ -528,14 +538,14 @@ export function drawTerrainDetails(
         face !== "shore" &&
         !!front &&
         (front.revealed || ruins.has(front)) &&
-        (face === "bank"
-          ? front.terrain !== "water"
-          : visibleFace(side === 1 ? left : right, front) !== face);
-      const bank = water ? n : t;
+        (face !== "bank" || front.terrain !== "water");
+      const bank = face === "shore" ? n : t;
       const reeds =
         (face === "bank" || face === "shore") &&
+        t.revealed &&
+        !!n?.revealed &&
         !t.bridgeAxis &&
-        !n?.bridgeAxis &&
+        !n.bridgeAxis &&
         bank?.terrain === "grass" &&
         !bank.building &&
         Math.abs(t.x * 7 + t.y * 5 + side) % 3 === 0;

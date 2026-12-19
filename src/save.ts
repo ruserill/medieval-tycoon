@@ -77,9 +77,9 @@ import { restoreSoil } from "./soil.ts";
 import { restorePreRiftLand, upgradeRiftLand } from "./rift-upgrade.ts";
 
 import { saveTerrain, unpackTerrain } from "./chart-save.ts";
-import { readJournal, validFind } from "./find-data.ts";
+import { isShipwreck, readJournal, validFind } from "./find-data.ts";
 import { readBook } from "./reward-data.ts";
-import { startFinds } from "./finds.ts";
+import { alignChestProgress, startFinds } from "./finds.ts";
 
 // The original slot stays readable until the player explicitly starts over.
 export const SAVE_KEY = "quiet-valley.v1";
@@ -233,6 +233,12 @@ function validTile(t: Tile, original: Tile, legacy: boolean) {
       (t.terrain === "water" && t.building !== "bridge" && t.building !== "shipyard" && t.building !== "lilies"))
   )
     return false;
+  if (
+    t.bridgeEnd !== undefined &&
+    (t.building !== "bridge" ||
+      (t.bridgeEnd !== -1 && t.bridgeEnd !== 1) ||
+      isOpenWater(t))
+  ) return false;
   if (t.building === "bridge") {
     if (
       legacy ||
@@ -578,10 +584,11 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
           t.work += plotWork(t) - previous;
         }
       }
+      const riverWreck = isShipwreck(t.find) && original.terrain === "water" && !isOpenWater(original);
       if (
-        t.find !== undefined &&
+        (t.find !== undefined || t.coveredFind !== undefined || t.fogChest !== undefined || t.ruinCart !== undefined) &&
         (!s.finds ||
-          !validFind(t) ||
+          !validFind(t, riverWreck) ||
           isGemSite(original) ||
           lostSite(s, original) ||
           t.terrain !== original.terrain ||
@@ -655,9 +662,14 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       if (seen.has(i)) return null;
       seen.add(i);
       if (sparse && !t.revealed && !t.work && !t.find) return null;
-      // Validate the sparse record first. Retire only the dormant page,
-      // preserving the tile, its survey progress and the journal counter.
+      // Validate the sparse record and its original survey cost first.
       if ((t.find as string) === "page") delete t.find;
+      if (riverWreck) {
+        delete t.find;
+        // A river costs less work than the old wreck. Keep every paid point
+        // up to the last tap, without opening a plot or granting loot on load.
+        if (t.work !== undefined) t.work = Math.min(t.work, plotWork(t) - 1);
+      }
       if (t.revealed || t.work || t.find) s.tiles[tileSlot(s, t.x, t.y)] = t;
     }
     if (!seen.has(tileIndex(0, 0))) return null;
@@ -679,9 +691,10 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
         );
         if (
           !n?.revealed ||
-          !carriesRoad(n) ||
+          (d !== t.bridgeEnd && !carriesRoad(n)) ||
           !routeLink(t, n) ||
-          ((s.geography ?? 1) >= 2 && t.biome && n.terrain === "water")
+          (n.terrain === "water" &&
+            (t.bridgeEnd !== undefined || ((s.geography ?? 1) >= 2 && t.biome)))
         )
           return null;
       }
@@ -697,6 +710,7 @@ export function decodeSave(raw: string, upgradeTime?: number): State | null {
       return null;
     s.explored = s.tiles.filter((t) => t.revealed).length;
     if (!legacy && s.explored !== data.explored) return null;
+    if (s.level >= 20) alignChestProgress(s);
     if (legacy && s.level > 1) {
       getTile(s, 0, 0)!.taps = FIRST_TASK_TAPS;
       s.settlementTaps = FIRST_TASK_TAPS;

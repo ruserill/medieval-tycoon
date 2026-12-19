@@ -1,6 +1,7 @@
 import { useMapShortcut } from "./map-shortcuts";
 import { test, expect, type Page } from "@playwright/test";
-import { getTile, stats, classicValley, type State, area } from "../src/game";
+import { getTile, stats, classicValley, type State, area, newGame, applyTownLots, tileIndex, reveal } from "../src/game";
+import { buildRoad } from "../src/roads";
 import { demoGrowth } from "../src/demo";
 import { SAVE_KEY, serialize, parseSave } from "../src/save";
 
@@ -85,17 +86,21 @@ test("the selected road start is retained while cancelling tree clearance on a b
   await open(page, s);
   await useMapShortcut(page, "road", "tap");
   await tap(page, 0, 1);
-  await tap(page, 0, 2);
-  await expect(page.locator("[data-bridge]")).toHaveCount(1);
-  await page.locator("[data-bridge]").tap();
+  // Only a route to the far bank includes its forest in the work.
+  await tap(page, 0, 3);
+  await expect(page.locator("#modal")).toContainText("На пути вырубят лес");
+  await expect(page.locator(".road-price > span:last-child .cost")).toHaveText("16");
   await page.locator("#road-cancel").tap();
-  expect((await saved(page)).resources.gold).toBe(20000);
-  await page.locator("[data-bridge]").tap();
+  const cancelled = await saved(page);
+  expect(cancelled.resources.gold).toBe(20000);
+  expect(getTile(cancelled, 0, 2)?.building).toBeUndefined();
+  expect(getTile(cancelled, 0, 3)?.terrain).toBe("forest");
+  await tap(page, 0, 3);
   await page.locator("#road-confirm").tap();
   const result = await saved(page);
   expect(result.resources.gold).toBe(19984);
   expect(getTile(result, 0, 2)?.building).toBe("bridge");
-  expect(getTile(result, 0, 3)?.terrain).toBe("grass");
+  expect(getTile(result, 0, 3)).toMatchObject({ terrain: "grass", building: "road" });
 });
 test("deselection dismisses both the card and the castle journal without consuming another tap", async ({
   page,
@@ -119,6 +124,70 @@ test("deselection dismisses both the card and the castle journal without consumi
   await expect(page.locator(".inspector")).toBeVisible();
   await tap(page, 1, 1);
   await expect(page.locator(".inspector")).toBeHidden();
+});
+test("a village with 80 lands explains the castle lock on its collapsed upgrade button", { tag: "@layout" }, async ({ page }) => {
+  const s = newGame(now, 4);
+  const at = (x: number, y: number) => getTile(s, x, y)!;
+  s.level = 5;
+  s.resources.gold = 30000;
+  expect(applyTownLots(s, [[tileIndex(-1, -6), 1, 1]])).toBe(true);
+  for (const y of [-2, -3, -4, -5]) {
+    const t = at(0, y);
+    while (!t.revealed) expect(reveal(s, t)).toBeNull();
+  }
+  expect(buildRoad(s, at(0, -2), at(0, -5)).error).toBeFalsy();
+  at(-1, -6).rank = 5;
+  for (const t of area(s, at(0, 0), 6)) {
+    if (s.explored === 80) break;
+    if (t.revealed || t.building || t.find) continue;
+    t.revealed = true;
+    s.explored++;
+  }
+  s.resources.gold = 12400;
+  await open(page, s);
+  const selectVillage = async () => {
+    await page.locator("#game").focus();
+    await page.keyboard.press("0");
+    await page.keyboard.press("ArrowLeft");
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowUp");
+  };
+  await selectVillage();
+  const upgrade = page.locator("#village-upgrade");
+  const collect = page.locator("#do-action");
+  const lock = upgrade.locator(".village-lock");
+  await expect(page.locator("#town-rank")).toHaveText("5");
+  await expect(page.locator("#village-task")).toHaveText("Земли · 80 / 80");
+  await expect(upgrade).toBeDisabled();
+  await expect(upgrade.locator(".village-price")).toHaveText("4 000");
+  await expect(lock).toHaveText("Нужен замок ур. 6 (сейчас 5)");
+  for (const [width, height] of [[390, 844], [455, 260], [500, 292], [320, 568], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator("#tile-expand")).toHaveAttribute("aria-expanded", "false");
+    for (const item of [upgrade, lock, collect])
+      await expect(item, `${width}×${height}`).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => lock.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const button = el.closest("button")!.getBoundingClientRect();
+      const collect = document.querySelector("#do-action")!;
+      return collect.scrollWidth <= collect.clientWidth + 1 &&
+        el.scrollWidth <= el.clientWidth && box.left >= button.left && box.right <= button.right &&
+        box.top >= button.top && box.bottom <= button.bottom;
+    }), { message: `Castle requirement at ${width}×${height}` }).toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#game").focus();
+  await page.keyboard.press("0");
+  await page.keyboard.press("Space");
+  await page.locator("#upgrade").tap();
+  await page.locator("#level-ok").tap();
+  await selectVillage();
+  await expect(lock).toHaveCount(0);
+  await expect(upgrade).toBeEnabled();
+  const before = await saved(page);
+  expect(before.level).toBe(6);
+  await upgrade.tap();
+  await expect(page.locator("#town-rank")).toHaveText("6");
+  expect((await saved(page)).resources.gold).toBe(before.resources.gold - 4000);
 });
 test("settlement controls fit after rotating, a free specialty persists and the main upgrade spends once", { tag: "@layout" }, async ({
   page,

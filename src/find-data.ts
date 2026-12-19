@@ -1,4 +1,6 @@
-import { isOpenWater, type State, type Tile } from "./world.ts";
+import { distance, isOpenWater, type State, type Tile } from "./world.ts";
+import { landPointPrice, landWork, type LandKind } from "./balance.ts";
+import { simplifiedNumber } from "./promotional-rounding.ts";
 import { sample } from "./frontier.ts";
 import { CRAFTS } from "./levels.ts";
 import { richChestSite } from "./find-zones.ts";
@@ -12,8 +14,8 @@ export const SALVAGE = {
   rubble: { name: "Завал", level: 7, price: 13000, size: 0 },
   "wreck-cart": { name: "Сломанная телега", level: 2, price: 500, size: 0 },
   "wreck-caravan": { name: "Затерянный обоз", level: 1, price: 15000, size: 0 },
-  "wreck-boat": { name: "Остов барки", level: 1, price: 20000, size: 0 },
-  "wreck-ship": { name: "Остов корабля", level: 1, price: 95000, size: 0 },
+  "wreck-boat": { name: "Остов барки", level: 15, price: 20000, size: 0 },
+  "wreck-ship": { name: "Остов корабля", level: 15, price: 95000, size: 0 },
 } as const;
 export type Salvage = keyof typeof SALVAGE;
 export const CHESTS = ["chest", "chest-rich", "chest-rare"] as const;
@@ -28,6 +30,7 @@ const names = {
 export type Find = Salvage | keyof typeof names;
 export const isSalvage = (id?: string): id is Salvage =>
   typeof id === "string" && Object.hasOwn(SALVAGE, id);
+export const isShipwreck = (id?: Find) => id === "wreck-boat" || id === "wreck-ship";
 export const isChest = (id?: string): id is Chest =>
   CHESTS.some((k) => k === id);
 export const findName = (id: Find) =>
@@ -41,17 +44,19 @@ export type Journal = {
   progress: number;
   opened: number;
   ruins: number;
+  caravans: number;
   pages: number; // Preserve the dormant counter when loading draft saves.
   fish: number;
 };
 export function newJournal(): Journal {
-  return { progress: 0, opened: 0, ruins: 0, pages: 0, fish: 0 };
+  return { progress: 0, opened: 0, ruins: 0, caravans: 0, pages: 0, fish: 0 };
 }
 export function readJournal(o: unknown, level: number): Journal | null {
   if (!o || Array.isArray(o) || typeof o !== "object") return null;
   const book = newJournal();
   for (const k of Object.keys(book) as (keyof Journal)[]) {
     const n = (o as Journal)[k];
+    if (k === "caravans" && n === undefined) continue;
     if (
       !Number.isSafeInteger(n) ||
       n < 0 ||
@@ -62,12 +67,24 @@ export function readJournal(o: unknown, level: number): Journal | null {
   }
   return book;
 }
-export function validFind(t: Tile) {
+export function validFind(t: Tile, retiringRiverWreck = false): boolean {
   const id = t.find;
+  if (t.ruinCart !== undefined &&
+      (t.ruinCart !== true || id !== "wreck-cart" || !t.revealed)) return false;
+  if (t.fogChest !== undefined &&
+      (t.fogChest !== true || (id !== "chest" && id !== "chest-rare"))) return false;
+  if (t.coveredFind !== undefined) {
+    if (
+      (id !== "chest" && id !== "chest-rare") ||
+      isChest(t.coveredFind) ||
+      (t.coveredFind as string) === "page" ||
+      !validFind({ ...t, find: t.coveredFind, coveredFind: undefined, fogChest: undefined })
+    ) return false;
+  }
   if (id === undefined) return true;
   if (
     typeof id !== "string" ||
-    t.building ||
+    (t.building && !(t.building === "village" && (id === "chest" || id === "chest-rare"))) ||
     t.partOf !== undefined ||
     t.fallow ||
     t.planted ||
@@ -78,15 +95,17 @@ export function validFind(t: Tile) {
   // New crosses include sea and highlands. Existing rich finds on a meadow
   // or forest from older worlds remain valid at their original coordinates.
   if (id === "chest-rich" && richChestSite(t)) return !t.revealed;
+  if ((id === "chest" || id === "chest-rare") && !richChestSite(t))
+    return !t.revealed;
   if (isChest(id) || (id as string) === "page")
     return !t.revealed && (t.terrain === "grass" || t.terrain === "forest");
   if (id === "abandoned") return t.terrain === "vein";
-  if (id === "wreck-boat" || id === "wreck-ship") return t.terrain === "water";
+  if (isShipwreck(id)) return isOpenWater(t) || (retiringRiverWreck && t.terrain === "water");
   return (isSalvage(id) || id === "monument") && t.terrain === "grass";
 }
 
 export const MONUMENT_GOLD = 75;
-export const chestInterval = (level: number) => (level > 20 ? 15 : 9);
+export const chestInterval = (level: number) => (level >= 20 ? 15 : 9);
 export const CHEST_CAP = 2;
 export const MAX_STOCK = Number.MAX_SAFE_INTEGER;
 export type Loot = Partial<
@@ -113,20 +132,46 @@ export function findWork(id: Salvage, base: number) {
   const percent = id === "rubble" ? 85 : 105 + SALVAGE[id].size * 10;
   return Math.max(1, Math.round((base * percent) / 100));
 }
+
+function landKind(t: Tile): LandKind {
+  if (!t.biome) return t.terrain === "water" ? "river" : t.terrain;
+  if (t.soil === "rockSwamp" || t.soil === "smallRift" || t.soil === "largeRift") return t.soil;
+  if (t.building === "village") return "settlement";
+  if (t.terrain === "water") return t.biome === "river" ? "river" : "water";
+  if (t.biome === "sand" || t.biome === "mountain" || t.biome === "marsh" || t.biome === "moor") return t.biome;
+  return t.terrain;
+}
+
+// Always use the plot underneath the chest. Only a fog chest applies its
+// work multiplier before rounding. Refunds use the original work instead.
+export function siteWork(t: Tile, multiplier: number) {
+  const site = t.coveredFind ?? t.find;
+  const axis = Math.max(Math.abs(t.x), Math.abs(t.y));
+  if (site === "rubble" || (isSalvage(site) && site.startsWith("ruin-")))
+    return findWork(site, landWork(distance(t), "grass", axis, multiplier));
+  return landWork(distance(t), isShipwreck(site) ? "water" : landKind(t), axis, multiplier);
+}
+
 export function chestLoot(s: State, t: Tile, kind: Chest, income: number) {
   const nth = (s.finds?.opened ?? 0) + 1;
+  const milestone = s.level > 15 && nth % 10 === 0;
   const factor =
     kind === "chest-rare"
       ? die(s, t, 11, 70, 100)
       : kind === "chest-rich"
         ? die(s, t, 11, 7, 10)
-        : s.level > 15 && nth % 10 === 0
+        : milestone
           ? die(s, t, 11, 3, 5)
           : 1;
-  // Keep the valley's payout until the rules in CHEST_ZONES.md (8227073)
-  // are approved: whole per-tick gold, one multiplier, no restoration refund.
-  const gold = (6000 + Math.round(income) * die(s, t, 12, 5, 10)) * factor;
-  const loot: Loot = { gold: s.improvements.chestGold ? Math.round(gold * 1.1) : gold };
+  const gold = (6000 + simplifiedNumber(income) * die(s, t, 12, 5, 10)) * factor;
+  // SalvageChest clears the flag before computing 90% of a normal survey.
+  // Keep our established chest types. The study boosts only the base award.
+  const bonusTenths = kind === "chest-rare" ? 15 : kind === "chest-rich" ? 13 : milestone ? 12 : 10;
+  const survey = landPointPrice(s.improvements.discount) * siteWork(t, 1);
+  const refund = simplifiedNumber(Math.round(survey * 9 * bonusTenths / 100));
+  const loot: Loot = {
+    gold: Math.round(gold * (s.improvements.chestGold ? 110 : 100) / 100) + refund,
+  };
   if (s.level >= 3 && nth % 100 === 26) loot.gems = 5;
   if (nth % 50 === 0) loot.charges = 5;
   return loot;
@@ -150,7 +195,7 @@ export function salvageRoll(s: State, t: Tile, id: Salvage, income: number) {
     loot.gold = Math.round(3000 + (income * die(s, t, 26, 1, 20)) / 10);
     loot.charges = die(s, t, 27, 2, 4);
     loot.iron = die(s, t, 28, 250, 300);
-  } else if (id === "wreck-boat" || id === "wreck-ship") {
+  } else if (isShipwreck(id)) {
     const big = id === "wreck-ship";
     loot.gold = Math.round(
       (big ? 15000 : 3000) +
@@ -161,7 +206,7 @@ export function salvageRoll(s: State, t: Tile, id: Salvage, income: number) {
     else {
       if (die(s, t, 31, 1, 5) === 1) loot.charges = die(s, t, 32, 1, 2);
     }
-    if ((!big || isOpenWater(t)) && die(s, t, 33, 1, 10) <= 3) loot.fish = 1;
+    if (isOpenWater(t) && die(s, t, 33, 1, 10) <= 3) loot.fish = 1;
   }
   return { id, level, price, loot, next, size };
 }

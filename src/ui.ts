@@ -158,6 +158,7 @@ import {
   heatForLevel,
   skipOffer,
   villageCost,
+  villageCastleLock,
   villageError,
   TICK_SECONDS,
 } from "./game";
@@ -909,11 +910,11 @@ export function tilePanel(
     !t.find &&
     !t.building &&
     t.terrain === "water" &&
-    (tool === "inspect" || tool === "road")
+    (tool === "inspect" || (tool === "road" && !start))
   ) {
-    const plans = bridgePlans(s, t, start, paved);
+    const plans = bridgePlans(s, t, paved);
     if (tool === "inspect" && s.level >= PAVING.level)
-      plans.push(...bridgePlans(s, t, start, true));
+      plans.push(...bridgePlans(s, t, true));
     const flowers = tool === "inspect" && !isOpenWater(t) && s.level >= LILIES.level;
     if (plans.length || flowers)
       return {
@@ -947,7 +948,9 @@ export function tilePanel(
     | "demolish"
     | "sow"
     | undefined;
-  if (tool === "road") {
+  // After finishing at the river, show the bridge that was just built.
+  // It is not a request to start another route on water.
+  if (tool === "road" && (start || t.building !== "bridge")) {
     const plan = start ? planRoad(s, start, t, { paved }) : undefined;
     const same = !!start && start === t;
     const cancel = same && !!start.building;
@@ -969,7 +972,7 @@ export function tilePanel(
       title: heading,
       yieldPanel: "",
       description:
-        "Выберите две точки. Для пути с поворотом сравните два маршрута. Через одно здание проезд бесплатный. Между двумя нужна дорога. Мост строится через одну клетку воды.",
+        "Начните на суше. Выберите реку, чтобы закончить путь мостом, или дальний берег, чтобы продолжить дорогу. Мост перекрывает одну клетку реки.",
       tag: plan?.turn ? "С поворотом" : "Дороги и мосты",
       kicker: start ? `ТОЧКА А · ${start.x} / ${start.y}` : "СТРОИТЕЛЬСТВО",
       detail:
@@ -996,6 +999,7 @@ export function tilePanel(
           '<button class="primary" id="do-action" disabled>Слишком далеко</button>',
       };
     }
+    t = townCentre(s, t);
     const {
       total,
       done,
@@ -1200,6 +1204,7 @@ export function tilePanel(
         const cost = villageCost(s, t);
         const complete = !task || task.suppliesOnly || goalMet(task);
         const rank = t.rank ?? 1;
+        const castleLock = villageCastleLock(s, rank);
         if (total) {
           detail = meter(
             left
@@ -1228,6 +1233,8 @@ export function tilePanel(
             detail += `<button class="scope-note" id="show-village-task">${icon("compass")}${rank === HEART_LEVEL ? "Земли в радиусе 4" : "Природа в радиусе 5"}</button>`;
         }
         if (!complete) {
+          if (castleLock)
+            detail += `<div class="village-lock">${castleLock}</div>`;
           detail += `<div class="next-price">Уровень ${rank + 1} <span>${amount(cost, s)}</span></div>`;
         } else {
           const blocked = villageError(s, t, info);
@@ -1235,9 +1242,11 @@ export function tilePanel(
           upgrade = `<button id="village-upgrade" class="primary" ${paymentAttrs(blocked, cost)}>
             <span>Повысить уровень ${icon("arrow")} ${rank + 1}</span>
             <span class="village-price">${amount(cost, s)}</span>
+            ${castleLock ? `<span class="village-lock">${castleLock}</span>` : ""}
           </button>`;
           const storage = full ? storageWarning(s, cost, info) : "";
-          detail = `${blocked && !storage && !detail.includes(blocked) ? `<p class="hint">${blocked}</p>` : ""}${detail}${full ? supplyList(s, cost) : ""}${storage}`;
+          const reason = blocked && !castleLock && !storage && !detail.includes(blocked);
+          detail = `${reason ? `<div class="village-lock">${blocked}</div>` : ""}${detail}${full ? supplyList(s, cost) : ""}${storage}`;
         }
       }
       detail =
@@ -1339,7 +1348,7 @@ export function tilePanel(
           ? ""
           : '<p class="hint">Откройте земли для дороги к поместью.</p>';
     }
-    if ((tool === "inspect" || isRoute(t)) && canDemolish(t)) {
+    if ((tool === "inspect" || (tool !== "road" && isRoute(t))) && canDemolish(t)) {
       action = "demolish";
       label = demolitionLabel(t);
     }

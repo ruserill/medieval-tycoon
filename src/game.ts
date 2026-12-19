@@ -104,7 +104,6 @@ import {
   WOOD_STORE,
   RACK_CAPACITY,
   landPointPrice,
-  landWork,
   OFFLINE_CAP,
   OFFLINE_FACTOR,
   TEST_BALANCE as tuning,
@@ -127,9 +126,8 @@ import { largeFish, recheckFleet, restoreWater } from "./harbor/fishing.ts";
 export * from "./harbor/fishing.ts";
 import {
   findBlock,
-  findWork,
+  siteWork,
   isChest,
-  isSalvage,
   chestLoot,
 } from "./find-data.ts";
 import {
@@ -140,7 +138,7 @@ import {
   trimProtection,
 } from "./food-cycles.ts";
 import { incomeMultiplier, merchantPower } from "./reward-data.ts";
-import { onDiscovery, surveyFinds } from "./finds.ts";
+import { alignChestProgress, onCastleUpgrade, onDiscovery, surveyFinds } from "./finds.ts";
 export * from "./balance.ts";
 
 export const coins = (gold: number): Resources => ({ gold, wood: 0, food: 0 });
@@ -1069,46 +1067,11 @@ export function landStrength(
   return strength(s, rank) * factor * burstMultiplier(s);
 }
 
-function terrainWork(t: Tile) {
-  if (t.biome) {
-    if (t.soil === "rockSwamp" || t.soil === "smallRift" || t.soil === "largeRift")
-      return landWork(distance(t), t.soil, Math.max(Math.abs(t.x), Math.abs(t.y)));
-    const type =
-      t.building === "village"
-        ? "settlement"
-        : t.terrain === "water"
-          ? t.biome === "river"
-            ? "river"
-            : "water"
-          : t.biome === "sand" ||
-              t.biome === "mountain" ||
-              t.biome === "marsh" ||
-              t.biome === "moor"
-            ? t.biome
-            : t.terrain;
-    return landWork(distance(t), type, Math.max(Math.abs(t.x), Math.abs(t.y)));
-  }
-  // Old saves only had river water and ordinary hills.
-  return landWork(
-    distance(t),
-    t.terrain === "water" ? "river" : t.terrain,
-    Math.max(Math.abs(t.x), Math.abs(t.y)),
-  );
-}
-
 export function plotWork(t: Tile) {
-  if (t.find === "wreck-ship" || t.find === "wreck-boat")
-    return landWork(
-      distance(t),
-      "water",
-      Math.max(Math.abs(t.x), Math.abs(t.y)),
-    );
-  if (t.find === "rubble" || (isSalvage(t.find) && t.find.startsWith("ruin-")))
-    return findWork(
-      t.find,
-      landWork(distance(t), "grass", Math.max(Math.abs(t.x), Math.abs(t.y))),
-    );
-  return terrainWork(t) * (isChest(t.find) ? 3 : 1);
+  // Revealing a hidden chest generates its terrain and chest together.
+  // Adding a chest to an existing border triples the already rounded HP.
+  if (t.fogChest) return Math.max(2, siteWork(t, 3));
+  return siteWork(t, 1) * (isChest(t.find) ? 3 : 1);
 }
 
 export function exploration(s: State, t: Tile) {
@@ -1187,20 +1150,25 @@ export function reveal(
     if (!cell.revealed) s.explored++;
     cell.revealed = true;
   }
+  let villageGold: number | undefined;
   if (t.building === "village") {
     // Hidden legacy villages surrounded by open land can only expand once
     // discovered. Never cover that land with fog or pay the reward twice.
     if (cells.length === 1) expandTown(s, t, productionLand(s));
     applyFounding(s, t);
+    const balance = s.resources.gold;
     collectGold(s, DISCOVERY_GOLD);
+    villageGold = s.resources.gold - balance;
   }
   extendWorld(
     s,
     cells.length === 1 && t.building === "village" ? townCells(s, t) : cells,
   );
   surveySettlements(s, cells);
-  surveyFinds(s, cells);
+  surveyFinds(s, cells, opened);
   const receipt = onDiscovery(s, t, s.explored - opened, loot);
+  if (receipt && "id" in receipt && isChest(receipt.id) && villageGold !== undefined)
+    receipt.villageGold = villageGold;
   restoreWater(s, t);
   if (receipt) report?.(receipt);
   return null;
@@ -1352,6 +1320,13 @@ export function tapSettlement(
   t.taps = Math.min(limit, (t.taps ?? 0) + step);
   return null;
 }
+// The first two promotions are available even if the castle is still level 1.
+export function villageCastleLock(s: State, rank: number): string | null {
+  return rank >= Math.max(3, s.level)
+    ? `Нужен замок ур. ${rank + 1} (сейчас ${s.level})`
+    : null;
+}
+
 export function villageError(
   s: State,
   t: Tile,
@@ -1365,8 +1340,8 @@ export function villageError(
     return "Деревне нужна дорога.";
   t = townCentre(s, t);
   if ((t.rank ?? 1) >= LEVEL_CAP) return "Деревня достигла предела этой главы.";
-  if ((t.rank ?? 1) >= Math.max(3, s.level))
-    return "Сначала повысьте уровень поместья.";
+  const lock = villageCastleLock(s, t.rank ?? 1);
+  if (lock) return lock;
   const goal = villageGoal(s, t, info);
   if (goal && !goal.suppliesOnly && !goalMet(goal)) return goal.description;
   const cold = heatError(t.rank ?? 1, info.climate.free);
@@ -1644,7 +1619,7 @@ function settlementGoal(
         label: "Земли",
         current: s.explored,
         target: 16,
-        unlock: "Дозорная башня и подарок дня",
+        unlock: "Дозорная башня, магазин и подарок дня",
       };
     case 3:
       return {
@@ -1854,6 +1829,8 @@ export function upgrade(s: State, now = s.lastSaved): string | null {
   if (error) return error;
   pay(s, upgradeCost(s));
   s.level++;
+  if (s.level === 20) alignChestProgress(s);
+  onCastleUpgrade(s);
   delete getTile(s, 0, 0)!.skippedAt;
   delete getTile(s, 0, 0)!.goldClicks;
   if (s.level === 10) s.gems.shop.levelTenAt ??= now;

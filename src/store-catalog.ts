@@ -1,7 +1,7 @@
 // Prices here are display data in euro cents for a local simulation.
 // There is no checkout provider or network call in the shop.
 export type ShopGroup = "regular" | "tier1" | "us";
-export const SHOP_LEVEL = 8;
+export const SHOP_LEVEL = 3;
 export const FIRST_PACK_LEVEL = 5;
 export const HOUR = 3_600_000;
 export const OFFER_WINDOW = HOUR * 24;

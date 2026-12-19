@@ -20,6 +20,7 @@ import "./treasury.css";
 import { startLevelOffer, claimPack, shopOffers } from "./store";
 import {
   animateAward,
+  SHOP_LOCKED,
   shopTimers,
   type ShopDialog,
 } from "./store-ui";
@@ -60,7 +61,7 @@ import {
 import { INCOME_GEMS, isReward, SKIP_PACKS, merchantPower } from "./reward-data";
 import { findSprite, isChest, isSalvage } from "./find-data";
 import findFrames from "./find-frames.json";
-import { salvage, type FindReceipt } from "./finds";
+import { salvage, type DiscoveryReceipt } from "./finds";
 import { findArt, findGain } from "./find-ui";
 import { homecoming, RETURN_NOTICE_SECONDS } from "./homecoming";
 import type { Receipt, ReturnInterval } from "./return-report";
@@ -83,7 +84,7 @@ import {
   offerFor,
   type Offer,
 } from "./market";
-import { treasuryPanel, type TreasuryView } from "./treasury-ui";
+import { treasuryPanel, type TreasuryMessage, type TreasuryView } from "./treasury-ui";
 import { ValleyScene } from "./scene";
 import { ValleyGame } from "./valley-game";
 import "./motion.css";
@@ -325,7 +326,7 @@ let pendingOrder: Offer | undefined;
 let pendingStudy:
   | { id: Improvement | "gemStrength"; price: number; rank: number; scroll: number }
   | undefined;
-let treasuryMessage = "";
+let treasuryMessage: TreasuryMessage = "";
 let panel:
   | "stats"
   | "finds"
@@ -781,14 +782,16 @@ function fail(message: string, cost?: Partial<Price>) {
   render();
   renderArt();
 }
-function announceFind(report: FindReceipt | { spawned: 1 }, t: Tile) {
+function announceFind(report: DiscoveryReceipt, t: Tile) {
   const gain = "id" in report ? findGain(report) : "";
   if (gain) {
     hideToast();
     dismissFindGain = showTileGain(t, "find-gain", gain);
   }
   if (!report.spawned) return;
-  notice.innerHTML = `${findArt("chest")}<b>На карте появился сундук</b>`;
+  notice.innerHTML = report.inFog
+    ? "<b>Сундук в тумане. Ищите двойную волну</b>"
+    : `${findArt("chest")}<b>На карте появился сундук</b>`;
   notice.classList.add("find-notice");
   showNotice(2600);
 }
@@ -796,7 +799,7 @@ function explore(t: Tile) {
   tick();
   const before = state.tiles.length;
   const active = state.chargeMode || merchantPower(state) > 1;
-  let report: FindReceipt | { spawned: 1 } | undefined;
+  let report: DiscoveryReceipt | undefined;
   const error = reveal(state, t, (r) => {
     report = r;
   });
@@ -814,7 +817,9 @@ function explore(t: Tile) {
     return;
   }
   if (t.building === "village") {
-    scene.floating(t, "+" + number(DISCOVERY_GOLD));
+    // Both belong to the same map anchor. Move them as one labelled receipt.
+    if (!report || !("id" in report) || report.villageGold === undefined)
+      scene.floating(t, "+" + number(DISCOVERY_GOLD));
     const connection = isConnected(state, t)
       ? `+${number(residents(townCentre(state, t).rank ?? 1))} жителей`
       : "Подведите дорогу";
@@ -858,16 +863,17 @@ function roadSwitch() {
   button.title = scene.paved ? "Перейти на грунтовую дорогу" : "Перейти на каменную дорогу";
   button.setAttribute("aria-pressed", String(scene.paved));
 }
-function roadPreview(t?: Tile) {
+function roadPreview(t?: Tile, crossing?: RoadPlan) {
   if (tool !== "road") return;
   roadTarget = t;
   roadBudget = state.resources.gold;
   roadStock = state.materials.stone;
   const from = scene.roadStart;
-  const plan =
+  const plan = crossing ?? (
     from && t && (from !== t || !t.building)
       ? planRoad(state, from, t, { paved: scene.paved })
-      : undefined;
+      : undefined
+  );
   scene.showPlan(plan);
   const el = $("#route-info");
   const tooLittle = !!from && (scene.paved
@@ -887,9 +893,14 @@ function roadPreview(t?: Tile) {
     el.innerHTML = `Дорога с расчисткой ${amount(roadPrice(plan))}`;
   else if (plan?.earthworks.hills)
     el.innerHTML = `Расчистка бесплатна · Дорога ${amount(roadPrice(plan))}`;
-  else if (plan)
-    el.innerHTML = `Дорога × ${plan.sites.length - plan.bridges} ${plan.bridges ? " · Мост × " + plan.bridges : ""} ${amount(roadPrice(plan))}`;
-  else
+  else if (plan) {
+    const roads = plan.sites.length - plan.bridges;
+    const sections = [
+      roads && `Дорога × ${roads}`,
+      plan.bridges && `Мост × ${plan.bridges}`,
+    ].filter(Boolean);
+    el.innerHTML = `${sections.join(" · ")} ${amount(roadPrice(plan))}`;
+  } else
     el.textContent = !from
       ? "Выберите начало дороги или первый берег"
       : isSettlement(from)
@@ -1109,11 +1120,11 @@ function confirmClearance() {
 
 function pickRoad(t: Tile) {
   const from = scene.roadStart;
-  if (!t.building && t.terrain === "water") {
-    const options = bridgePlans(state, t, from, scene.paved);
+  if (!from && !t.building && t.terrain === "water") {
+    const options = bridgePlans(state, t, scene.paved);
     if (options.length) {
-      roadPreview();
-      if (options.length === 1) scene.showPlan(options[0]);
+      if (options.length === 1) roadPreview(t, options[0]);
+      else roadPreview();
       $("#route-info").classList.remove("error");
       $("#route-info").textContent = options.length > 1
         ? "Выберите направление моста"
@@ -1158,22 +1169,23 @@ function selectedRoadPlan() {
 }
 
 // Losing a hill still needs consent when road grading is free.
-function roadClearsLand(plan: RoadPlan) {
-  return plan.earthworks.hills > 0 || plan.earthworks.forests > 0;
+function roadNeedsConsent(plan: RoadPlan) {
+  if (plan.earthworks.hills || plan.earthworks.forests) return true;
+  if (!plan.bridges) return false;
+  const fields = stats(state).fields;
+  return plan.sites.some((site) => fields.has(site));
 }
 
 function requestBridge(axis: Axis, paved: boolean) {
   if (!scene.hasSelection || (tool !== "inspect" && tool !== "road")) return;
   tick();
   const water = selected;
-  const start = scene.roadStart;
-  const quote = bridgePlans(state, water, start, paved).find((p) => p.axis === axis);
+  if (scene.roadStart) return;
+  const quote = bridgePlans(state, water, paved).find((p) => p.axis === axis);
   if (!quote) return;
   if (quote.error) return fail(quote.error, roadPrice(quote));
-  const fields = stats(state).fields;
   const finish = () => layRoad(quote, water, true);
-  if (!roadClearsLand(quote) && !quote.sites.some((t) => fields.has(t)))
-    return finish();
+  if (!roadNeedsConsent(quote)) return finish();
 
   // Only a change to the banks needs an extra decision. Closing the
   // dialog keeps the selected river and any active starting point.
@@ -1185,7 +1197,7 @@ function requestBridge(axis: Axis, paved: boolean) {
   $("#road-confirm").onclick = () => {
     if (!dialog.open) return;
     dialog.close();
-    if (!scene.hasSelection || water !== selected || start !== scene.roadStart) return;
+    if (!scene.hasSelection || water !== selected || scene.roadStart) return;
     tick();
     finish();
   };
@@ -1206,10 +1218,7 @@ function requestRoad(source: "map" | "card" | "confirm" = "map") {
   )
     shortfall(roadPrice(quote), scene.tileAnchor(t));
   if (!from && source === "map" && quote.error) return fail(quote.error);
-  if (
-    !confirmed &&
-    (source === "card" || quote.turn || (quote.price && roadClearsLand(quote)))
-  ) {
+  if (!confirmed && (source === "card" || quote.turn || (quote.price && roadNeedsConsent(quote)))) {
     roadPreview(t);
     renderInspector();
     renderArt();
@@ -1465,6 +1474,7 @@ function render(previous?: ReturnType<typeof stats>) {
   research.querySelector("small")!.textContent = research.disabled
     ? "С уровня " + IMPROVEMENTS.purse.level
     : "Исследования";
+  markup("#shop small", state.level < SHOP_LEVEL ? "С уровня " + SHOP_LEVEL : "Гемы и наборы");
   // A nine-second payment can make a longer road affordable while A is selected.
   if (scene.roadStart && (roadBudget !== state.resources.gold || (scene.paved && roadStock !== state.materials.stone))) {
     scene.redraw();
@@ -1642,6 +1652,7 @@ function fillArt(root: ParentNode = document) {
   });
 }
 function selectedArt(t: Tile) {
+  if (!t.revealed) t = townCentre(state, t);
   if (t.find && (t.revealed || scene.sightAt(t) !== undefined))
     return findSprite(t)!;
   if (!t.revealed) {
@@ -2129,8 +2140,8 @@ function showHelp() {
   <li><strong>Восстановите земли.</strong> Обзор от границы — ${sightRange(state)}. В «Улучшениях» изучите картографию, чтобы видеть дальше. Радиус дозорной башни — ${towerRadius(state)}. Дальние клетки можно осмотреть бесплатно. Исследовать можно клетки, соседние с открытыми. Цены на карте можно скрыть в настройках. Чем дальше от поместья, тем больше очков нужно для открытия. Лес и река могут потребовать больше работы, чем луг. За очко вы платите 100 золота, с каждым рангом «Землемеров» на 2 меньше. С 5-го уровня покупайте силу в «Артели мастеров». Удерживайте клетку или кнопку, чтобы повторять действие. Разведка остановится при открытии или нехватке золота. За последний шаг вы платите только по остатку. Откройте «Ресурсы» и выберите «Сила клика», чтобы увидеть расчёт и выбрать, что показывать на карте — цену нажатия или весь остаток.</li>
   <li><strong>Выберите участок.</strong> Нажмите на открытую клетку. Все доступные варианты собраны в нижней карточке. В «Меню» можно заранее выбрать «Дорогу» или «Лес», вернуться в «Земли» и посмотреть «Находки». Прокрутите список, чтобы увидеть остальные. На лугу можно посадить лес и строить дома, на холме — поставить башню. На чертеже видна цена. Для покупки за гемы остаётся один шаг — подтвердить сумму. С 4-го уровня включите «Быструю стройку» в карточке луга или в меню, чтобы строить на нескольких участках.</li>
   <li><strong>Проверяйте запасы.</strong> Нажмите на сундук вверху. Здесь видны сила клика, запасы и поступления за 9 секунд. У еды указан примерный запас при текущем урожае, у древесины и камня — вместимость складов. С 4-го уровня «Доход ×3» усиливает 34 начисления за просмотр. После четвёртого усиления за день можно купить ×5 на 40 начислений за 500 гемов. Вне игры таймер продолжает идти.</li>
-  <li><strong>Собирайте гемы.</strong> Нажмите на самоцвет в верхней панели, чтобы открыть магазин. С 3-го уровня забирайте подарок дня во вкладке «Гемы». С 4-го уровня в «Улучшениях» доступна самоцветная кирка. Каждый ранг добавляет 5 к силе клика. Супернажатия включаются кнопкой рядом с золотом.</li>
-  <li><strong>Найдите соседей.</strong> На новой карте у поселения четыре клетки с общим уровнем. За восстановление всей деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню. Для дороги с поворотом выберите один из двух путей. На разорванной дороге выберите «Восстановить связь», чтобы увидеть цену ремонта. Красный знак с разорванной дорогой отмечает здания без связи. Поля остаются на месте, но до ремонта не дают урожая. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. Через одно готовое здание дорога проходит бесплатно. Между двумя зданиями оставьте клетку дороги. Выберите одну клетку воды между двумя открытыми берегами и нажмите «Построить мост». Цена включает недостающие подъезды. Для длинного пути можно сразу соединить берега инструментом «Дорога». Второе нажатие по той же свободной клетке строит один участок. Крестик на карточке снимает выделение клетки. Esc отменяет инструмент, а в режиме «Земли» снимает выделение. Подключённая деревня даёт 35 жителей и доход.</li>
+  <li><strong>Собирайте гемы.</strong> С ${SHOP_LEVEL}-го уровня замка открывайте магазин кнопкой внизу или нажатием на самоцвет вверху. Подарок дня, награда за активность и награды за просмотр находятся внизу вкладки «Гемы». С 4-го уровня в «Улучшениях» доступна самоцветная кирка. Каждый ранг добавляет 5 к силе клика. Супернажатия включаются кнопкой рядом с золотом.</li>
+  <li><strong>Найдите соседей.</strong> На новой карте у поселения четыре клетки с общим уровнем. За восстановление всей деревни вы получите 3 000 золота. Выберите «Дорога», нажмите на поместье и деревню. Для дороги с поворотом выберите один из двух путей. На разорванной дороге выберите «Восстановить связь», чтобы увидеть цену ремонта. Красный знак с разорванной дорогой отмечает здания без связи. Поля остаются на месте, но до ремонта не дают урожая. Поселения пропускают дорогу через себя бесплатно. От деревни можно продолжить путь в любую сторону. Через одно готовое здание дорога проходит бесплатно. Между двумя зданиями оставьте клетку дороги. В режиме «Дорога» начните на суше. На реке между двумя открытыми берегами появятся мост и цена пути до него. Нажмите на мост, чтобы закончить путь на реке, или на дальний берег, чтобы проложить дорогу дальше. Без выбранного начала кнопка «Построить мост» включает оба подъезда. Второе нажатие по той же свободной клетке строит один участок. Крестик на карточке снимает выделение клетки. Esc отменяет инструмент, а в режиме «Земли» снимает выделение. Подключённая деревня даёт 35 жителей и доход.</li>
   <li><strong>Развивайте долину.</strong> Столица и деревни могут вырасти до уровня ${LEVEL_CAP}. Нажатия на подключённую деревню приносят золото. Условия роста зависят от уровня. Проверьте задание и цену в карточке. С самого начала в задания идут только нажатия, которые принесли золото. «Строительные чертежи» утраивают очки развития. Сила клика помогает только при открытии земель. После повышения столицы в грамоте появятся новые показатели, постройки и исследования. Закройте её кнопкой «ОК». С 7-го уровня деревни можно выбрать специализацию. Знак «!» над деревней означает, что жители ещё ждут вашего выбора. Первый выбор бесплатный. Хлебопашцы и лесники помогают хозяйствам в 4 клетках от края деревни, с 10-го уровня — в 5. Торговцы приносят на 25% больше золота этой деревне каждые 9 секунд.</li>
   <li><strong>Пригласите семью.</strong> Столица и каждая подключённая деревня дают по одному месту для дома. У дороги поселятся четыре человека. Семья приносит 18 золота за 9 секунд или 22, если в двух клетках работает хотя бы одна ферма, лесопилка или золотая шахта. На поле всегда нужно подтверждение.</li>
   <li><strong>Собирайте урожай.</strong> Ставьте ферму и лесопилку на лугу у дороги. Дорога должна примыкать по стороне. Ферма засевает соседние луга, лесопилка использует соседние леса. У каждой постройки восемь соседей, включая углы. «Дальние поля» расширяют площадь фермы до 5×5, «Лесные делянки» так же расширяют площадь лесопилки. С «Дальними хуторами» обе постройки работают и без дороги. На речном лугу с цветами урожай вдвое выше. Общий участок приносит доход один раз по лучшей выработке. Из работающих ферм, лесопилок и шахт возчики отвозят груз по кратчайшей дороге в ближайшую подключённую деревню. Длина пути на доход не влияет.</li>
@@ -2319,15 +2330,7 @@ function menuContent() {
 let lastMenu = "";
 function openGemShop(missing?: string) {
   hideToast();
-  // Before the basic packs unlock a starter bundle can already contain gems.
-  const bundles =
-    state.level < SHOP_LEVEL &&
-    shopOffers(state, Date.now(), shop.group).some((offer) => offer.gems > 0);
-  showMenu(
-    "gems",
-    bundles ? "bundles" : "shop",
-    missing ? `Не хватает ${missing}` : "",
-  );
+  showMenu("gems", "shop", missing ? `Не хватает ${missing}` : "");
 }
 function showMenu(
   menu: NonNullable<typeof panel>,
@@ -2335,6 +2338,7 @@ function showMenu(
   message = "",
 ) {
   if (menu === "improve" && state.level < IMPROVEMENTS.purse.level) return;
+  if (menu === "gems" && state.level < SHOP_LEVEL) return toast(SHOP_LOCKED);
   if (
     tool === "clear" &&
     (menu === "improve" ||
@@ -2486,7 +2490,7 @@ function updateFindShortcut() {
   const nav = document.getElementById("open-finds");
   if (!nav) return;
   nav.hidden = !state.finds || (
-    state.level < 3 && !offer && !state.finds.opened && state.finds.progress < 1
+    state.level < 3 && !offer && !state.finds.opened && state.explored <= 4
   );
   nav.classList.toggle("has-offer", !!offer);
   nav.title = offer ? slotName(offer.id) : "Находки и награды";
@@ -2790,9 +2794,11 @@ $("#modal-body").addEventListener("click", (e) => {
       const before = state.gems.balance;
       const previousGold = state.resources.gold;
       const error = claimGems(state, reward, now);
-      treasuryMessage =
-        error ??
-        `Получено +${state.gems.balance - before} гемов${reward === "active" ? " и +" + rateNumber(state.resources.gold - previousGold) + " золота" : ""}`;
+      treasuryMessage = {
+        reward,
+        text: error ??
+          `Получено +${state.gems.balance - before} гемов${reward === "active" ? " и +" + rateNumber(state.resources.gold - previousGold) + " золота" : ""}`,
+      };
       save();
     } else if (order && order !== "strength" && isPurchase(order)) {
       const offer = offerFor(state, order, now);
@@ -2819,7 +2825,11 @@ $("#modal-body").addEventListener("click", (e) => {
     } else return;
     render();
     if (pendingOrder) $("#cancel-order").focus({ preventScroll: true });
-    if (pendingOrder || treasuryMessage) $("#modal").scrollTop = 0;
+    if (typeof treasuryMessage !== "string") {
+      const feedback = $("#gem-result");
+      feedback.focus({ preventScroll: true });
+      feedback.scrollIntoView({ block: "nearest" });
+    } else if (pendingOrder || treasuryMessage) $("#modal").scrollTop = 0;
     return;
   }
   if (button.id === "finish-trial")

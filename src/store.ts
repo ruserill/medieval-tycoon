@@ -50,7 +50,7 @@ function timing(
   const { shop, charges, chargesUsed } = s.gems;
   const { receipts, levelTenAt, joined } = shop;
   if (now < joined) return false;
-  if (isBasic(id)) return s.level >= SHOP_LEVEL ? {} : false;
+  if (isBasic(id)) return {};
   // We issue only one of each chapter offer or starter step. The repeat
   // rule for the starter chain isn't established beyond the initial cooldown.
   if (receipts[id]) return false;
@@ -89,7 +89,8 @@ export function shopOffers(
   now: number,
   group: ShopGroup = "regular",
 ): Quote[] {
-  if (!Number.isSafeInteger(now) || now < 0 || s.powerTrial) return [];
+  if (s.level < SHOP_LEVEL || !Number.isSafeInteger(now) || now < 0 || s.powerTrial)
+    return [];
   const history = s.gems.shop;
   const serial = testSpend(history);
   let income: number | undefined;

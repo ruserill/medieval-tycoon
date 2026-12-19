@@ -1,13 +1,45 @@
 /* Gold-edged velvet takes the colour of the gem purse in the HUD. */
 #app #modal:has(.treasury) {
+  --shop-gutter: 23px;
   width: min(492px, calc(var(--safe-width) - 20px));
-  padding: 21px 23px 20px;
+  padding: 21px var(--shop-gutter) 20px;
   max-height: calc(var(--safe-height) - 26px);
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 #app #modal:has(.storefront) {
   width: min(528px, calc(var(--safe-width) - 20px));
+}
+/* Keep the balance and close button together while the catalogue scrolls. */
+#app #modal[open]:has(.treasury > .gem-tabs) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding-top: 0;
+  scroll-padding-block: 70px 8px;
+}
+#app #modal:has(.treasury > .gem-tabs) :is(#modal-body, #modal-close) {
+  grid-area: 1 / 1;
+}
+#app #modal:has(.treasury > .gem-tabs) #modal-close {
+  position: sticky;
+  right: auto;
+  top: 11px;
+  margin-top: 11px;
+  align-self: start;
+  justify-self: end;
+}
+#app #modal .treasury:has(> .gem-tabs) .resource-heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 calc(-1 * var(--shop-gutter));
+  padding: 8px calc(var(--shop-gutter) + 40px) 8px var(--shop-gutter);
+  background: var(--parchment);
+  box-shadow: 0 1px #b6834d;
+}
+#app #modal .shop-rewards {
+  margin-top: 10px;
 }
 #app #modal .treasury .resource-heading {
   margin: 0 34px 0 0;
@@ -434,7 +466,8 @@
 }
 @media (max-width: 500px), (max-height: 680px) {
   #app #modal:has(.treasury) {
-    padding: 14px;
+    --shop-gutter: 14px;
+    padding: var(--shop-gutter);
   }
   #app #modal .treasury .resource-heading img {
     width: 39px;
@@ -501,7 +534,8 @@
 }
 @media (max-width: 365px), (max-height: 600px) {
   #app #modal:has(.treasury) {
-    padding: 11px;
+    --shop-gutter: 11px;
+    padding: var(--shop-gutter);
   }
   #app #modal .treasury .gem-tabs button {
     font-size: 11px;
@@ -540,5 +574,44 @@
   }
   #app #modal .checkout-actions button {
     font-size: 13px;
+  }
+}
+@media (max-height: 380px) {
+  #app #modal[open]:has(.treasury > .gem-tabs) {
+    scroll-padding-top: 48px;
+  }
+  #app #modal:has(.treasury > .gem-tabs) #modal-close {
+    top: 5px;
+    margin-top: 5px;
+  }
+  #app #modal .treasury:has(> .gem-tabs) .resource-heading {
+    padding-block: 5px;
+  }
+  #app #modal .treasury .resource-heading img {
+    width: 32px;
+    height: 32px;
+  }
+  #app #modal .treasury .resource-heading .eyebrow {
+    display: none;
+  }
+  #app #modal .shop-rewards .gem-row,
+  #app #modal .shop-rewards .gem-tasks {
+    padding-block: 4px;
+  }
+  #app #modal .shop-rewards .gem-progress {
+    display: grid;
+  }
+  #app #modal .shop-rewards .treasury-note,
+  #app #modal .shop-rewards + .find-link {
+    margin: 4px 0 0;
+  }
+}
+@media (max-height: 280px) {
+  #app #modal:has(.shop-rewards) {
+    max-height: calc(var(--safe-height) - 16px);
+    padding-bottom: 6px;
+  }
+  #app #modal .shop-rewards :is(.gem-row, .gem-tasks) {
+    padding-block: 2px;
   }
 }

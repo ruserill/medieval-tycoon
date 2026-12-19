@@ -6,12 +6,15 @@ import {
   nextOffer,
   type PackId,
   type ShopGroup,
+  FIRST_PACK_LEVEL,
   SHOP_LEVEL,
   OFFER_WINDOW,
+  testSpend,
 } from "./store-catalog.ts";
 import { shopOffers, type Award, type Quote } from "./store.ts";
 
 export type ShopView = "shop" | "bundles";
+export const SHOP_LOCKED = `Магазин откроется на ${SHOP_LEVEL}-м уровне замка.`;
 export type ShopDialog = {
   group: ShopGroup;
   offers: Quote[];
@@ -142,10 +145,10 @@ export function storefront(
     .sort((a, b) => (a.expires ?? Infinity) - (b.expires ?? Infinity));
   let content = "";
   if (!sorted.length) {
-    const next = base && s.level < SHOP_LEVEL
-      ? `Витрина гемов откроется на ${SHOP_LEVEL}-м уровне замка.`
-      : s.level < 5
-        ? "Первый набор появится на 5-м уровне замка."
+    const next = s.level < SHOP_LEVEL
+      ? SHOP_LOCKED
+      : s.level < FIRST_PACK_LEVEL && !testSpend(s.gems.shop)
+        ? `Первый набор появится на ${FIRST_PACK_LEVEL}-м уровне замка.`
         : "Сейчас нет доступных наборов.";
     content = `<div class="shop-empty">${model(base ? "pouch" : "first")}<p>${next}</p></div>`;
   } else {

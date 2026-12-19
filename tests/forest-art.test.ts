@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { demoGrowth } from "../src/demo.ts";
-import { getTile } from "../src/game.ts";
+import { FORESTS, getTile } from "../src/game.ts";
 import { forestStems } from "../src/forest-art.ts";
 import { forestTexture } from "../src/forest-textures.ts";
 import { forestPanel } from "../src/goods-ui.ts";
 import { clearancePanel } from "../src/ui.ts";
+import { levelUpPanel } from "../src/promotion.ts";
 
 describe("woodland silhouettes", () => {
   for (const kind of ["forest", "pines"] as const) {
@@ -36,19 +37,35 @@ describe("woodland silhouettes", () => {
     });
   }
 
-  it("shows a grove's actual conifers and arrangement in both confirmation dialogs", () => {
+  it("uses the same spruce arrangement for natural and planted woods in every region", () => {
     const s = demoGrowth(206);
     const t = getTile(s, -3, -5)!;
     t.biome = "grove";
     const current = forestTexture(t);
     expect(current).toMatch(/^pines(-[12])?$/);
+    for (const biome of ["grove", "meadow", "downs", undefined] as const) {
+      t.biome = biome;
+      for (const level of [1, 2, 3, 4, 5] as const) {
+        const key = current.replace("pines", level === 1 ? "pines" : `pines${level}`);
+        expect(forestTexture(t, level)).toBe(key);
+        expect(forestTexture({ ...t, planted: true, forestLevel: level })).toBe(key);
+      }
+    }
     expect(forestTexture(t, 2)).toBe(current.replace("pines", "pines2"));
     const growth = forestPanel(s, t);
     expect(growth).toContain(`data-art="${current}"`);
     expect(growth).toContain(`data-art="${forestTexture(t, 2)}"`);
     t.forestLevel = 3;
     expect(clearancePanel(s, t)).toContain(`data-art="${forestTexture(t)}"`);
-    t.biome = undefined;
-    expect(forestTexture(t)).toBe(current.replace("pines", "forest3"));
+    expect(forestTexture(t)).toBe(current.replace("pines", "pines3"));
+  });
+
+  it("shows the matching spruces in every forest unlock notice", () => {
+    const s = demoGrowth(11);
+    for (const [level, forest] of Object.entries(FORESTS)) {
+      const notice = levelUpPanel({ ...s, level: forest.unlock }, "town");
+      const texture = level === "1" ? "pines" : `pines${level}`;
+      expect(notice).toContain(`data-key="forest" data-art="${texture}"`);
+    }
   });
 });

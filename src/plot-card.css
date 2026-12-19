@@ -242,9 +242,98 @@
   & #do-action { padding: 4px 5px 6px; min-height: 39px; gap: 5px; }
 }
 
-/* In landscape the primary action can sit beside its cost and reward. */
-@media (min-width: 455px) and (max-height: 530px) {
+/* In portrait keep the price beside the button so two rewards and a
+   possible warning fit above the bottom navigation. */
+@container valley (max-width: 454px) and (max-height: 620px) {
+  #app #plot-card #tile-expand[aria-expanded=false] ~ .inspector-body:not(:has(.salvage-summary)) #tile-action:has([data-action="reveal"]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 8px;
+    margin: 4px 0 0;
+    & .build-cost { display: grid; justify-items: center; gap: 1px; margin: 0; }
+    & .build-cost > span { display: block; font-size: 10px; letter-spacing: 0; }
+    & #do-action { margin: 0; }
+    & .action-hint { grid-column: 1 / -1; margin: 0; line-height: 1.15; }
+  }
+}
+
+/* Keep survey rewards, progress, price and action in one row. The
+   insufficient-gold hint can then use the full width below them. */
+@container valley (min-width: 455px) and (max-height: 530px) {
   #app #plot-card #tile-expand[aria-expanded=false] ~ .inspector-body {
+    &:has([data-action="reveal"]):not(:has(.salvage-summary)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(86px, 30%);
+      align-items: center;
+      gap: 2px 6px;
+      &:has(.find-yield) {
+        grid-template-columns: minmax(0, 1fr) minmax(154px, 1.4fr) auto minmax(86px, 0.75fr);
+      }
+      & #tile-yield, & #tile-detail { margin: 0; }
+      & .find-yield {
+        justify-content: center;
+        gap: 0 4px;
+        padding: 1px;
+        line-height: 1.1;
+        font-weight: 500;
+      }
+      & .find-yield > span { gap: 2px; }
+      & #tile-detail { display: block; }
+      & .progress-label, & .remaining { margin: 2px 0; line-height: 1.1; }
+      & .progress-label strong { white-space: nowrap; }
+      & .progress-track { height: 7px; }
+      & #tile-action { display: contents; }
+      & .build-cost { display: grid; justify-items: center; gap: 1px; margin: 0; }
+      & .build-cost > span { display: block; font-size: 10px; letter-spacing: 0; }
+      & #do-action { margin: 0; padding: 4px; min-height: 38px; justify-content: center; gap: 4px; }
+      & .action-hint, & #tap-hint { grid-column: 1 / -1; margin: 0; }
+      & .action-hint { font-size: 11px; line-height: 1.1; text-align: center; }
+      &:has(.action-hint) {
+        & .progress-label, & .remaining { margin: 0; }
+        & .progress-track { height: 5px; }
+        & .find-yield .resource-symbol { width: 12px; height: 12px; }
+      }
+      @container valley (max-width: 580px) or (max-height: 300px) {
+        & .resource-symbol { width: 14px; height: 14px; }
+        & .find-yield, & .progress-label, & .remaining, & .cost { font-size: 11px; }
+        & .remaining, & .remaining > span { gap: 2px; }
+        & #do-action { font-size: 12px; }
+        & #do-action .icon { display: none; }
+      }
+    }
+    /* Keep the three gold amounts side by side, with room for loot
+       below them and the level requirement beside the whole quote. */
+    &:has(.salvage-summary):has(#tile-action:not(:empty)) {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(154px, 2fr);
+      gap: 2px 8px;
+      align-items: center;
+      & #tile-yield, & #tile-action { min-width: 0; margin: 0; }
+      & #tile-detail, & #tap-hint { grid-column: 1 / -1; order: 1; }
+      & #tile-detail:has(.find-note) { display: none; }
+      & #tile-yield .salvage-summary { padding: 2px 3px; gap: 1px; }
+      & .find-loot { gap: 2px 5px; }
+      & .find-loot > span { gap: 2px; white-space: nowrap; }
+      & #tile-action:has([data-salvage]) {
+        display: grid;
+        gap: 3px;
+        & .primary, & .action-hint { margin: 0; }
+        & .action-hint { line-height: 1.1; text-align: center; }
+      }
+      @container valley (max-width: 520px) {
+        & #tile-action [data-action="reveal"] {
+          justify-content: center;
+          padding-inline: 5px;
+          & .icon { display: none; }
+        }
+        & .find-loot:has(> span:nth-child(3)) {
+          font-size: 11px;
+          & .resource-symbol { width: 14px; height: 14px; }
+        }
+      }
+    }
+    /* Return to two columns when the game rotates back to portrait. */
     &:has(#town-limit) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(210px, 1.6fr);
       align-items: center;
@@ -261,7 +350,13 @@
         gap: 2px 6px;
       }
     }
-    &:has(.harbor-yield, .salvage-summary):has(#tile-action:not(:empty)) {
+  }
+}
+
+/* In landscape the primary action can sit beside its cost and reward. */
+@media (min-width: 455px) and (max-height: 530px) {
+  #app #plot-card #tile-expand[aria-expanded=false] ~ .inspector-body {
+    &:has(.harbor-yield):has(#tile-action:not(:empty)) {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
       gap: 2px 8px;
@@ -461,6 +556,10 @@
         }
       }
     }
+  }
+}
+@container valley (min-width: 455px) and (max-height: 440px) {
+  #app .game-layout:not(.overview) #plot-card:not([hidden], .collapsed):has(#tile-expand[aria-expanded=false]) {
     &:has(#town-limit) {
       & .tile-heading { min-height: 32px; padding-block: 3px; }
       & .inspector-body { padding-block: 2px 5px; align-items: start; }

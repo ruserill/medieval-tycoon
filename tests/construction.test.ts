@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type Tile,
+  newGame,
   seedValley,
   getTile,
   housePreview,
@@ -21,6 +22,8 @@ import {
 import {
   planRoad,
   buildRoad,
+  bridgePreviews,
+  plannedSpans,
   roadChoices,
   repairPlan,
   repairRoad,
@@ -303,7 +306,9 @@ describe("straight roads and bridges", () => {
     reject();
     tile(2, 0).revealed = true;
     tile(2, 0).terrain = "water";
+    tile(3, 0).revealed = false;
     reject(tile(2, 0));
+    tile(3, 0).revealed = true;
     s.resources.gold = 31;
     reject();
     s.resources.gold = 32;
@@ -326,6 +331,9 @@ describe("straight roads and bridges", () => {
       expect(build(s, sideways, "road")).toBeNull();
       const before = serialize(s);
       expect(roadChoices(s, home).has(end)).toBe(false);
+      expect(bridgePreviews(roadChoices(s, home)).size).toBe(0);
+      expect(buildRoad(s, home, at(1)).error).toMatch(/одну клетку воды/);
+      expect(buildRoad(s, home, at(2)).error).toMatch(/одну клетку воды/);
       for (const [a, b] of [
         [home, end],
         [end, home],
@@ -337,7 +345,11 @@ describe("straight roads and bridges", () => {
       }
       at(1).terrain = "grass";
       const choices = roadChoices(s, home);
-      expect(choices.has(at(2))).toBe(false);
+      expect(choices.get(at(2))).toMatchObject({
+        bridges: 1, price: 16, axis, error: null,
+      });
+      expect(bridgePreviews(choices).get(at(2))).toBe(choices.get(at(2)));
+      expect(plannedSpans(choices.get(at(2))!).get(at(2))).toBe(axis);
       expect(choices.get(end)).toMatchObject({
         bridges: 1,
         price: 24,
@@ -369,6 +381,79 @@ describe("straight roads and bridges", () => {
       expect(decodeSave(serialize(s))).toBeNull();
     },
   );
+
+  it("can finish at the bridge, reload, continue later or remove the approach", () => {
+    const s = newGame(0, 0);
+    s.level = 2;
+    const [a, shore, river, beyond] = [-2, -3, -4, -5].map(y => getTile(s, 0, y)!);
+    for (const t of [a, shore, river, beyond]) {
+      t.revealed = true;
+      s.explored++;
+    }
+    const before = serialize(s);
+    const choices = roadChoices(s, a);
+    expect([shore, river, beyond].map(t => choices.get(t)?.price)).toEqual([16, 24, 32]);
+    expect(bridgePreviews(choices).get(river)?.sites).toEqual([a, shore, river]);
+    expect(serialize(s)).toBe(before);
+    s.resources.gold = 24;
+    expect(buildRoad(s, a, river).error).toBeNull();
+    expect(s.resources.gold).toBe(0);
+    expect(river).toMatchObject({ building: "bridge", bridgeAxis: "y", bridgeEnd: -1 });
+    expect(beyond.building).toBeUndefined();
+    const saved = serialize(s);
+    const copy = decodeSave(saved)!;
+    const bank = getTile(copy, 0, -5)!;
+    expect(bank.building).toBeUndefined();
+    copy.resources.gold = 8;
+    expect(buildRoad(copy, bank, getTile(copy, 0, -4)!).error).toBeNull();
+    expect(copy.resources.gold).toBe(0);
+    expect(isConnected(copy, bank)).toBe(true);
+    expect(decodeSave(serialize(copy))).toBeTruthy();
+
+    river.bridgeEnd = 1;
+    expect(decodeSave(serialize(s))).toBeNull();
+    river.bridgeEnd = -1;
+    expect(demolish(s, shore)).toBeNull();
+    expect(river.building).toBeUndefined();
+    expect(river.bridgeEnd).toBeUndefined();
+    expect(decodeSave(serialize(s))).toBeTruthy();
+  });
+
+  it("orients the bridge by the last leg of a bent route and leaves the far bank untouched", () => {
+    const { s, tile, home } = fixture();
+    const water = tile(2, 2), far = tile(3, 2);
+    water.terrain = "water";
+    far.terrain = "hill";
+    const plan = planRoad(s, home, water, { bend: "y" });
+    expect(plan).toMatchObject({ error: null, price: 32, axis: "y", bridges: 1 });
+    expect(plannedSpans(plan).get(water)).toBe("x");
+    expect(buildRoad(s, home, water, { bend: "y" }).error).toBeNull();
+    expect(water).toMatchObject({ building: "bridge", bridgeAxis: "x", bridgeEnd: 1 });
+    expect(far.terrain).toBe("hill");
+    expect(far.building).toBeUndefined();
+    expect(decodeSave(serialize(s))).toBeTruthy();
+  });
+
+  it("charges only the purchased paving and rejects an open sea or lake as B", () => {
+    const { s, tile, home } = fixture();
+    s.level = 12;
+    const river = tile(2, 0);
+    river.terrain = "water";
+    for (const biome of ["sea", "lake"] as const) {
+      river.biome = biome;
+      expect(buildRoad(s, home, river).error).toMatch(/только через реку/);
+      expect(roadChoices(s, home).has(river)).toBe(false);
+    }
+    river.biome = "river";
+    s.resources.gold = 8000;
+    s.materials.stone = 100;
+    const choice = bridgePreviews(roadChoices(s, home, true)).get(river);
+    expect(choice).toMatchObject({ price: 8000, stone: 100, paved: true, bridges: 1 });
+    expect(buildRoad(s, home, river, { paved: true }).error).toBeNull();
+    expect(river).toMatchObject({ building: "bridge", paved: true });
+    expect([s.resources.gold, s.materials.stone]).toEqual([0, 0]);
+    expect(tile(3, 0).building).toBeUndefined();
+  });
 });
 
 describe("village streets", () => {

@@ -6,10 +6,12 @@ import {
   CHUNKS,
   build,
   canReveal,
+  classicValley,
   distance,
   exploration,
   getTile,
   isGemSite,
+  isOpenWater,
   landWork,
   lostSite,
   newGame,
@@ -29,6 +31,7 @@ import {
   placeChests,
   salvage,
   salvageOffer,
+  startFinds,
   surveyFinds,
 } from "../src/finds";
 import {
@@ -37,6 +40,7 @@ import {
   chestLoot,
   die,
   findSprite,
+  isShipwreck,
   salvageRoll,
   validFind,
 } from "../src/find-data";
@@ -69,6 +73,92 @@ function mark(s: State, id: Find) {
 }
 
 describe("ruins, wrecks and chests", () => {
+  it("keeps the teaching river clear and generates wrecks only at sea and on lakes", () => {
+    const s = land(7);
+    const river = getTile(s, -4, -5)!;
+    expect(river.biome).toBe("river");
+    expect(river.find).toBeUndefined();
+    expect(getTile(s, -4, -6)?.find).toBe("abandoned");
+    for (const c of CHUNKS.filter((c) => c.ring === 1)) addChunk(s, c.id);
+    surveyFinds(s, s.tiles.map((t) => ({ ...t, revealed: true })));
+    const wrecks = s.tiles.filter((t) => isShipwreck(t.find));
+    expect(new Set(wrecks.map((t) => t.find))).toEqual(new Set(["wreck-boat", "wreck-ship"]));
+    expect(new Set(wrecks.map((t) => t.biome))).toEqual(new Set(["lake", "sea"]));
+    expect(wrecks.every((t) => isOpenWater(t) && validFind(t))).toBe(true);
+    expect(river.find).toBeUndefined();
+  });
+
+  it("retires old hidden, paid and revealed river wrecks without loot or changes to other finds", () => {
+    const s = land(7);
+    s.level = 15;
+    const hidden = getTile(s, -5, -5)!;
+    const paid = getTile(s, -4, -5)!;
+    const open = getTile(s, -3, -5)!;
+    hidden.find = paid.find = "wreck-boat";
+    open.find = "wreck-ship";
+    open.revealed = true;
+    s.explored++;
+    paid.work = 3;
+    expect(validFind(hidden)).toBe(false);
+    expect(validFind(open)).toBe(false);
+    expect(salvage(s, open, "wreck-ship", 100)).toBeUndefined();
+    const sea = s.tiles.find((t) => t.biome === "sea" && !t.find)!;
+    const lake = s.tiles.find((t) => t.biome === "lake" && !t.find)!;
+    sea.find = "wreck-ship";
+    lake.find = "wreck-boat";
+    const { state, invalid } = restore(serialize(s), 100);
+    expect(invalid).toBe(false);
+    expect(state.resources).toEqual(s.resources);
+    expect(state.materials).toEqual(s.materials);
+    expect(state.gems).toEqual(s.gems);
+    expect(state.finds).toEqual(s.finds);
+    expect(state.explored).toBe(s.explored);
+    for (const t of [hidden, paid, open]) {
+      const { find, ...water } = t;
+      expect(getTile(state, t.x, t.y)).toEqual(water);
+    }
+    expect(getTile(state, sea.x, sea.y)).toEqual(sea);
+    expect(getTile(state, lake.x, lake.y)).toEqual(lake);
+    expect(roadSiteError(getTile(state, open.x, open.y)!)).toBeNull();
+    const again = parseSave(serialize(state))!;
+    expect(sites(again)).toEqual(sites(state));
+    expect(getTile(again, paid.x, paid.y)?.work).toBe(3);
+  });
+
+  it("checks the old price before capping survey work at one final river point", () => {
+    const s = land(7);
+    const river = getTile(s, -4, -5)!;
+    getTile(s, -4, -4)!.revealed = true;
+    s.explored++;
+    river.find = "wreck-ship";
+    river.work = plotWork(river);
+    expect(parseSave(serialize(s))).toBeNull();
+    river.work--;
+    const state = parseSave(serialize(s))!;
+    const remaining = getTile(state, river.x, river.y)!;
+    expect(remaining.find).toBeUndefined();
+    expect(remaining.revealed).toBe(false);
+    expect(exploration(state, remaining)).toMatchObject({ left: 1, step: 1, remaining: 100 });
+    expect(state.resources.gold).toBe(s.resources.gold);
+    expect(reveal(state, remaining)).toBeNull();
+    expect(remaining.revealed).toBe(true);
+    expect(state.resources.gold).toBe(s.resources.gold - 100);
+    expect(state.explored).toBe(s.explored + 1);
+    getTile(s, -4, -4)!.find = "wreck-boat";
+    expect(parseSave(serialize(s))).toBeNull();
+  });
+
+  it("recognises rivers on classic maps without a biome", () => {
+    const s = classicValley(100);
+    startFinds(s);
+    const river = getTile(s, 5, 0)!;
+    expect(river.biome).toBeUndefined();
+    expect(s.tiles.some((t) => isShipwreck(t.find))).toBe(false);
+    river.find = "wreck-boat";
+    const restored = parseSave(serialize(s))!;
+    expect(getTile(restored, 5, 0)).toEqual({ x: 5, y: 0, terrain: "water", revealed: false });
+  });
+
   it("applies taxicab distance floors to every ruin, including town groups", () => {
     const s = land(38181);
     for (const c of CHUNKS.filter((c) => c.ring === 1)) addChunk(s, c.id);
@@ -93,8 +183,14 @@ describe("ruins, wrecks and chests", () => {
     expect(getTile(s, -22, -23)!.terrain).toBe("mountain");
     expect(getTile(s, -19, -25)!.find).toBe("ruin-small");
     expect(getTile(s, -23, -23)!.find).toBe("rubble");
-    expect(getTile(s, -25, -24)!.find).toBe("ruin-medium");
-    expect(getTile(s, 18, -48)!.find).toBe("ruin-large");
+    // At these two old sites, a cut tree and sand take priority over ruins.
+    const stump = getTile(s, -25, -24)!;
+    expect(die(s, stump, 63, 1, 100)).toBeLessThanOrEqual(30);
+    expect(stump.find).toBeUndefined();
+    expect(getTile(s, 18, -48)!.biome).toBe("sand");
+    expect(getTile(s, 18, -48)!.find).toBeUndefined();
+    expect(getTile(s, 3, -46)!.find).toBe("ruin-medium");
+    expect(getTile(s, -45, -21)!.find).toBe("ruin-large");
     expect(getTile(s, 31, 47)!.find).toBe("ruin-large");
     expect(distance(getTile(s, -18, 16)!)).toBe(34);
     expect(fixed.every((t) => t.find === "ruin-small")).toBe(true);
@@ -191,10 +287,11 @@ describe("ruins, wrecks and chests", () => {
       const s = land(seed);
       expect(sites(s)).toEqual(sites(land(seed)));
       expect(s.tiles.map((t) => t.find)).not.toContain("page");
+      // These two broken rails were only observations in one reference save.
+      expect(s.tiles.some((t) => t.find === "wreck-cart")).toBe(false);
       for (const id of [
         "ruin-small",
         "monument",
-        "wreck-cart",
         "wreck-caravan",
       ] as const)
         expect(locate(s, id)).toBeDefined();
@@ -247,7 +344,7 @@ describe("ruins, wrecks and chests", () => {
     }
     expect(parseSave(serialize(migrated.state))).toBeTruthy();
   });
-  it("spawns every ninth restored plot, includes the entire village lot, and respects the normal cap", () => {
+  it("checks each ninth plot, counts the full village lot and consumes missed checks", () => {
     const s = land();
     const v = getTile(s, 0, 4)!;
     expect(v.building).toBe("village");
@@ -264,15 +361,16 @@ describe("ruins, wrecks and chests", () => {
     while (s.explored < 4 + 27) {
       const t = fresh(s).find((t) => distance(t) < 6)!;
       finish(s, t);
-      expect(pendingChests(s)).toHaveLength(
-        Math.min(2, Math.floor((s.explored - 4) / 9)),
-      );
+      expect(s.finds!.progress).toBe((s.explored - 4) % 9);
+      expect(pendingChests(s).length).toBeLessThanOrEqual(2);
+      if (s.explored === 13) expect(pendingChests(s)).toHaveLength(0);
     }
     expect(s.finds!.progress).toBe(0);
+    placeChests(s, chestSites(s, 2 - pendingChests(s).length));
     placeChests(s, chestSites(s, 3));
     expect(pendingChests(s)).toHaveLength(5);
     expect(pendingChests(parseSave(serialize(s))!)).toHaveLength(5);
-    expect([chestInterval(20), chestInterval(21)]).toEqual([9, 15]);
+    expect([19, 20, 21].map(chestInterval)).toEqual([9, 15, 15]);
   });
   it("keeps a partially surveyed chest across reloads, and only pays on the last tap", () => {
     const s = land();
@@ -314,14 +412,16 @@ describe("ruins, wrecks and chests", () => {
       const base = chestLoot(s, t, "chest", 100);
       expect(base.gems ?? 0).toBe(n % 100 === 26 ? 5 : 0);
       expect(base.charges ?? 0).toBe(n % 50 === 0 ? 5 : 0);
-      expect(base.gold).toBe(6000 + 100 * die(s, t, 12, 5, 10));
-      for (const [kind, min, max] of [
-        ["chest-rare", 70, 100],
-        ["chest-rich", 7, 10],
+      const standard = 6000 + 100 * die(s, t, 12, 5, 10);
+      const ordinaryWork = plotWork({ ...t, find: undefined });
+      expect(base.gold).toBe(standard + 90 * ordinaryWork);
+      for (const [kind, min, max, refundPerPoint] of [
+        ["chest-rare", 70, 100, 135],
+        ["chest-rich", 7, 10, 117],
       ] as const) {
-        const ratio = chestLoot(s, t, kind, 100).gold! / base.gold!;
-        expect(ratio).toBeGreaterThanOrEqual(min);
-        expect(ratio).toBeLessThanOrEqual(max);
+        expect(chestLoot(s, t, kind, 100).gold).toBe(
+          standard * die(s, t, 11, min, max) + refundPerPoint * ordinaryWork,
+        );
       }
     }
   });
@@ -337,7 +437,7 @@ describe("ruins, wrecks and chests", () => {
       expect(plotWork({ ...t, find })).toBe(Math.round((base * factor) / 100));
     }
     for (const find of ["wreck-ship", "wreck-boat"] as const)
-      expect(plotWork({ ...t, terrain: "water", find })).toBe(2 * base);
+      expect(plotWork({ ...t, terrain: "water", biome: "sea", find })).toBe(2 * base);
   });
   it("forecasts ordinary taps after finite super and merchant charges run out", () => {
     const s = land();
@@ -447,7 +547,7 @@ describe("ruins, wrecks and chests", () => {
   });
   it("awards materials for a cart only after their respective levels", () => {
     const s = land();
-    const t = locate(s, "wreck-cart");
+    const t = mark(s, "wreck-cart");
     t.revealed = true;
     s.explored++;
     expect(salvage(s, t, "wreck-cart", 100)).toBeUndefined();
@@ -480,12 +580,18 @@ describe("ruins, wrecks and chests", () => {
         id === "wreck-caravan"
           ? locate(s, id)
           : s.tiles.find(
-              (t) => !t.revealed && t.terrain === "water" && !t.find,
+              (t) => !t.revealed && isOpenWater(t) && !t.find &&
+                t.biome === (id === "wreck-boat" ? "lake" : "sea"),
             )!;
       t.find = id;
       t.revealed = true;
       s.explored++;
       expect(roadSiteError(t)).toBeTruthy();
+      if (isShipwreck(id)) {
+        s.level = 14;
+        expect(salvage(s, t, id, 300000)).toBeUndefined();
+        s.level = 15;
+      }
       const quote = salvageOffer(s, t, 300000)!;
       expect(quote.price).toBe(price);
       expect(quote.loot.iron! >= lo && quote.loot.iron! <= hi).toBe(true);
@@ -497,12 +603,13 @@ describe("ruins, wrecks and chests", () => {
       expect(roadSiteError(t)).toBeNull();
       expect(t.terrain).toBe(id === "wreck-caravan" ? "grass" : "water");
     }
-    expect(s.level).toBe(1);
+    expect(s.level).toBe(15);
     expect(s.gems.balance).toBe(initial + 1);
     expect(parseSave(serialize(s))!.materials.iron).toBe(iron);
   });
   it("keeps dense chart records, fog, and known finds through a full round trip", () => {
     const s = land();
+    getTile(s, -8, -9)!.find = "wreck-cart"; // Already generated on an older map.
     for (const c of CHUNKS.filter((c) => c.ring === 1).slice(0, 2))
       addChunk(s, c.id);
     for (const t of s.tiles) if (!t.find) t.revealed = true;
@@ -516,6 +623,10 @@ describe("ruins, wrecks and chests", () => {
     expect(sites(loaded)).toEqual(sites(s));
     expect(getTile(loaded, ruin.x, ruin.y)?.revealed).toBe(true);
     expect(locate(loaded, "wreck-cart").revealed).toBe(false);
+    getTile(s, -4, -5)!.find = "wreck-ship";
+    const migrated = parseSave(serialize(s))!;
+    expect(getTile(migrated, -4, -5)).toEqual(getTile(loaded, -4, -5));
+    expect(sites(migrated)).toEqual(sites(loaded));
   });
   it("never overwrites frontier objects or accepts a find over a landmark, a gem tile or a building", () => {
     const s = land();

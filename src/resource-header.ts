@@ -7,7 +7,8 @@ import {
   merchantPower,
 } from "./reward-data.ts";
 import { incomeOffer } from "./rewards.ts";
-import { chargeIcon } from "./store-ui";
+import { chargeIcon, SHOP_LOCKED } from "./store-ui";
+import { SHOP_LEVEL } from "./store-catalog";
 import {
   MATERIAL_NAME,
   MATERIALS,
@@ -330,14 +331,13 @@ export function bindResourceHeader(choose: (id: ResourcePanel) => void) {
     }
     const gems = el("gems-card");
     gems.hidden = !!state.powerTrial;
-    const ready = rewardReady(state, "daily") || rewardReady(state, "active");
+    const locked = state.level < SHOP_LEVEL;
+    const ready = !locked && (rewardReady(state, "daily") || rewardReady(state, "active"));
     text(el("gems"), compact(state.gems.balance));
     el("gift-ready").hidden = !ready;
     label(
       gems,
-      "Гемы · " +
-        number(state.gems.balance) +
-        (ready ? " · Забрать награду" : " · Магазин гемов"),
+      `Гемы · ${number(state.gems.balance)} · ${locked ? SHOP_LOCKED : ready ? "Забрать награду" : "Магазин гемов"}`,
     );
     const charge = el("charge-action");
     charge.hidden = !!state.powerTrial;

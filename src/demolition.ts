@@ -31,7 +31,7 @@ export function demolitionPrice(t: Tile) {
   }
 }
 
-// A bridge needs a connection at both ends, including in a reloaded save.
+// A bridge can end at a bare bank. Removing its approach still removes it.
 // Remove only continuous spans resting on the selected approach. Adjacent
 // parallel bridges and the road on the opposite bank remain untouched.
 function targets(s: State, t: Tile) {
@@ -62,6 +62,7 @@ function remove(t: Tile) {
   delete t.tier;
   delete t.ruined;
   delete t.bridgeAxis;
+  delete t.bridgeEnd;
   delete t.paved;
 }
 

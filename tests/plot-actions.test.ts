@@ -8,10 +8,13 @@ import {
   housePreview,
   lumberPlan,
   stats,
+  upgradeVillage,
+  villageCastleLock,
+  villageError,
   type State,
   type Tile,
 } from "../src/game.ts";
-import { bridgePlans, buildRoad, repairRoad } from "../src/roads.ts";
+import { bridgePlans, buildRoad, planRoad, repairRoad } from "../src/roads.ts";
 import { demoGrowth } from "../src/demo.ts";
 import { demolish } from "../src/demolition.ts";
 import { serialize, parseSave } from "../src/save.ts";
@@ -33,6 +36,34 @@ function plots() {
 }
 const card = (s: State, t: Tile) => tilePanel(s, t, "inspect", stats(s));
 describe("quotes on the selected plot", () => {
+  it("explains the required castle level inside the locked village action even after the land goal is met", () => {
+    const s = demoGrowth(6);
+    const v = getTile(s, 3, -1)!;
+    s.level = 5;
+    s.explored = 80;
+    s.resources.gold = 12400;
+    const message = "Нужен замок ур. 6 (сейчас 5)";
+    const detail = card(s, v).detail;
+    expect(v.rank).toBe(5);
+    expect(detail).toContain("Земли · 80 / 80");
+    expect(detail.match(/<button id="village-upgrade"[^>]+disabled[^>]*>[^]*?<\/button>/)?.[0]).toContain(message);
+    expect(villageError(s, v)).toBe(message);
+    expect(upgradeVillage(s, v)).toBe(message);
+    expect(s.resources.gold).toBe(12400);
+    s.level = 6;
+    expect(card(s, v).detail).not.toContain("village-lock");
+    expect(upgradeVillage(s, v)).toBeNull();
+    expect([v.rank, s.resources.gold]).toEqual([6, 8400]);
+  });
+
+  it("allows levels 2 and 3 early and states the actual target when the castle is two levels behind", () => {
+    const s = classicValley(100);
+    s.level = 1;
+    expect([1, 2, 3].map((r) => villageCastleLock(s, r))).toEqual([
+      null, null, "Нужен замок ур. 4 (сейчас 1)",
+    ]);
+  });
+
   it("uses the same price on water as for the whole crossing, including missing approaches", () => {
     const { s, tile } = plots(),
       water = tile(0, 2);
@@ -46,9 +77,9 @@ describe("quotes on the selected plot", () => {
     expect(card(s, water).detail).toContain('data-bridge="x"');
     expect(serialize(s)).toEqual(original);
     tile(0, 3).building = "road";
-    const [plan] = bridgePlans(s, water, tile(0, 3));
+    const [plan] = bridgePlans(s, water);
     expect(plan.price).toBe(8);
-    expect(plan.path).toEqual([tile(0, 3), water, tile(0, 1)]);
+    expect(plan.path).toEqual([tile(0, 1), water, tile(0, 3)]);
     const before = s.resources.gold;
     expect(buildRoad(s, plan.path[0], plan.path.at(-1)!).error).toBeNull();
     expect(s.resources.gold).toBe(before - 8);
@@ -80,22 +111,33 @@ describe("quotes on the selected plot", () => {
     expect(card(s, water).detail).toContain(
       'data-bridge="x" disabled data-shortfall=',
     );
-    expect(bridgePlans(s, water, tile(0, 1))).toEqual([]);
-    expect(bridgePlans(s, water, tile(-1, 1))).toEqual([]);
+    expect(planRoad(s, tile(0, 1), water).error).toMatch(/одну клетку воды/);
+    expect(planRoad(s, tile(-1, 1), water).error).toBeTruthy();
     expect(bridgePlans(s, { ...water })).toEqual([]);
     water.revealed = false;
     expect(bridgePlans(s, water)).toEqual([]);
   });
-  it("allows a road already started inland and accounts for changes to a bank", () => {
+  it("only charges for the opposite bank when the player chooses it as the endpoint", () => {
     const { s, tile } = plots(),
       water = tile(0, 2);
     water.terrain = "water";
     tile(0, 3).terrain = "forest";
-    const [quote] = bridgePlans(s, water, tile(0, 0));
+    const end = planRoad(s, tile(0, 0), water);
+    expect(end.error).toBeNull();
+    expect(end.earthworks.forests).toBe(0);
+    expect(end.sites).toEqual([water]);
+    expect(end.price).toBe(8);
+    const quote = planRoad(s, tile(0, 0), tile(0, 3));
     expect(quote.path[0]).toBe(tile(0, 0));
     expect(quote.earthworks.forests).toBe(1);
     expect(quote.sites).toEqual([water, tile(0, 3)]);
+    expect(quote.price).toBe(16);
+    expect(buildRoad(s, tile(0, 0), water).error).toBeNull();
     expect(tile(0, 3).terrain).toBe("forest");
+    const built = tilePanel(s, water, "road", stats(s));
+    expect(built.title).toBe("Деревянный мост");
+    expect(built.actions).not.toContain("Выбрать начало");
+    expect(built.actions).not.toContain("Начните дорогу на суше");
   });
   it("shows residents, house income and the net change after food before either menu commits", () => {
     const { s, tile } = plots(),

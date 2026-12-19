@@ -407,6 +407,7 @@ export function landWork(
   d: number,
   kind: LandKind = "grass",
   furthestAxis = d,
+  multiplier = 1,
 ) {
   const band = distanceBands.find(([end]) => d <= end);
   if (!band || d < 0) throw new RangeError("Outside the world distance bands");
@@ -420,5 +421,5 @@ export function landWork(
           ? 11
           : 10;
   const base = Math.max(1, Math.round((d * band[1] * zone) / 200));
-  return Math.round((base * landFactors[kind]) / 10);
+  return Math.round((base * landFactors[kind] * multiplier) / 10);
 }

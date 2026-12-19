@@ -2,8 +2,8 @@ import { useMapShortcut } from "./map-shortcuts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { demoGrowth, demoValley } from "../src/demo";
-import { newGame, getTile, type State, advance } from "../src/game";
-import { serialize, SAVE_KEY } from "../src/save";
+import { newGame, getTile, type State, advance, applyTownLots, reveal, tileIndex } from "../src/game";
+import { parseSave, serialize, SAVE_KEY } from "../src/save";
 
 const now = Date.UTC(2026, 1, 1, 9);
 const portrait = { width: 390, height: 844 };
@@ -683,6 +683,102 @@ test.describe("plot cards", { tag: "@layout" }, () => {
     await expect(page.locator("#do-action[data-action=route]")).toBeVisible();
     await checkCard(page, [".road-rate", "#do-action"]);
   });
+});
+
+test.describe("river as the end of a road", { tag: "@qa" }, () => {
+  async function crossing(page: Page, bank: "village" | "meadow") {
+    // Keep the 2×2 courtyard from the player's earlier map even when the
+    // rules for placing new villages change. The other bank is just grass.
+    const village = bank === "village";
+    const s = newGame(now, village ? 4 : 0);
+    s.level = 2;
+    if (village) expect(applyTownLots(s, [[tileIndex(0, -5), -1, -1]])).toBe(true);
+    for (const y of [-2, -3, -4, -5]) {
+      const tile = getTile(s, 0, y)!;
+      while (!tile.revealed) expect(reveal(s, tile)).toBeNull();
+    }
+    expect(getTile(s, 0, -5)?.building).toBe(village ? "village" : undefined);
+    await open(page, s);
+    await choose(page, 0, -4);
+    const before = await saved(page);
+    const canvas = page.locator("#game canvas");
+    const box = (await canvas.boundingBox())!;
+    const zoom = parseFloat(await page.locator("#zoom").innerText()) / 100;
+    // Arrow keys centre the camera 15 map pixels above the selected river.
+    const point = (steps: number, dy = 0): [number, number] => [
+      box.x + box.width / 2 - steps * 48 * zoom,
+      box.y + box.height / 2 + (15 + steps * 24 + dy) * zoom,
+    ];
+    const begin = async () => {
+      await useMapShortcut(page, "road", "tap");
+      await page.touchscreen.tap(...point(2));
+      await expect(page.locator("#route-info")).toContainText("Выберите конец дороги");
+    };
+    const unchanged = async () => {
+      const after = await saved(page);
+      expect(after.resources).toEqual(before.resources);
+      expect(after.tiles).toEqual(before.tiles);
+    };
+    const built = async () => {
+      await expect(page.locator("#modal")).toBeHidden();
+      await expect(page.locator("#gold")).toHaveText((before.resources.gold - 24).toLocaleString("ru-RU"));
+      const after = parseSave(await page.evaluate(k => localStorage.getItem(k)!, SAVE_KEY))!;
+      expect(after.resources.gold).toBe(before.resources.gold - 24);
+      const path = [-2, -3, -4, -5].map(y => getTile(after, 0, y)!);
+      expect(path.map(t => t.building)).toEqual(["road", "road", "bridge", village ? "village" : undefined]);
+      expect(path[2].bridgeAxis).toBe("y");
+      expect(path[2].bridgeEnd).toBe(village ? undefined : -1);
+    };
+    return { point, canvas, begin, unchanged, built };
+  }
+
+  test("the bridge preview quotes both road tiles and its price builds once", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { point, canvas, begin, unchanged, built } = await crossing(page, "village");
+    // Inspecting the river alone only includes the adjacent approach.
+    const card = page.locator('[data-bridge="y"]');
+    await expect(card).toContainText("Построить мост");
+    await expect(card.locator(".cost")).toHaveText("16");
+    await begin();
+    const guide = page.locator("#route-info");
+    await page.mouse.move(...point(1));
+    await expect(guide.locator(".cost")).toHaveText("16");
+    const price = point(0, 36);
+    for (const target of [point(0), price]) {
+      await page.mouse.move(...target);
+      await expect(guide).toContainText("Дорога × 2");
+      await expect(guide).toContainText("Мост × 1");
+      await expect(guide.locator(".cost")).toHaveText("24");
+      await expect(guide).not.toHaveClass(/error/);
+    }
+    await expect(canvas).toHaveCSS("cursor", "pointer");
+    await unchanged();
+    await page.mouse.dblclick(...price);
+    await built();
+  });
+
+  test("cancelling costs nothing and tapping the far village builds the same route", async ({ page }) => {
+    const { point, begin, unchanged, built } = await crossing(page, "village");
+    await begin();
+    await page.locator("#cancel-road").tap();
+    await expect(page.locator("#route-guide")).toBeHidden();
+    await unchanged();
+    await begin();
+    await page.touchscreen.tap(...point(-1));
+    await built();
+  });
+
+  for (const bank of ["village", "meadow"] as const) {
+    test("tapping the river builds the bridge without changing the far " + bank, async ({ page }) => {
+      const { point, begin, built } = await crossing(page, bank);
+      await begin();
+      await page.touchscreen.tap(...point(0));
+      await built();
+      await expect(page.locator("#tile-title")).toHaveText("Деревянный мост");
+      await expect(page.locator(".inspector")).not.toContainText("Начните дорогу на суше");
+      if (bank === "meadow") await expect(page.locator("#route-guide")).toBeVisible();
+    });
+  }
 });
 
 test("zoom controls and road guidance have separate space and consistent icon centres", { tag: "@layout" }, async ({

@@ -10,7 +10,7 @@ import { isStoneTown, STONE_END, STONE_START } from "./stone-town";
 import { placeRoadWarning, pulseWarnings, roadWarning } from "./road-warning";
 import { townSign, RESERVE_WIDTH } from "./town-sign";
 import { findSprite, isChest } from "./find-data";
-import { CHEST_PULSE, ChestPulses } from "./chest-pulse";
+import { CHEST_PULSE, ChestPulses, chestPulseAllowed } from "./chest-pulse";
 import chestPulseMap from "./chest-pulse-p02.png?inline";
 import findFrames from "./find-frames.json";
 import bridgeMap from "./bridge-m04.png?inline";
@@ -68,6 +68,7 @@ import {
   specialtyRadius,
   HOUSE,
   housePreview,
+  isOpenWater,
   isSettlement,
   carriesRoad,
   isPassage,
@@ -115,7 +116,13 @@ import {
   townTexture,
   courtyardStyle,
 } from "./town-art";
-import { roadChoices, repairPlan, type RoadPlan } from "./roads";
+import {
+  bridgePreviews,
+  plannedSpans,
+  roadChoices,
+  repairPlan,
+  type RoadPlan,
+} from "./roads";
 import { chapelWalks, journeys, travelAt, type Journey } from "./traffic";
 import {
   PEOPLE_SHEET,
@@ -212,16 +219,35 @@ function townLabelY(y: number, main: boolean, wide: boolean, rank: number) {
 // canvas once, keeping the flag, roof and base in separate horizontal strips.
 const silhouettes = new WeakMap<HTMLCanvasElement, LabelObstacle[]>();
 function protectBuilding(img: Phaser.GameObjects.Image, art: LabelObstacle[]) {
-  const canvas = img.texture.getSourceImage();
+  protectTexture(
+    img.texture,
+    art,
+    img.x - img.displayWidth * img.originX,
+    img.y - img.displayHeight * img.originY,
+    img,
+  );
+}
+
+function protectTexture(
+  texture: Phaser.Textures.Texture,
+  art: LabelObstacle[],
+  dx: number,
+  dy: number,
+  img?: Phaser.GameObjects.Image,
+) {
+  const canvas = texture.getSourceImage();
   if (!(canvas instanceof HTMLCanvasElement)) return;
   const { width, height } = canvas;
+  const scaleX = img?.scaleX ?? 1, scaleY = img?.scaleY ?? 1;
   let bands = silhouettes.get(canvas);
   if (!bands) {
     bands = [];
     const pixels = canvas
       .getContext("2d")!
       .getImageData(0, 0, width, height).data;
-    const stride = Math.max(1, Math.round((height * 6) / img.displayHeight));
+    // Measure bridge textures at native resolution. There are only
+    // two pixels between the bottom of the arch and the nearest label.
+    const stride = img ? Math.max(1, Math.round((height * 6) / img.displayHeight)) : 1;
     for (let top = 0; top < height; top += stride) {
       const bottom = Math.min(height, top + stride);
       let left = width,
@@ -242,14 +268,12 @@ function protectBuilding(img: Phaser.GameObjects.Image, art: LabelObstacle[]) {
     }
     silhouettes.set(canvas, bands);
   }
-  const dx = img.x - img.displayWidth * img.originX;
-  const dy = img.y - img.displayHeight * img.originY;
   for (const b of bands)
     art.push({
-      x: dx + b.x * img.scaleX,
-      half: b.half * img.scaleX,
-      top: dy + b.top * img.scaleY,
-      bottom: dy + b.bottom * img.scaleY,
+      x: dx + b.x * scaleX,
+      half: b.half * scaleX,
+      top: dy + b.top * scaleY,
+      bottom: dy + b.bottom * scaleY,
     });
 }
 
@@ -282,6 +306,9 @@ export class ValleyScene extends Phaser.Scene {
     return key;
   }
   private preview?: Phaser.GameObjects.Graphics;
+  private spanLayer?: Phaser.GameObjects.Container;
+  private readonly crossingHints = new Map<Tile, Phaser.GameObjects.Image>();
+  private readonly extraSpans: Phaser.GameObjects.Image[] = [];
   private plan?: RoadPlan;
   private tool: Tool = "inspect";
   public roadStart?: Tile;
@@ -312,7 +339,11 @@ export class ValleyScene extends Phaser.Scene {
   private walkTime = 0;
   private ground = new GroundLayer(this);
   private restoration = new Restoration();
-  private chestPulses = new ChestPulses();
+  // The scene retains a padded strip for small pans. Only markers in the
+  // current camera view may animate or wake a power-saving map.
+  private chestPulses = new ChestPulses((ring) =>
+    this.cameras.main.worldView.contains(ring.x, ring.y),
+  );
   chestPulseDelay(now: number) {
     return this.still || this.overview ? Infinity : this.chestPulses.idleDelay(now);
   }
@@ -510,6 +541,7 @@ export class ValleyScene extends Phaser.Scene {
     // The camera transform must already include the opening zoom.
     this.cameras.main.preRender();
     this.input.addPointer(1);
+    let paidCrossing: { x: number; y: number; time: number } | undefined;
     this.input.on(
       "pointerdown",
       (p: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
@@ -532,6 +564,17 @@ export class ValleyScene extends Phaser.Scene {
         };
         this.moved = false;
         const down = this.down;
+        // A purchased bridge's price disappears, exposing a different plot.
+        // Ignore only a double tap in that spot. Dragging still works.
+        if (
+          paidCrossing &&
+          performance.now() - paidCrossing.time < 300 &&
+          Math.hypot(p.x - paidCrossing.x, p.y - paidCrossing.y) <= 7
+        ) {
+          down.repeated = true;
+          return;
+        }
+        paidCrossing = undefined;
         if (this.overview || objects[0]?.getData("discovery")) return;
         const tile = this.pick(p, objects);
         if (tile)
@@ -603,8 +646,12 @@ export class ValleyScene extends Phaser.Scene {
             this.cameras.main.centerOn(p.x, p.y);
             this.select(tile);
           } else if (this.overview) this.outsideAtlas?.();
-          else if (tile) this.select(tile, !objects[0]?.getData("discovery"));
-          else this.gestureStarted?.();
+          else if (tile) {
+            const spanPrice = objects[0]?.getData("endpoint") && this.crossingHints.has(tile);
+            this.select(tile, !objects[0]?.getData("discovery"));
+            if (spanPrice && tile.building === "bridge")
+              paidCrossing = { x: p.x, y: p.y, time: performance.now() };
+          } else this.gestureStarted?.();
         }
         this.down = undefined;
         if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) {
@@ -676,11 +723,14 @@ export class ValleyScene extends Phaser.Scene {
     }
     if (objects[0]?.getData("discovery") || objects[0]?.getData("price"))
       return hit;
+    // The scouted chest straddles all four plots but belongs to the hub.
+    if (this.tool === "inspect" && hit?.building === "village" && isChest(hit.find))
+      return hit;
     // Keep individual ground cells selectable, including every town entrance.
     if (
       ground &&
       !objects[0]?.getData("endpoint") &&
-      (isSettlement(ground) || (hit && isSettlement(hit)))
+      ((this.surveyed(ground) && isSettlement(ground)) || (hit && isSettlement(hit)))
     ) {
       const centre = position(ground);
       if (
@@ -784,7 +834,26 @@ export class ValleyScene extends Phaser.Scene {
   public showPlan(plan?: RoadPlan) {
     this.plan = plan;
     const line = this.preview?.clear();
-    if (!line || !plan || this.overview) return;
+    if (!line || this.overview) return;
+    const spans = plan?.bridges ? plannedSpans(plan) : undefined;
+    for (const [t, img] of this.crossingHints)
+      img.setAlpha(spans?.has(t) ? 0.9 : 0.68);
+    // A bend can reach a different river from the four straight routes.
+    // Reuse those sprites between pointer moves, even when the bend changes.
+    let used = 0;
+    if (spans && plan) {
+      for (const [water, bridgeAxis] of spans) {
+        if (this.crossingHints.has(water)) continue;
+        const key = bridgeTexture({ bridgeAxis, paved: plan.paved });
+        const img = (this.extraSpans[used++] ??= this.spanPreview(key));
+        if (img.texture.key !== key) img.setTexture(this.textureKey(key));
+        const p = position(water);
+        img.setPosition(p.x, p.y).setVisible(true);
+      }
+    }
+    for (let i = used; i < this.extraSpans.length; i++)
+      this.extraSpans[i].setVisible(false);
+    if (!plan) return;
     const color = plan.error ? 0xf5916d : 0xffd36b;
     line.lineStyle(2, color).fillStyle(color, 0.28);
     // Only new construction gets an overlay. Existing streets and the
@@ -792,6 +861,17 @@ export class ValleyScene extends Phaser.Scene {
     for (const t of plan.sites)
       line.fillPoints(diamond(t), true).strokePoints(diamond(t), true);
     this.traceNewRoad(line.lineStyle(5, color, 0.8), plan);
+  }
+
+  // The whole span has the same 50,40 anchor as the live deck and rail.
+  // A planned crossing carries no traffic, so it only needs one image.
+  private spanPreview(key: string) {
+    const img = this.add
+      .image(0, 0, this.textureKey(key))
+      .setDisplaySize(100, 80)
+      .setAlpha(0.9);
+    this.spanLayer!.add(img);
+    return img;
   }
 
   private traceNewRoad(line: Phaser.GameObjects.Graphics, plan: RoadPlan) {
@@ -834,8 +914,11 @@ export class ValleyScene extends Phaser.Scene {
     this.drawSelection();
     this.onSelect(t, tapped, same);
   }
+  private surveyed(t: Tile) {
+    return t.revealed || this.ruins.has(t);
+  }
   public tileAnchor(t: Tile) {
-    const p = position(townMidpoint(this.state(), t));
+    const p = position(this.surveyed(t) ? townMidpoint(this.state(), t) : t);
     const camera = this.cameras.main;
     const rect = this.game.canvas.getBoundingClientRect();
     return {
@@ -860,7 +943,8 @@ export class ValleyScene extends Phaser.Scene {
     const sy = cam.zoom * frame.height / cam.height;
     const { x, y } = this.tileAnchor(this.selected);
     if (x < frame.left || y < frame.top || x > frame.right || y > frame.bottom) return;
-    const radius = isTownCentre(townCentre(this.state(), this.selected)) ? 2 : 1;
+    const radius = this.surveyed(this.selected) &&
+      isTownCentre(townCentre(this.state(), this.selected)) ? 2 : 1;
     const bottom = y + H * sy * radius + 8;
     if (x + W * sx * radius <= panel.left || bottom <= panel.top ||
         x - W * sx * radius >= panel.right || y - H * sy * radius >= panel.bottom) return;
@@ -874,7 +958,7 @@ export class ValleyScene extends Phaser.Scene {
     this.stopHold();
     if (!this.ready) return;
     if (this.overview) this.setZoom(this.normalZoom);
-    const p = position(t);
+    const p = position(t.find && this.surveyed(t) ? townMidpoint(this.state(), t) : t);
     this.cameras.main.centerOn(p.x, p.y - 15).preRender();
     this.select(t);
   }
@@ -1086,6 +1170,9 @@ export class ValleyScene extends Phaser.Scene {
     this.heat.clear();
     this.industry.clear();
     this.world.removeAll(true);
+    this.spanLayer = undefined;
+    this.crossingHints.clear();
+    this.extraSpans.length = 0;
     this.chestPulses.reset();
     this.preview = undefined;
     this.meters.clear();
@@ -1170,6 +1257,8 @@ export class ValleyScene extends Phaser.Scene {
         cam.width / (4 * cam.zoom * W) + cam.height / (4 * cam.zoom * H),
       ) + 9;
     const sorted: Tile[] = [];
+    const showPulses = !this.still && this.textures.exists(CHEST_PULSE);
+    const pulseSites: { tile: Tile; x: number; y: number }[] = [];
     for (const c of charted(s)) {
       const left = Math.max(c.left, Math.floor(centerX) - reach);
       const right = Math.min(c.right, Math.ceil(centerX) + reach);
@@ -1198,13 +1287,22 @@ export class ValleyScene extends Phaser.Scene {
       for (let y = top; y <= bottom; y++) {
         for (let x = left; x <= right; x++) {
           const t = getTile(s, x, y)!;
-          if (
-            // A scouted village has four visible cells but just one ground
-            // sprite, roof, price and progress meter, all owned by its hub.
-            (t.revealed || (t.partOf === undefined && this.ruins.has(t))) &&
-            visible((x - y) * W, (x + y) * H, 85, 155)
-          )
+          // A scouted village has four visible cells but just one ground
+          // sprite, roof, price and progress meter, all owned by its hub.
+          const seen = t.revealed || (t.partOf === undefined && this.ruins.has(t));
+          if (seen && visible((x - y) * W, (x + y) * H, 85, 155))
             sorted.push(t);
+          // A wave alone cannot make a tile, its artwork or its hit area
+          // visible. Collect it separately in the same bounded map pass.
+          if (
+            showPulses &&
+            t.find &&
+            t.partOf === undefined &&
+            chestPulseAllowed(t, seen)
+          ) {
+            const p = position(townMidpoint(s, t));
+            if (visible(p.x, p.y, 0, 0)) pulseSites.push({ tile: t, ...p });
+          }
         }
       }
     }
@@ -1220,7 +1318,9 @@ export class ValleyScene extends Phaser.Scene {
           ? 1
           : 1 - 0.36 * ((depth - 1) / (radius - 1)) ** 2;
       const sprite = this.drawRuin(t, suffix, ground).setAlpha(opacity);
-      if (animate && !previous.has(t)) {
+      // Finds appear in full on the first frame. Show their ground with
+      // them so the chest never floats over clouds during the reveal.
+      if (animate && !t.find && !previous.has(t)) {
         sprite.setAlpha(0);
         this.tweens.add({
           targets: sprite,
@@ -1363,9 +1463,13 @@ export class ValleyScene extends Phaser.Scene {
       }
     drawFieldFences(this, ground, s, sorted, plantedFields);
     // Keep every ring below every chest, including adjacent sea finds.
-    const showPulses = !this.overview && !this.still && this.textures.exists(CHEST_PULSE);
-    const pulseLayer = this.world.length;
     const now = performance.now();
+    for (const { tile, x, y } of pulseSites) {
+      const ring = this.add.image(x, y, CHEST_PULSE, 0);
+      sampleMapTexture(ring.texture, cam.zoom);
+      this.world.add(ring);
+      this.chestPulses.add(tile, ring, now);
+    }
     const warnings: MapObstacle[] = [];
     // Keep the ground outline beneath houses, trees and the barn roof.
     this.highlight = this.add.graphics();
@@ -1380,16 +1484,10 @@ export class ValleyScene extends Phaser.Scene {
     const objects = (this.objects = this.add.container());
     this.world.add(objects);
     for (const t of sorted) {
-      if (t.find) {
+      if (t.find && t.partOf === undefined) {
         const key = this.textureKey(findSprite(t)!);
         if (this.textures.exists(key)) {
-          const p = position(t);
-          if (showPulses && isChest(t.find)) {
-            const ring = this.add.image(p.x, p.y, CHEST_PULSE, 0);
-            sampleMapTexture(ring.texture, cam.zoom);
-            this.world.addAt(ring, pulseLayer);
-            this.chestPulses.add(t, ring, now);
-          }
+          const p = position(townMidpoint(s, t));
           const sprite = this.add.image(p.x, p.y, key).setDepth(p.y);
           if (t.find === "abandoned") placeObject(sprite, key);
           else sprite.setOrigin(0.5, 56 / 80);
@@ -1556,6 +1654,11 @@ export class ValleyScene extends Phaser.Scene {
     this.industry.update(this.still ? 0 : this.walkTime);
     this.buildings.end(this.walkTime);
     mountFireworks(this, objects);
+    if (this.tool === "road") {
+      // Same order as a deck beside lilies: above flowers, below roofs.
+      this.spanLayer = this.add.container().setDepth(-Number.MAX_VALUE);
+      objects.add(this.spanLayer);
+    }
     objects.sort("depth");
     this.people = people
       .filter((trip) =>
@@ -1681,7 +1784,9 @@ export class ValleyScene extends Phaser.Scene {
       return {
         tile,
         x,
-        y,
+        // The extra depth of the yard leaves room for the price just
+        // below the chest. A standalone work bar already fits there.
+        y: courtyard && !s.hideLandPrices && isChest(tile.find) ? y + 14 : y,
         courtyard,
         digits,
         width: priceMetrics(digits, false).width,
@@ -1817,7 +1922,12 @@ export class ValleyScene extends Phaser.Scene {
       }
     }
     this.scopeObstacles = occupied;
-    if (this.roadStart) this.drawEndpoints(this.roadStart, buildings, leaders);
+    if (this.tool === "road") {
+      this.preview = this.add.graphics();
+      this.world.addAt(this.preview, this.world.getIndex(objects));
+      if (this.roadStart) this.drawEndpoints(this.roadStart, buildings, leaders);
+      this.showPlan(this.plan);
+    }
     this.drawSelection();
   }
 
@@ -1826,9 +1936,10 @@ export class ValleyScene extends Phaser.Scene {
     buildings: LabelObstacle[],
     leaders: Phaser.GameObjects.Graphics,
   ) {
-    const choices = roadChoices(this.state(), start, this.paved);
+    const s = this.state();
+    const choices = roadChoices(s, start, this.paved);
     const g = this.add.graphics();
-    this.world!.addAt(g, this.world!.getIndex(this.objects!));
+    this.world!.addAt(g, this.world!.getIndex(this.preview!));
     const squares = new Set<Tile>();
     for (const plan of choices.values())
       for (const t of plan.sites) squares.add(t);
@@ -1839,40 +1950,99 @@ export class ValleyScene extends Phaser.Scene {
         .fillPoints(diamond(t), true)
         .strokePoints(diamond(t), true);
     }
-    this.preview = this.add.graphics();
-    this.world!.addAt(this.preview, this.world!.getIndex(this.objects!));
-    this.showPlan(this.plan);
+    const crossings = bridgePreviews(choices);
+    const obstacles = [
+      ...buildings,
+      ...this.scopeObstacles.filter((b) => !b.tile),
+    ];
+    for (const [water, plan] of crossings) {
+      const { x, y } = position(water);
+      const img = this.spanPreview(
+        bridgeTexture({ bridgeAxis: plan.axis, paved: plan.paved }),
+      );
+      img.setPosition(x, y);
+      this.crossingHints.set(water, img);
+      protectTexture(img.texture, obstacles, x - 50, y - 40);
+    }
+    // At a bend the rails can extend into the price on the preceding
+    // bank. Reserve that silhouette now so no tap target moves on hover.
+    for (const t of choices.keys()) {
+      if (t.terrain === "water") continue;
+      const bridgeAxis = t.x === start.x ? "x" : "y";
+      for (const sign of [-1, 1]) {
+        const dx = bridgeAxis === "x" ? sign : 0;
+        const dy = bridgeAxis === "y" ? sign : 0;
+        const water = getTile(s, t.x + dx, t.y + dy);
+        if (
+          !water?.revealed ||
+          water.terrain !== "water" ||
+          water.building ||
+          isOpenWater(water)
+        )
+          continue;
+        const bank = getTile(s, water.x + dx, water.y + dy);
+        if (!bank?.revealed || bank.terrain === "water") continue;
+        const { x, y } = position(water);
+        const key = bridgeTexture({ bridgeAxis, paved: this.paved });
+        protectTexture(
+          this.textures.get(this.textureKey(key)),
+          obstacles,
+          x - 50,
+          y - 40,
+        );
+      }
+    }
     const labels = this.add.graphics();
     this.world!.add(labels);
+    const quote = (tile: Tile, plan?: RoadPlan) => {
+      const digits = plan ? String(plan.price) : null;
+      return {
+        ...position(tile),
+        tile,
+        digits,
+        width: priceMetrics(digits, true).width,
+        meter: false,
+      };
+    };
     const endpoints = [start, ...choices.keys()]
       .filter(
         (t) =>
-          !isPassage(t) && !(t === start ? isSettlement(t) : carriesRoad(t)),
+          !crossings.has(t) &&
+          !isPassage(t) &&
+          !(t === start ? isSettlement(t) : carriesRoad(t)),
       )
-      .map((t) => {
-        const plan = choices.get(t);
-        const digits = plan ? String(plan.price) : null;
-        return {
-          ...position(t),
-          tile: t,
-          digits,
-          width: priceMetrics(digits, true).width,
-          meter: false,
-        };
-      });
-    landLabels(endpoints, [
-      ...buildings,
-      ...this.scopeObstacles.filter((b) => !b.tile),
-    ]).forEach(({ x, y, hidden }, i) => {
-      if (hidden) return;
-      const p = endpoints[i];
-      if (Math.abs(y - p.y) > 18 || Math.abs(x - p.x) > 16)
-        leaders.lineStyle(1.75, 0xfde397, 0.95).lineBetween(x, y, p.x, p.y);
+      .map((t) => quote(t, choices.get(t)));
+    const show = (
+      p: ReturnType<typeof quote>,
+      slot: ReturnType<typeof landLabels>[number],
+    ) => {
+      const { x, y } = slot;
+      obstacles.push(slot);
+      if (Math.abs(y - p.y) > 18 || Math.abs(x - p.x) > 16) {
+        const dy = crossings.has(p.tile) ? Math.sign(y - p.y) * 16 : 0;
+        leaders.lineStyle(1.75, 0xfde397, 0.95).lineBetween(x, y, p.x, p.y + dy);
+      }
       const label = this.priceLabel(labels, x, y, p.digits, true)
         .setData("endpoint", true)
         .setData("tile", p.tile);
       this.world!.add(label);
+    };
+    landLabels(endpoints, obstacles).forEach((slot, i) => {
+      if (!slot.hidden) show(endpoints[i], slot);
     });
+    // The span is an endpoint in its own right. Keep its quote off the
+    // deck and independently tappable from a longer road to the far bank.
+    for (const [water, plan] of crossings) {
+      const p = quote(water, plan);
+      // Centre the 20px hit area between rows, leaving the neighbouring
+      // cell centres available for other routes even on a bend.
+      for (const rows of [1.5, -1.5, -2.5, 2.5, 3.5, -3.5]) {
+        const [slot] = landLabels([{ ...p, y: p.y + rows * H }], obstacles);
+        if (slot.hidden || Math.abs(slot.y % H) !== H / 2) continue;
+        show(p, slot);
+        break;
+      }
+    }
   }
 
   // The text box covers the coin too, so both halves share one tap target.
@@ -1981,9 +2151,7 @@ export class ValleyScene extends Phaser.Scene {
   public floating(t: Tile, text: string) {
     if (!this.ready || this.overview || this.still) return;
     this.requestFrame?.(800);
-    const p = position(
-      t.revealed || this.ruins.has(t) ? townMidpoint(this.state(), t) : t,
-    );
+    const p = position(this.surveyed(t) ? townMidpoint(this.state(), t) : t);
     const label = this.add
       .text(p.x, p.y - 35, text, {
         fontFamily: GAME_FONT,
@@ -2259,11 +2427,9 @@ export class ValleyScene extends Phaser.Scene {
       }
     }
     g.lineStyle(5, 0x445d3a, 1).fillStyle(0xffefb5, 0.12);
-    const points =
-      t.revealed || this.ruins.has(t)
-        ? footprint(this.state(), t)
-        : diamond(t);
-    if (this.tool === "road" && (isSettlement(t) || isPassage(t))) {
+    const known = this.surveyed(t);
+    const points = known ? footprint(this.state(), t) : diamond(t);
+    if (known && this.tool === "road" && (isSettlement(t) || isPassage(t))) {
       this.highlight.lineStyle(2, 0xffe6a1).strokePoints(points, true);
       return;
     }

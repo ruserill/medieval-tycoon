@@ -77,14 +77,27 @@ describe("trial shop for the first chapter", () => {
     }
     expect(models.size).toBe(23);
   });
-  it("unlocks first offers at five, basic packs at eight and only doubles basics on days 0, 7, ...", () => {
-    expect(ids(player(4))).toEqual([]);
+  it("unlocks four basic packs at three and the first order offer at five", () => {
+    const s = player(3);
+    for (const level of [1, 2]) {
+      const locked = player(level);
+      expect(ids(locked)).toEqual([]);
+      const before = serialize(locked);
+      expect(claimPack(locked, quote(s, "handful"), epoch)).toMatch(/изменилось/);
+      expect(serialize(locked)).toBe(before);
+    }
+    expect(ids(s)).toEqual(BASIC_PACKS);
+    expect(ids(player(4))).toEqual(BASIC_PACKS);
+    expect(ids(player(5))).toEqual([...BASIC_PACKS, "first"]);
+    buy(s, "handful");
+    const saved = parseSave(serialize(s))!;
+    expect(saved.gems).toEqual(s.gems);
+    expect(ids({ ...saved, level: 2 })).toEqual([]);
+    expect(ids(saved)).toEqual([...BASIC_PACKS, "handfulPlus"]);
+    expect(ids(saved, epoch + OFFER_WINDOW)).toEqual(BASIC_PACKS);
+  });
+  it("only doubles basics on days 0, 7, ...", () => {
     const s = player(5);
-    expect(ids(s)).toEqual(["first"]);
-    s.level = 7;
-    expect(ids(s)).toEqual(["first"]);
-    s.level = 8;
-    expect(ids(s)).toEqual([...BASIC_PACKS, "first"]);
     const prices = [
       [499, 1000],
       [1499, 3000],

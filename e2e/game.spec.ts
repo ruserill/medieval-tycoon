@@ -689,8 +689,15 @@ test("two endpoints preview the price and buy one continuous road across the riv
   await expect(page.locator("[data-bend]")).toHaveCount(2);
   await page.locator("#road-cancel").click();
   expect(await gold(page)).toBe(start);
+  // Finishing on the river includes the span but not the far bank.
+  const river = point(5, 0);
+  await page.mouse.move(river.x, river.y);
+  await expect(page.locator("#route-info .cost")).toHaveText("40");
   await click(5, 0);
-  await expect(page.locator("#route-info")).toContainText("берег");
+  await expect(page.locator("#modal")).toContainText("На пути вырубят лес");
+  await expect(page.locator(".road-price > span:last-child .cost")).toHaveText("40");
+  await page.locator("#road-cancel").click();
+  expect(await gold(page)).toBe(start);
   const end = point(6, 0);
   await page.mouse.move(end.x, end.y);
   await expect(page.locator("#route-info")).toContainText("Мост");
@@ -747,7 +754,7 @@ function productiveValley() {
 }
 test.describe("construction on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-  test("a gem shortfall opens the shop on tap, without unlocking packs early", async ({
+  test("a gem shortfall opens all four basic packs without unlocking bundles early", async ({
     page,
   }) => {
     const s = newGame(Date.parse("2026-01-01T12:00:00Z"), 7);
@@ -759,14 +766,17 @@ test.describe("construction on touch screens", () => {
     const buy = page.locator('[data-study="gemStrength"]');
     await buy.tap();
     await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator(".shop-empty")).toContainText("8-м уровне");
+    await expect(page.locator("[data-pack]")).toHaveCount(4);
     await expect(page.locator("#gem-result")).toContainText("80 гемов");
     await expect(page.locator("#gem-balance")).toHaveText("10");
-    await expect(page.locator("#shortfall, #confirm-order, [data-pack]")).toHaveCount(0);
+    await expect(page.locator("#shortfall, #confirm-order, #confirm-pack")).toHaveCount(0);
+    await page.locator("[data-treasury=bundles]").tap();
+    await expect(page.locator("[data-pack]")).toHaveCount(0);
+    await expect(page.locator(".shop-empty")).toContainText("5-м уровне");
     await page.locator("#modal-close").tap();
     await expect(page.locator("#modal")).toBeHidden();
   });
-  test("a gem shortfall on mobile shows the available starter bundle before level eight", async ({page}) => {
+  test("a gem shortfall on mobile opens Gems even when a starter bundle is available", async ({page}) => {
     const s = productiveValley();
     s.level = 6;
     s.gems.balance = 12;
@@ -775,11 +785,13 @@ test.describe("construction on touch screens", () => {
     const study = page.locator("[data-study-gems=farmRadius]");
     await study.scrollIntoViewIfNeeded();
     await study.tap();
-    await expect(page.locator("[data-treasury=bundles]")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("[data-pack=first]")).toBeVisible();
+    await expect(page.locator("[data-treasury=shop]")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-pack]")).toHaveCount(4);
     await expect(page.locator("#gem-result")).toContainText("488 гемов");
     await expect(page.locator("#study-confirm, #confirm-pack, #shortfall")).toHaveCount(0);
     await expect(page.locator("#gem-balance")).toHaveText("12");
+    await page.locator("[data-treasury=bundles]").tap();
+    await expect(page.locator("[data-pack=first]")).toBeVisible();
   });
   test("compact quest and forest controls leave the map free on a short phone", async ({
     page,

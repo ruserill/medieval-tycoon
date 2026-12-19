@@ -189,7 +189,7 @@ function siteList(s: State, page: number) {
     <span>Сундуков открыто<b>${number(j.opened)}</b></span>
     <span>Руин разобрано<b>${number(j.ruins)}</b></span>
   </div>
-  <p class="find-note">Новый сундук каждые ${chestInterval(s.level)} клеток, пока на карте меньше ${chestLimit(s)}. Прогресс · ${j.progress} / ${chestInterval(s.level)}. Группы до пяти богатых сундуков можно найти и в море.</p>
+  <p class="find-note">Шанс найти сундук · ${j.progress} / ${chestInterval(s.level)} клеток. Лимит · ${chestLimit(s)}, включая сундуки в тумане. Ищите двойную волну. Богатые сундуки встречаются и в море.</p>
   ${j.fish ? `<p class="find-note">Найдено косяков рыбы · ${number(j.fish)}</p>` : ""}
   ${active ? `<p class="find-note">Нажатия ×${s.rewards!.power} · осталось ${active}</p>` : ""}
   <h3>Видно на карте · ${sites.length}</h3>

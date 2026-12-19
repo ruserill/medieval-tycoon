@@ -14,6 +14,7 @@ import {
   TRADE_LOTS,
   rewardReady,
   tradeLimit,
+  type Reward,
   type Trade,
 } from "./gems.ts";
 import {
@@ -41,6 +42,8 @@ import {
 } from "./ui.ts";
 
 export type TreasuryView = "market" | ShopView;
+type RewardResult = { reward: Reward; text: string };
+export type TreasuryMessage = string | RewardResult;
 const names = {
   ...resourceNames,
   stone: "Камень",
@@ -74,7 +77,10 @@ function orderButton(o: Offer) {
   return `<button class="gem-order" data-order="${o.id}" ${paymentAttrs(o.error, { gems: o.price })} aria-label="${captions[o.id]} за ${number(o.price)} гемов">${receipt(o.price, o.cost)}</button>`;
 }
 
-function dailyRewards(s: State) {
+const result = (message: string) =>
+  `<div role="status" id="gem-result" tabindex="-1">${message}</div>`;
+
+function dailyRewards(s: State, feedback?: RewardResult) {
   const w = s.gems;
   const daily = rewardReady(s, "daily");
   const active = rewardReady(s, "active");
@@ -85,8 +91,10 @@ function dailyRewards(s: State) {
   return `<section class="shop-rewards" aria-label="Ежедневные награды">
   <div class="gem-row"><div><strong>Подарок дня</strong><small>${s.level < GEM_LEVEL ? "Откроется с уровня " + GEM_LEVEL : w.dailyTaken ? "Сегодня получено" : "Можно забрать"}</small></div>
     <button class="gem-order reward" data-reward="daily" ${daily ? "" : "disabled"} aria-label="Подарок дня">${receipt(dailyGems(s), "gems", "+")}</button></div>
+  ${feedback?.reward === "daily" ? result(feedback.text) : ""}
   <div class="gem-row"><div><strong>Дела королевства</strong><small>${w.activeTaken ? "Сегодня получено" : active ? "+" + rateNumber(activeGold(s)) + " золота за 40 циклов" : "За оба условия ещё и золото за 40 циклов"}</small></div>
     <button class="gem-order reward" data-reward="active" ${active ? "" : "disabled"} aria-label="Награда за активность">${receipt(ACTIVE_GEMS, "gems", "+")}</button></div>
+  ${feedback?.reward === "active" ? result(feedback.text) : ""}
   <div class="gem-tasks">${progress("Время в игре", Math.min(w.ticks, ACTIVE_TICKS), ACTIVE_TICKS, `${min(Math.min(w.ticks, ACTIVE_TICKS))}/${min(ACTIVE_TICKS)} мин`)}
     ${progress("Очки за клики с золотом", Math.min(w.taps, ACTIVE_TAPS), ACTIVE_TAPS, `${Math.min(w.taps, ACTIVE_TAPS)}/${ACTIVE_TAPS}`)}</div>
   <p class="treasury-note">Награды обновляются в 00:00 UTC. Учитываются нажатия, принёсшие золото.</p></section>`;
@@ -164,7 +172,7 @@ export function treasuryPanel(
   s: State,
   view: TreasuryView,
   pending: Offer | undefined,
-  message: string,
+  message: TreasuryMessage,
   now: number,
   shop: ShopDialog = { group: "regular", offers: [] },
 ) {
@@ -183,10 +191,10 @@ export function treasuryPanel(
         ? confirm(s, pending)
         : `
       ${shop.pending ? "" : `<div class="gem-tabs">${tabs.map(([id, label]) => `<button data-treasury="${id}" aria-pressed="${view === id}">${label}</button>`).join("")}</div>`}
-      ${!shop.pending && (view === "shop" || view === "market") ? findsLink(true) : ""}
-      ${message ? `<div role="status" id="gem-result">${message}</div>` : ""}
-      ${view === "shop" && !shop.pending ? dailyRewards(s) : ""}
-      ${store ? storefront(s, view, shop, now) : market(s, now)}`
+      ${typeof message === "string" && message ? result(message) : ""}
+      ${store ? storefront(s, view, shop, now) : market(s, now)}
+      ${view === "shop" && !shop.pending ? dailyRewards(s, typeof message === "string" ? undefined : message) : ""}
+      ${!shop.pending && (view === "shop" || view === "market") ? findsLink(true) : ""}`
     }
   </section>`;
 }

@@ -286,7 +286,7 @@
   }
 }
 
-@media (max-height: 700px) {
+@container valley (max-height: 700px) {
   #app .game-layout .inspector:has(.salvage-summary) #tile-action:has([data-action="reveal"]) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -308,7 +308,7 @@
     }
   }
 }
-@media (min-width: 480px) and (max-height: 530px) {
+@container valley (min-width: 480px) and (max-height: 530px) {
   #app #tile-yield .salvage-summary {
     padding-block: 3px;
     gap: 2px;
@@ -318,7 +318,7 @@
     display: none;
   }
 }
-@media (min-width: 480px) and (max-height: 615px) {
+@container valley (min-width: 480px) and (max-height: 615px) {
   #app .game-layout .inspector:has(.salvage-summary) #tile-action .primary {
     min-height: 36px;
     padding-block: 4px;
@@ -334,11 +334,13 @@
     }
   }
 }
-@media (min-width: 480px) and (max-width: 535px) and (max-height: 530px) {
+@container valley (min-width: 480px) and (max-width: 535px) and (max-height: 530px) {
   #app .game-layout .inspector:not(.collapsed):has(.salvage-summary) .tile-heading #tile-title {
     padding-right: 0;
     font-size: 14px;
   }
+}
+@media (min-width: 480px) and (max-width: 535px) and (max-height: 530px) {
   /* The four demo shortcuts must fit to the left of the selected card. */
   #app .game-layout.demo.demo-finds .journal {
     inset: 45px auto auto 8px;
@@ -392,6 +394,22 @@
   height: 14px;
   margin: 0;
   image-rendering: pixelated;
+}
+.find-gain .yard-rewards {
+  display: grid;
+  gap: 2px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: #35180ae0;
+  font-size: 13px;
+}
+.find-gain .yard-rewards span {
+  justify-content: space-between;
+  gap: 8px;
+}
+.find-gain .yard-rewards strong {
+  flex-basis: auto;
+  font-size: 16px;
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.no-motion) .find-gain {

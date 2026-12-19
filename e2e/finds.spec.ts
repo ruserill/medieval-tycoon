@@ -1,6 +1,6 @@
 import { useMapShortcut } from "./map-shortcuts";
 import { expect, test, type Page } from "@playwright/test";
-import { addChunk, chunkId, getTile, newGame, plotWork, stats, type State } from "../src/game";
+import { addChunk, chunkId, getTile, newGame, plotWork, reveal, stats, townCells, type State } from "../src/game";
 import { demoTowns } from "../src/demo";
 import { chestSites, placeChests, surveyFinds } from "../src/finds";
 import { parseSave, SAVE_KEY, serialize } from "../src/save";
@@ -398,6 +398,43 @@ test("a short return forecasts the next harvest, and a negative return shows the
   ).toBe(3271);
 });
 
+test("a sea barge shows all three rewards and its level 15 lock without granting iron early", { tag: "@layout" }, async ({ page }) => {
+  const s = newGame(now, 4);
+  s.animationsOff = true;
+  s.level = 14;
+  s.resources.gold = 1000000;
+  const boat = getTile(s, 8, 22)!;
+  expect(boat.biome).toBe("sea");
+  boat.find = "wreck-boat";
+  boat.revealed = true;
+  s.explored++;
+  await open(page, s);
+  await useMapShortcut(page, "finds", "tap");
+  await page.locator('[data-locate="8,22"]').tap();
+  const button = page.locator('[data-salvage="wreck-boat"]');
+  const lock = page.locator("#tile-action .action-hint");
+  const rewards = page.locator(".salvage-summary .find-loot > span");
+  await expect(button).toContainText("20 000");
+  await expect(button).toBeDisabled();
+  await expect(lock).toContainText("Нужен замок ур. 15");
+  await expect(rewards).toHaveText([/железа/, /супернажатия/, /рыба/]);
+  for (const [width, height] of [[390, 844], [455, 260], [496, 292], [500, 292]]) {
+    await page.setViewportSize({ width, height });
+    for (const item of [button, lock, ...await rewards.all()]) {
+      await expect(item, `${width}×${height}`).toBeInViewport({ ratio: 1 });
+    }
+  }
+  const before = await read(page);
+  await page.locator("#game").focus();
+  await page.keyboard.press("Space");
+  const after = await read(page);
+  expect(getTile(after, 8, 22)!.find).toBe("wreck-boat");
+  expect(after.resources.gold).toBe(before.resources.gold);
+  expect(after.materials.iron).toBe(0);
+  expect(after.gems.charges).toBe(before.gems.charges);
+  expect(after.finds).toEqual(before.finds);
+});
+
 test("the finds demo shows an intact mobile card, real costs, one-time loot, and a repair without touching the player's save", async ({
   page,
 }) => {
@@ -423,7 +460,8 @@ test("the finds demo shows an intact mobile card, real costs, one-time loot, and
   // intentionally ignored, so let the first receipt finish on its own.
   await expect(gain).toHaveCount(0);
   await page.locator('[data-salvage="wreck-cart"]').tap();
-  await expect(gain).toHaveText("−500");
+  await expect(gain.locator("strong")).toHaveText("−500");
+  await expect(gain.locator('span:has([src="/icons/stone.svg"])')).toHaveText("+3 943");
   await page.locator('[data-spot="2"]').tap();
   await expect(page.locator('[data-salvage="wreck-ship"]')).toContainText(
     "95 000",
@@ -496,6 +534,121 @@ test("the signed loot amount stays above the bottom card and lasts two seconds w
   await expect(gain).toBeVisible();
   await page.clock.fastForward(1);
   await expect(gain).toHaveCount(0);
+});
+
+test("a courtyard chest keeps the last tap visible and credits the chest and village separately", { tag: "@layout" }, async ({ page }) => {
+  const s = newGame(now, 4);
+  const yard = getTile(s, 0, 4)!;
+  placeChests(s, [yard]);
+  for (const y of [1, 2, 3]) {
+    const t = getTile(s, 0, y)!;
+    while (!t.revealed) expect(reveal(s, t)).toBeNull();
+  }
+  for (let i = 0; i < 7; i++) expect(reveal(s, yard)).toBeNull();
+  s.animationsOff = true;
+  s.gems.charges = 1;
+  await page.clock.install({ time: now });
+  await open(page, s);
+  await page.locator("#charge-action").tap();
+  await page.locator("#game").focus();
+  await page.keyboard.press("0");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#tile-title")).toHaveText("Сундук");
+  // The original four points return 360 gold, even with five points left on the chest.
+  await expect(page.locator("#tile-yield")).toContainText("+7 010");
+  const finish = page.locator('#do-action[data-action="reveal"]');
+  const price = page.locator("#tile-action .cost");
+  await expect(price).toHaveText("500");
+  for (const [width, height] of [[320, 568], [390, 844], [455, 260], [568, 320], [770, 313], [844, 390], [500, 292]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator("#tile-expand")).toHaveAttribute("aria-expanded", "false");
+    for (const item of [finish, price, page.locator("#tile-yield")])
+      await expect(item, `${width}×${height}`).toBeInViewport({ ratio: 1 });
+  }
+  await page.clock.pauseAt(now + 1);
+  await finish.tap();
+  const receipt = page.locator(".find-gain .yard-rewards");
+  await expect(receipt.locator("strong")).toHaveText(["+7 010", "+3 000"]);
+  const bounds = (await receipt.boundingBox())!;
+  const hud = (await page.locator("#gold-card").boundingBox())!;
+  expect(bounds.y).toBeGreaterThan(hud.y + hud.height);
+  expect(bounds.y + bounds.height).toBeLessThan((await page.locator(".inspector").boundingBox())!.y);
+  const paid = await read(page);
+  expect(paid.resources.gold).toBe(s.resources.gold + 7010 + 3000 - 500);
+  expect(paid.gems.charges).toBe(0);
+  expect(paid.finds!.opened).toBe(1);
+  expect(townCells(paid, getTile(paid, 0, 4)!).filter(t => t.revealed)).toHaveLength(4);
+  await page.clock.resume();
+  await page.reload();
+  await expect(page.locator("#tile-image")).toHaveAttribute("src", /^data:image/, { timeout: 15000 });
+  expect((await read(page)).resources.gold).toBe(paid.resources.gold);
+});
+
+test("chest waves repeat after five seconds, respect reduced motion and leave hidden rewards out of the journal", { tag: "@qa" }, async ({ page }) => {
+  const s = newGame(now, 6);
+  s.level = 5;
+  const seen = getTile(s, 0, 1)!;
+  seen.find = "chest";
+  seen.work = plotWork(seen) - 1;
+  const hidden = getTile(s, 3, 3)!;
+  const rare = getTile(s, -3, -3)!;
+  const rich = getTile(s, -4, -2)!;
+  hidden.find = "chest";
+  rare.find = "chest-rare";
+  rich.find = "chest-rich";
+  // Start without animations so the first wave begins at a known instant.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: now });
+  await open(page, s);
+  await page.clock.pauseAt(now + 1);
+  const box = (await page.locator("#game canvas").boundingBox())!;
+  const zoom = parseFloat(await page.locator("#zoom").innerText()) / 100;
+  // Sample only the ring around each plot. A blinking flag or a timer in
+  // the HUD must not count as a wave. Compare phases, not reference images.
+  const frames = async (ms: number) => {
+    await page.clock.fastForward(ms - 160);
+    await page.clock.runFor(160);
+    return Promise.all([seen, hidden, rare, rich].map(({ x, y }) =>
+      page.screenshot({ clip: {
+        x: Math.round(box.x + box.width / 2 + ((x - y) * 48 - 34) * zoom),
+        y: Math.round(box.y + box.height / 2 + ((x + y) * 24) * zoom),
+        width: Math.round(68 * zoom), height: Math.round(30 * zoom),
+      } }),
+    ));
+  };
+  const changed = (a: Buffer[], b: Buffer[]) => a.map((frame, i) => !frame.equals(b[i]));
+  const still = await frames(4500);
+  expect(changed(still, await frames(1050))).toEqual([false, false, false, false]);
+  // The media event is delivered by Chromium outside the emulated clock.
+  await Promise.all([
+    page.evaluate(() => new Promise<void>(resolve => {
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+      if (!reduced.matches) resolve();
+      else reduced.addEventListener("change", () => resolve(), { once: true });
+    })),
+    page.emulateMedia({ reducedMotion: "no-preference" }),
+  ]);
+  await page.clock.runFor(120);
+  const quiet = await frames(4400);
+  const wave = await frames(1050);
+  expect(changed(quiet, wave)).toEqual([true, true, true, false]);
+
+  await page.locator("#game").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#tile-title")).toHaveText("Сундук");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("0");
+  const collected = await frames(3930);
+  expect(changed(collected, await frames(1070))).toEqual([false, true, true, false]);
+  await page.clock.resume();
+  const after = await read(page);
+  expect(after.finds!.opened).toBe(1);
+  expect(getTile(after, 0, 1)?.find).toBeUndefined();
+  for (const { x, y, find } of [hidden, rare, rich])
+    expect(getTile(after, x, y)).toMatchObject({ revealed: false, find });
+  await useMapShortcut(page, "finds", "tap");
+  await expect(page.locator(".find-note").first()).toContainText("Шанс найти сундук");
+  await expect(page.locator("[data-locate]")).toHaveCount(0);
 });
 
 test("the journal navigates only to known finds, saves the reward, and removes the consumed marker", async ({
